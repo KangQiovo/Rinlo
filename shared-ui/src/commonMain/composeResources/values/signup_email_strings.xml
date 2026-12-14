@@ -1,0 +1,17 @@
+<resources>
+    <string name="signup_email_address">Email address</string>
+    <string name="signup_email_code">Six-digit email code</string>
+    <string name="signup_email_send">Send code</string>
+    <string name="signup_email_sending">Sending code…</string>
+    <string name="signup_email_resend">Send another code</string>
+    <string name="signup_email_retry_in">Send another code in %1$d s</string>
+    <string name="signup_email_code_sent">Code sent. Check your inbox and spam folder.</string>
+    <string name="signup_email_verified">Email verified</string>
+    <string name="signup_email_invalid">Enter a valid email address.</string>
+    <string name="signup_email_in_use">This email address is already linked to an account.</string>
+    <string name="signup_email_code_required">Enter the six-digit code from your email.</string>
+    <string name="signup_email_code_invalid">The code is incorrect or expired. Check it or request another code.</string>
+    <string name="signup_email_rate_limit">Too many attempts. Try again after the cooldown.</string>
+    <string name="signup_email_unavailable">Email verification is temporarily unavailable. Try again later.</string>
+    <string name="signup_email_request_code">Send a code to your email first.</string>
+</resources>

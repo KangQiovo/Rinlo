@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_device_count">%1$d active devices</string>
+    <string name="presence_online">Online</string>
+    <string name="presence_offline">Offline</string>
+    <string name="presence_last_seen">Offline | Last seen %1$s</string>
+    <string name="presence_ai_active">AI assisting</string>
+    <string name="presence_idle">Idle</string>
+    <string name="presence_status_title">Online status</string>
+    <string name="client_android">Android</string>
+    <string name="client_web">Web</string>
+    <string name="client_ios">iOS</string>
+    <string name="client_harmonyos">HarmonyOS</string>
+    <string name="client_windows">Windows</string>
+    <string name="client_linux">Linux</string>
+    <string name="client_macos">macOS</string>
+    <string name="client_release">Android Release</string>
+    <string name="client_debug">Android Debug</string>
+    <string name="client_beta">Android Beta</string>
+    <string name="client_online">Online on %1$s</string>
+    <string name="client_activity">%1$s | %2$s</string>
+    <string name="client_expand">Show online devices</string>
+    <string name="client_collapse">Hide online devices</string>
+    <string name="client_restriction">Reason from administrator | %1$s</string>
+    <string name="chat_cellular">cellular</string>
+    <string name="chat_ethernet">Ethernet</string>
+    <string name="chat_carrier_network">%1$s %2$s</string>
+</resources>

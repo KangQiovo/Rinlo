@@ -1,0 +1,4 @@
+<resources>
+    <string name="avatar_crop_unavailable">Could not prepare this photo. Choose another image.</string>
+    <string name="avatar_crop_still_required">Choose a still image for your profile photo.</string>
+</resources>

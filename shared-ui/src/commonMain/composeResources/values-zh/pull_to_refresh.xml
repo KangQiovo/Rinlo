@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pull_refresh_action">刷新</string>
+    <string name="pull_refresh_pull">下拉刷新</string>
+    <string name="pull_refresh_release">松开刷新</string>
+    <string name="pull_refresh_running">正在刷新…</string>
+    <string name="diagnostics_no_results_pull">尚未收到检查结果，可以下拉重新检查。</string>
+</resources>

@@ -1,0 +1,33 @@
+<resources>
+    <string name="totp_title">Two-step verification</string>
+    <string name="totp_enabled">Two-step verification on</string>
+    <string name="totp_disabled">Two-step verification off</string>
+    <string name="totp_status">Verification status</string>
+    <string name="totp_summary">When enabled, new sign-ins require your password and a six-digit code. Existing signed-in devices remain connected.</string>
+    <string name="totp_enable">Set up authenticator</string>
+    <string name="totp_disable">Turn off two-step verification</string>
+    <string name="totp_disable_confirm">Turn off two-step verification?</string>
+
+    <string name="totp_setup">Add to your authenticator</string>
+    <string name="totp_recovery">Save your recovery codes</string>
+    <string name="totp_recovery_done">Done</string>
+    <string name="totp_begin_detail">Confirm your account password to display the setup QR code.</string>
+    <string name="totp_setup_detail">Scan the QR code with Google Authenticator or Microsoft Authenticator, then enter the current six-digit code within 10 minutes.</string>
+    <string name="totp_recovery_detail">Keep these codes somewhere you can access without this device. Each code can be used once and this list is shown only now.</string>
+    <string name="totp_disable_detail">New sign-ins will require only your password. Confirm with your password and a current code or unused recovery code.</string>
+    <string name="totp_copy">Copy to clipboard</string>
+    <string name="totp_copied">Copied</string>
+    <string name="totp_six_digits">Six-digit verification code</string>
+    <string name="totp_code_or_recovery">Verification or recovery code</string>
+    <string name="totp_invalid">That code is invalid, expired, or already used. Try the next code.</string>
+    <string name="totp_unavailable">The verification service is unavailable. Try again later.</string>
+    <string name="totp_show_manual_key">Enter setup key manually</string>
+    <string name="totp_hide_manual_key">Hide setup key</string>
+    <string name="totp_recovery_offer">Recovery codes are optional. If you lose access to your authenticator, you can use a code to sign in.</string>
+    <string name="totp_recovery_show">View recovery codes</string>
+    <string name="totp_recovery_hide">Hide recovery codes</string>
+    <string name="totp_recovery_skip">Skip</string>
+    <string name="totp_recovery_skip_title">Skip saving recovery codes?</string>
+    <string name="totp_recovery_skip_warning">You cannot view these codes again after closing. Without your authenticator or an approval device, you may be unable to sign in.</string>
+    <string name="totp_recovery_confirm_skip">Confirm skip</string>
+</resources>

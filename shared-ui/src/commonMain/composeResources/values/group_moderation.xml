@@ -1,0 +1,26 @@
+<resources>
+    <string name="group_manage_permissions">Manage group</string>
+    <string name="group_manage_hint">Group admins and message permissions</string>
+    <string name="group_manage_admins">Member permissions</string>
+    <string name="group_manage_no_members">No other joined members have an editable role.</string>
+    <string name="group_mute_all">Mute members</string>
+    <string name="group_mute_active">Members are muted</string>
+    <string name="group_mute_hint">Only the owner and group admins will be able to send messages.</string>
+    <string name="group_mute_on">Mute members</string>
+    <string name="group_mute_off">Unmute members</string>
+    <string name="group_mute_off_hint">Members can send messages again unless they are muted individually.</string>
+    <string name="group_member_permissions">Member permissions</string>
+    <string name="group_member_mute">Mute this member</string>
+    <string name="group_member_mute_hint">This person cannot send messages in this group until you unmute them. Unmute them before making them an admin.</string>
+    <string name="group_member_muted">Muted individually</string>
+    <string name="group_member_unmute">Unmute this member</string>
+    <string name="group_member_unmute_hint">This person can send messages in this group again.</string>
+    <string name="group_member_unmute_all_active">This removes the individual mute. This person still cannot send messages while the group mute is on.</string>
+    <string name="group_admin_grant">Make group admin</string>
+    <string name="group_admin_grant_hint">Can review requests, invite and remove ordinary members, and edit group details. Only the owner controls admin roles and search visibility.</string>
+    <string name="group_admin_revoke">Remove admin role</string>
+    <string name="group_admin_revoke_hint">This person will stay in the group. Remove their admin role before muting them individually. The group mute will then apply to them.</string>
+    <string name="group_manage_failed">Could not confirm this change. Check the current role and your connection before trying again.</string>
+    <string name="group_manage_changed">Group settings or membership changed. Go back to check the latest details.</string>
+    <string name="group_revoke_before_removal">To remove an admin, revoke their role first.</string>
+</resources>

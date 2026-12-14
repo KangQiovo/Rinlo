@@ -1,0 +1,4 @@
+<resources>
+    <string name="share_recipients_progress">已處理 %1$d / %2$d 位</string>
+    <string name="share_recipients_stopped">分享已停止。已加入佇列的內容仍會傳送。</string>
+</resources>

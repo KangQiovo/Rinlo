@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_reply_channel">AI 自動回覆</string>
+    <string name="auto_reply_waiting">已開啟，等待新訊息</string>
+    <string name="auto_reply_working">正在準備加密回覆</string>
+    <string name="auto_reply_stop">停止</string>
+</resources>

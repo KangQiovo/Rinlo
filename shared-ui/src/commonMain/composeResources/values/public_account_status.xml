@@ -1,0 +1,8 @@
+<resources>
+    <string name="account_badge_locked">Suspended</string>
+    <string name="account_badge_deactivated">Deactivated</string>
+    <string name="account_restricted_since">Since %1$s</string>
+    <string name="account_locked_until">Suspended until %1$s</string>
+    <string name="account_locked_indefinitely">No scheduled end date</string>
+    <string name="account_deactivated_forever">This account is permanently deactivated.</string>
+</resources>

@@ -1,0 +1,35 @@
+<resources>
+    <string name="friend_contact_hint">Add someone by their UID or verified email.</string>
+    <string name="friend_contact_label">UID or email</string>
+    <string name="friend_contact_example">Example: 12345678 or friend@example.com</string>
+    <string name="friend_contact_invalid">Enter a valid UID or email address.</string>
+    <string name="friend_contact_unknown">Could not find the account. Check the UID or verified email.</string>
+    <string name="friend_contact_rate_limited">Too many attempts. Please wait and try again.</string>
+    <string name="home_message_yourself">Message yourself</string>
+    <string name="friend_email_title">Verified email</string>
+    <string name="friend_email_management_summary">Let friends add you by email</string>
+    <string name="friend_email_bound">Email verified</string>
+    <string name="friend_email_replaced">Verified email updated</string>
+    <string name="friend_email_unbound">Add a verified email</string>
+    <string name="friend_email_discoverability">People who know your verified email can use it to add you. Replacing it requires verifying the new address.</string>
+    <string name="friend_email">Email address</string>
+    <string name="friend_new_email">New email address</string>
+    <string name="friend_email_send_code">Send verification code</string>
+    <string name="friend_email_resend_countdown">Resend in %1$d s</string>
+    <string name="friend_email_code">Six-digit verification code</string>
+    <string name="friend_email_confirm">Verify and save email</string>
+    <string name="friend_email_invalid">Enter a valid email address.</string>
+    <string name="friend_email_code_invalid">The code is invalid or expired. Check the latest email or ask for a new code.</string>
+    <string name="friend_email_in_use">This email is already verified on another Rinlo account.</string>
+    <string name="friend_email_unavailable">Email verification is temporarily unavailable.</string>
+    <string name="legacy_account_id">Legacy account ID</string>
+    <string name="legacy_copy_id">Copy legacy account ID</string>
+    <string name="legacy_email_checking">Checking email status…</string>
+    <string name="legacy_email_bound">Verified. Use this email to sign back in.</string>
+    <string name="legacy_email_unbound">No verified email. Add one before signing out.</string>
+    <string name="legacy_email_unknown">Could not confirm email status. Tap to check.</string>
+    <string name="legacy_email_hint">This account has no numeric UID. Verify an email address so you can use it to sign in again.</string>
+    <string name="legacy_email_check">Check verified email</string>
+    <string name="legacy_sign_out_unbound">This account has no numeric UID or verified email. If you sign out now, you may be unable to sign back in. Verify an email address first.</string>
+    <string name="legacy_sign_out_unknown">This account has no numeric UID. We could not confirm whether it has a verified email. Without one, you may be unable to sign back in.</string>
+</resources>

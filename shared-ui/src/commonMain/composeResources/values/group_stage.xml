@@ -1,0 +1,5 @@
+<resources>
+    <string name="group_stage_active">[In call]</string>
+    <string name="group_stage_focus">Enlarge participant</string>
+    <string name="group_stage_restore">Return to grid</string>
+</resources>

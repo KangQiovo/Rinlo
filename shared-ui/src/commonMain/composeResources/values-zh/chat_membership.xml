@@ -1,0 +1,8 @@
+<resources>
+    <string name="chat_membership_joined">%1$s 加入了群聊</string>
+    <string name="chat_membership_left">%1$s 退出了群聊</string>
+    <string name="chat_membership_removed">%1$s 被移出群聊</string>
+    <string name="chat_membership_joined_self">你加入了群聊</string>
+    <string name="chat_membership_left_self">你退出了群聊</string>
+    <string name="chat_membership_removed_self">你被移出群聊</string>
+</resources>

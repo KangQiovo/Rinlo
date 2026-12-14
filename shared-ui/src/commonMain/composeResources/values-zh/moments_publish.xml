@@ -1,0 +1,16 @@
+<resources>
+    <string name="mp_preparing">正在准备素材</string>
+    <string name="mp_uploading">正在上传</string>
+    <string name="mp_processing">正在优化视频</string>
+    <string name="mp_publishing">正在发布动态</string>
+    <string name="mp_failed">未能发布，已保留草稿</string>
+    <string name="mp_complete">动态已发布</string>
+    <string name="mp_edit">返回草稿</string>
+    <string name="mp_stop">取消发布</string>
+    <string name="mp_keep_question">保留这条动态的草稿？</string>
+    <string name="mp_transfer_paused">上传已暂停。保留后可在本次登录期间继续编辑。按返回键可继续发布。</string>
+    <string name="mp_exit_editor">保留后可在本次登录期间继续编辑。按返回键可回到编辑页面。</string>
+    <string name="mp_keep">保留草稿</string>
+    <string name="mp_discard">放弃草稿</string>
+    <string name="mp_hide">关闭</string>
+</resources>

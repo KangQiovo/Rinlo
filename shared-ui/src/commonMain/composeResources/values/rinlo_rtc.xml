@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rtc_answer">Answer</string>
+    <string name="rtc_decline">Decline</string>
+    <string name="rtc_speaker">Speaker</string>
+    <string name="rtc_mic">Mute</string>
+    <string name="rtc_muted">Unmute</string>
+    <string name="rtc_state_muted">Muted</string>
+    <string name="rtc_camera">Camera</string>
+    <string name="rtc_switch">Flip</string>
+    <string name="rtc_zoom">Zoom</string>
+    <string name="rtc_zoom_native">Native %1$s</string>
+    <string name="rtc_zoom_dial">Zoom dial</string>
+    <string name="rtc_zoom_digital">Digital zoom</string>
+    <string name="rtc_hangup">End</string>
+    <string name="rtc_close">Close</string>
+    <string name="rtc_secure">End-to-end encrypted</string>
+    <string name="rtc_minimize">Minimize call</string>
+    <string name="rtc_full_screen">Open call</string>
+    <string name="rtc_swap_view">Swap video feeds</string>
+    <string name="rtc_connection_weak">Weak connection</string>
+    <string name="rtc_camera_on">Start video</string>
+    <string name="rtc_camera_off">Stop video</string>
+    <string name="rtc_remote_paused">Waiting for video</string>
+    <string name="rtc_lock">Lock controls</string>
+    <string name="rtc_unlock">Unlock controls</string>
+    <string name="rtc_show_controls">Show call controls</string>
+    <string name="rtc_hide_controls">Hide call controls</string>
+    <string name="rtc_audio_output">Audio output</string>
+    <string name="rtc_bluetooth">Bluetooth</string>
+    <string name="rtc_earpiece">Earpiece</string>
+    <string name="rtc_wired">Wired headset</string>
+    <string name="rtc_usb">USB audio</string>
+    <string name="rtc_audio_switching">Switching…</string>
+    <string name="rtc_audio_failed">Could not switch. Check the connection and try again.</string>
+    <string name="rtc_audio_empty">No call audio device available.</string>
+    <string name="rtc_to_video">Switch to video</string>
+    <string name="rtc_to_voice">Switch to voice</string>
+    <string name="rtc_mode_invite">Switch to a video call?</string>
+    <string name="rtc_mode_wait">Waiting for confirmation</string>
+    <string name="rtc_mode_failed">Staying on voice</string>
+    <string name="rtc_mode_cancel">Cancel request</string>
+    <string name="rtc_mode_accept">Accept and turn on camera</string>
+</resources>

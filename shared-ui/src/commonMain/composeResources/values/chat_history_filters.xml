@@ -1,0 +1,14 @@
+<resources>
+    <string name="history_filter_summary">Photos, GIFs, videos, files, voice messages and links</string>
+    <string name="history_filter_title">Type</string>
+    <string name="history_filter_all">All</string>
+    <string name="history_filter_image">Photos &amp; GIFs</string>
+    <string name="history_filter_file">Files</string>
+    <string name="history_filter_voice">Voice messages</string>
+    <string name="history_filter_link">Links</string>
+    <string name="history_filter_include_older">Include earlier messages</string>
+    <string name="history_filter_scope">Choose a type or enter a keyword. Matching happens on this device as earlier messages load.</string>
+    <string name="history_filter_scanning">Checking chat history (%1$s checked)…</string>
+    <string name="history_filter_empty">No matches in the messages this device can read.</string>
+    <string name="history_filter_failed">Could not load earlier messages. Retry or search this device only.</string>
+</resources>

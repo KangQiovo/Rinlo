@@ -1,0 +1,5 @@
+<resources>
+    <string name="chat_archived_title">只读历史</string>
+    <string name="chat_archived_detail">这段会话已结束，仍可查看此设备已保存的消息。</string>
+    <string name="chat_archived_empty">此段历史没有已保存的消息。</string>
+</resources>

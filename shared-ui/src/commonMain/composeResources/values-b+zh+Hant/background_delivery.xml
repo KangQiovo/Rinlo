@@ -1,0 +1,32 @@
+<resources>
+    <string name="delivery_title">背景收信</string>
+    <string name="delivery_disabled">所有通知類型均已關閉</string>
+    <string name="delivery_checking">正在檢查收信管道…</string>
+    <string name="delivery_fcm">已綁定 Firebase 推播（FCM）</string>
+    <string name="delivery_fcm_detail">目前裝置已註冊推播。網路與系統限制仍可能影響送達。</string>
+    <string name="delivery_periodic">定時補收，通知可能延遲</string>
+    <string name="delivery_periodic_detail">未確認 FCM 綁定。約每 15 分鐘嘗試補收，系統休眠或斷網時可能更久。</string>
+    <string name="delivery_unavailable">背景收信暫時無法使用</string>
+    <string name="delivery_restrictions">建議在系統耗電管理中將 Rinlo 設為「不省電」或「無限制」。部分裝置還需允許自動啟動與背景執行。</string>
+    <string name="delivery_exempt">已排除系統電池最佳化。部分機型仍需在應用程式管理中允許自動啟動與背景執行。</string>
+    <string name="delivery_reopen">強制停止後，請重新開啟 Rinlo。</string>
+    <string name="delivery_connected">持續在背景收信</string>
+    <string name="delivery_running">持續收信服務執行中</string>
+    <string name="delivery_stopped">持續收信服務未執行</string>
+    <string name="delivery_power">顯示常駐通知，滑掉最近任務後仍會嘗試收信。耗電量可能增加，系統仍可停止服務。</string>
+    <string name="delivery_restore">重新開啟 Rinlo 時恢復</string>
+    <string name="delivery_restore_detail">僅限本次登入。切換帳號、登出、關閉通知權限或從通知列停止後失效。</string>
+    <string name="delivery_channel_off">請先允許顯示持續收信通知。</string>
+    <string name="delivery_needs_notices">請允許系統通知，並開啟聊天或聯絡人通知。</string>
+    <string name="delivery_check">檢測並重新整理 FCM</string>
+    <string name="delivery_check_summary">檢查 Google Play 服務、推播註冊與伺服器綁定。</string>
+    <string name="delivery_confirmed">已核對推播註冊與伺服器綁定。尚未驗證訊息實際送達。</string>
+    <string name="delivery_check_disabled">請先允許系統通知，並開啟至少一類通知。</string>
+    <string name="delivery_not_configured">目前的安裝包未設定 FCM。</string>
+    <string name="delivery_no_services">Google Play 服務無法使用，可開啟持續收信。</string>
+    <string name="delivery_unconfirmed">無法確認 FCM 綁定，請檢查網路後重試。</string>
+    <string name="delivery_battery">系統耗電設定</string>
+    <string name="delivery_warning">私訊可能無法即時提醒</string>
+    <string name="delivery_denied">Rinlo 沒有系統通知權限。離開應用程式後，即使收到私訊也無法提醒你。</string>
+    <string name="delivery_missing">FCM 尚未就緒，持續收信也未開啟。離開應用程式後可能收不到私訊提醒。建議開啟持續收信，並將 Rinlo 設為「不省電」，避免系統休眠時暫停連線。</string>
+</resources>

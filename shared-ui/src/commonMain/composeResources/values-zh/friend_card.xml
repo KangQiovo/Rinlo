@@ -1,0 +1,7 @@
+<resources>
+    <string name="friend_qr_title">好友二维码</string>
+    <string name="friend_qr_image">UID %1$s 的好友二维码</string>
+    <string name="friend_qr_save">长按二维码保存到相册</string>
+    <string name="friend_qr_saved">二维码已保存到相册</string>
+    <string name="friend_qr_save_failed">二维码保存失败，请重试</string>
+</resources>

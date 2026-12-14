@@ -1,0 +1,13 @@
+<resources>
+    <string name="account_switch_title">切換帳號</string>
+    <string name="account_switch_add">新增帳號</string>
+    <string name="account_switch_register">註冊新帳號</string>
+    <string name="account_switch_registration_intro">註冊成功後，會分配新的 UID 並切換至新帳號。原帳號仍保留在帳號列表中。</string>
+    <string name="account_switch_current">目前帳號</string>
+    <string name="account_switch_reauth">需要重新登入</string>
+    <string name="account_switch_limit">此裝置最多可新增 %1$d 個帳號。</string>
+    <string name="account_switch_admin">admin</string>
+    <string name="account_switch_retry">無法切換帳號，請重試。</string>
+    <string name="account_switch_cancel_add">返回帳號列表</string>
+    <string name="account_switch_working">正在切換帳號…</string>
+</resources>

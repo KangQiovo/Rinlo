@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rtc_answer">接听</string>
+    <string name="rtc_decline">拒绝</string>
+    <string name="rtc_speaker">扬声器</string>
+    <string name="rtc_mic">静音</string>
+    <string name="rtc_muted">取消静音</string>
+    <string name="rtc_state_muted">已静音</string>
+    <string name="rtc_camera">摄像头</string>
+    <string name="rtc_switch">翻转</string>
+    <string name="rtc_zoom">变焦</string>
+    <string name="rtc_zoom_native">原生 %1$s</string>
+    <string name="rtc_zoom_dial">变焦轮盘</string>
+    <string name="rtc_zoom_digital">数字变焦</string>
+    <string name="rtc_hangup">挂断</string>
+    <string name="rtc_close">关闭</string>
+    <string name="rtc_secure">端到端加密</string>
+    <string name="rtc_minimize">通话小窗</string>
+    <string name="rtc_full_screen">返回通话</string>
+    <string name="rtc_swap_view">切换主画面</string>
+    <string name="rtc_connection_weak">网络较弱</string>
+    <string name="rtc_camera_on">开视频</string>
+    <string name="rtc_camera_off">关视频</string>
+    <string name="rtc_remote_paused">等待对方画面</string>
+    <string name="rtc_lock">锁定通话控件</string>
+    <string name="rtc_unlock">解锁通话控件</string>
+    <string name="rtc_show_controls">显示通话控件</string>
+    <string name="rtc_hide_controls">隐藏通话控件</string>
+    <string name="rtc_audio_output">声音输出</string>
+    <string name="rtc_bluetooth">蓝牙</string>
+    <string name="rtc_earpiece">听筒</string>
+    <string name="rtc_wired">有线耳机</string>
+    <string name="rtc_usb">USB 音频</string>
+    <string name="rtc_audio_switching">正在切换…</string>
+    <string name="rtc_audio_failed">未能切换，请检查设备连接后重试。</string>
+    <string name="rtc_audio_empty">暂无可用的通话音频设备。</string>
+    <string name="rtc_to_video">切到视频</string>
+    <string name="rtc_to_voice">切到语音</string>
+    <string name="rtc_mode_invite">对方希望切换到视频通话</string>
+    <string name="rtc_mode_wait">等待对方确认</string>
+    <string name="rtc_mode_failed">未切换，语音通话继续</string>
+    <string name="rtc_mode_cancel">取消切换</string>
+    <string name="rtc_mode_accept">同意并打开摄像头</string>
+</resources>

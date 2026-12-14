@@ -1,0 +1,18 @@
+<resources>
+    <string name="contact_event_you">You</string>
+    <string name="contact_event_target_you">you</string>
+    <string name="contact_event_admin">An administrator</string>
+    <string name="contact_event_joined">%1$s joined the group</string>
+    <string name="contact_event_invited">%1$s invited %2$s to the group</string>
+    <string name="contact_event_promoted">%1$s made %2$s a group admin</string>
+    <string name="contact_event_demoted">%1$s removed %2$s as a group admin</string>
+    <string name="contact_event_muted">%1$s muted %2$s in the group</string>
+    <string name="contact_event_unmuted">%1$s unmuted %2$s in the group</string>
+    <string name="contact_event_group_muted">%1$s restricted posting to group admins</string>
+    <string name="contact_event_group_unmuted">%1$s allowed all members to post again</string>
+    <string name="contact_event_renamed">%1$s changed the group name</string>
+    <string name="contact_event_avatar">%1$s changed the group photo</string>
+    <string name="contact_event_topic">%1$s changed the group announcement</string>
+    <string name="contact_event_site_granted">%1$s granted you Rinlo administrator access</string>
+    <string name="contact_event_site_revoked">%1$s revoked your Rinlo administrator access</string>
+</resources>

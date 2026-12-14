@@ -1,0 +1,22 @@
+<resources>
+    <string name="admin_approvals">Approval requests</string>
+    <string name="admin_approval_explain">%1$s granted you admin access. Sensitive actions require their approval with their password on their own device.</string>
+    <string name="admin_approval_unavailable">The granting admin could not be verified. Sensitive actions are paused. Contact the system admin.</string>
+    <string name="admin_approval_request">Request approval</string>
+    <string name="admin_approval_pending">Waiting for approval</string>
+    <string name="admin_approval_waiting">Waiting for %1$s | Expires at %2$s</string>
+    <string name="admin_approval_wait_hint">Ask the granting admin to open Approval requests in the admin panel. Stay signed in. You can close this notice while you wait.</string>
+    <string name="admin_approval_role">Change admin access</string>
+    <string name="admin_approval_lock">Change account lock</string>
+    <string name="admin_approval_test">Change test account status</string>
+    <string name="admin_approval_moment">Delete post</string>
+    <string name="admin_approval_details">Requested by %1$s | Expires at %2$s</string>
+    <string name="admin_approval_empty">No requests awaiting your approval</string>
+    <string name="admin_approval_review">Check the requester and the action. Enter your admin password to approve this action once. You can decline without a password.</string>
+    <string name="admin_approval_accept">Approve once</string>
+    <string name="admin_approval_decline">Decline request</string>
+    <string name="admin_approval_denied">The granting admin declined this request.</string>
+    <string name="admin_approval_expired">This approval request expired.</string>
+    <string name="admin_approval_accepted">Request approved</string>
+    <string name="admin_approval_declined">Request declined</string>
+</resources>

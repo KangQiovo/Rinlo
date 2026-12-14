@@ -1,0 +1,22 @@
+<resources>
+    <string name="chat_select_messages">多选消息</string>
+    <plurals name="chat_selected_count">
+        <item quantity="other">已选 %1$d 条消息</item>
+    </plurals>
+    <string name="chat_recall_batch_action">撤回所选消息</string>
+    <string name="chat_recall_batch_accept">确认撤回</string>
+    <string name="chat_recall_batch_retry">重试未确认的撤回</string>
+    <string name="chat_recall_batch_checking">正在检查所选消息</string>
+    <string name="chat_recall_batch_none">所选消息中没有可撤回的消息。</string>
+    <string name="chat_recall_batch_working">正在撤回所选消息</string>
+    <string name="chat_recall_batch_confirm">可撤回 %1$d 条，跳过 %2$d 条。撤回的消息将从所有成员的会话中移除。</string>
+    <string name="chat_recall_batch_results">撤回结果</string>
+    <string name="chat_recall_batch_summary">已撤回 %1$d 条 | 超时 %2$d 条 | 跳过 %3$d 条 | 未确认 %4$d 条</string>
+    <string name="chat_recall_batch_item">所选第 %1$d 条</string>
+    <string name="chat_recall_batch_item_time">%1$s | %2$s</string>
+    <string name="chat_recall_result_recalled">已撤回</string>
+    <string name="chat_recall_result_expired">已超过两分钟</string>
+    <string name="chat_recall_result_other">他人发送的消息，已跳过</string>
+    <string name="chat_recall_result_unavailable">消息当前不可撤回，已跳过</string>
+    <string name="chat_recall_result_failed">未能确认撤回结果</string>
+</resources>

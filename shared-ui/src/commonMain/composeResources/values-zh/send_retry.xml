@@ -1,0 +1,6 @@
+<resources>
+    <string name="chat_send_retry_label">发送失败或超时，点此重新发送</string>
+    <string name="chat_send_retry_title">重新发送这条消息？</string>
+    <string name="chat_send_retry_summary">尚未收到发送成功的确认。请检查网络后再试。</string>
+    <string name="chat_send_retry">重新发送</string>
+</resources>

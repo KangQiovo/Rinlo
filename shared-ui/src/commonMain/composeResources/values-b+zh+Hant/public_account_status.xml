@@ -1,0 +1,8 @@
+<resources>
+    <string name="account_badge_locked">已封禁</string>
+    <string name="account_badge_deactivated">已停用</string>
+    <string name="account_restricted_since">生效時間 ｜ %1$s</string>
+    <string name="account_locked_until">封禁至 %1$s</string>
+    <string name="account_locked_indefinitely">封禁未設結束時間</string>
+    <string name="account_deactivated_forever">此帳號已永久停用。</string>
+</resources>

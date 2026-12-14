@@ -1,0 +1,18 @@
+<resources>
+    <string name="af_title">成員功能權限</string>
+    <string name="af_notice_title">管理員已限制以下功能</string>
+    <string name="af_notice_reason">原因　%1$s</string>
+    <string name="af_notice_no_reason">管理員未填寫原因</string>
+    <string name="af_chat">聊天</string>
+    <string name="af_calls">語音和視訊通話</string>
+    <string name="af_publish">發布動態</string>
+    <string name="af_needs_chat">聊天關閉期間，通話也無法使用。</string>
+    <string name="af_needs_moments">動態關閉期間，發布也無法使用。</string>
+    <string name="af_until">至 %1$s</string>
+    <string name="af_custom">自訂時長</string>
+    <string name="af_details">限制時間與原因</string>
+    <string name="af_minutes">限制時長（分鐘）</string>
+    <string name="af_minutes_hint">輸入 1 至 5256000 分鐘，最長 3650 天。</string>
+    <string name="af_expired">已有權限限制到期。請關閉此視窗後重新開啟，讀取最新設定。</string>
+    <string name="af_save">儲存權限</string>
+</resources>

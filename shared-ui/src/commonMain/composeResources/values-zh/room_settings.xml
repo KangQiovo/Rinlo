@@ -1,0 +1,24 @@
+<resources>
+    <string name="direct_settings_title">私聊设置</string>
+    <string name="group_settings_title">群聊设置</string>
+    <string name="room_local_options">仅在此设备生效</string>
+    <string name="room_hide">隐藏会话</string>
+    <string name="room_hide_summary">收进消息页的「已隐藏会话」。仍会接收消息和通知。</string>
+    <string name="room_hidden_folder">已隐藏会话</string>
+    <string name="room_hidden_close">收起已隐藏会话</string>
+    <string name="room_hidden_unread">%1$d 条未读</string>
+    <string name="room_background">聊天背景</string>
+    <string name="room_background_default">默认</string>
+    <string name="room_background_accent">跟随主题色</string>
+    <string name="room_background_mint">薄荷绿</string>
+    <string name="room_background_apricot">浅杏色</string>
+    <string name="room_background_lilac">丁香紫</string>
+    <string name="room_favorite">特别关心</string>
+    <string name="room_favorite_detail">在联系人中单独分组，消息排在置顶会话之后。仍遵守免打扰。</string>
+    <string name="room_private_preview">隐藏此会话的预览</string>
+    <string name="room_private_preview_detail">消息列表隐藏正文，系统通知只显示数量。全局隐私设置仍然有效。</string>
+    <string name="room_cache_files">自动缓存小文件</string>
+    <string name="room_cache_files_detail">仅在前台查看最新消息时，通过非计费 Wi-Fi 加密缓存最近收到的文件，每个不超过 5 MiB。图片、视频和音频除外。</string>
+    <string name="chat_playback">语音消息</string>
+    <string name="chat_voice_speed">播放速度</string>
+</resources>

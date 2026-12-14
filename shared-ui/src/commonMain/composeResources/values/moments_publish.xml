@@ -1,0 +1,16 @@
+<resources>
+    <string name="mp_preparing">Preparing media</string>
+    <string name="mp_uploading">Uploading</string>
+    <string name="mp_processing">Optimizing video</string>
+    <string name="mp_publishing">Publishing post</string>
+    <string name="mp_failed">Couldn’t publish. Draft saved.</string>
+    <string name="mp_complete">Post published</string>
+    <string name="mp_edit">View draft</string>
+    <string name="mp_stop">Cancel post</string>
+    <string name="mp_keep_question">Keep this post as a draft?</string>
+    <string name="mp_transfer_paused">Upload paused. You can edit a saved draft during this session. Press Back to resume posting.</string>
+    <string name="mp_exit_editor">You can edit a saved draft during this session. Press Back to keep editing.</string>
+    <string name="mp_keep">Keep draft</string>
+    <string name="mp_discard">Discard draft</string>
+    <string name="mp_hide">Dismiss</string>
+</resources>

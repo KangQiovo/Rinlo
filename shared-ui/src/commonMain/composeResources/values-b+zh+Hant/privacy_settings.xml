@@ -1,0 +1,21 @@
+<resources>
+    <string name="privacy_settings_title">隱私設定</string>
+    <string name="privacy_previews">本機內容預覽</string>
+    <string name="privacy_hide_list">隱藏訊息列表預覽</string>
+    <string name="privacy_hide_list_summary">保留聊天名稱、時間和未讀數，開啟聊天後查看內容。</string>
+    <string name="privacy_preview_hidden">已隱藏訊息預覽</string>
+    <string name="privacy_hide_notices">隱藏通知詳情</string>
+    <string name="privacy_hide_notices_summary">聊天、好友申請和互動通知只顯示類型與數量。開啟後會移除通知欄中已有的詳情。</string>
+    <string name="privacy_screen">螢幕保護</string>
+    <string name="privacy_block_capture">禁止截圖和錄製螢幕</string>
+    <string name="privacy_block_capture_summary">保護本機上的 Rinlo 畫面，投放或共享螢幕時可能顯示空白。</string>
+    <string name="privacy_hide_recents">隱藏最近使用的應用程式預覽</string>
+    <string name="privacy_hide_recents_summary">切換應用程式時，不顯示 Rinlo 頁面內容。</string>
+    <string name="privacy_recents_protected">已隨截圖保護自動隱藏。</string>
+    <plurals name="privacy_favorites_count">
+        <item quantity="one">%1$d 人</item>
+        <item quantity="other">%1$d 人</item>
+    </plurals>
+    <string name="privacy_favorites_hint">特別關心的好友會在聯絡人中獨立分組，對話排在置頂下方。訊息免打擾維持不變。</string>
+    <string name="privacy_favorites_search">搜尋暱稱或 UID</string>
+</resources>

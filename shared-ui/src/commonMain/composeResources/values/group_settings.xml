@@ -1,0 +1,23 @@
+<resources>
+    <string name="group_settings_confirm_invite">Send invitation</string>
+    <string name="group_settings_confirm_remove">Confirm removal</string>
+    <string name="group_settings_confirm_leave">Leave this group</string>
+    <string name="group_settings_roster">All members</string>
+    <string name="group_settings_timeout">Could not load members. Check your connection and reopen this chat.</string>
+    <string name="group_settings_rename">Rename group</string>
+    <string name="group_settings_name_hint">Use 1–80 characters. The name is visible to members and the server.</string>
+    <string name="group_settings_save">Save</string>
+    <string name="group_settings_invite">Invite a friend</string>
+    <string name="group_settings_remove">Remove member</string>
+    <string name="group_settings_search">Search by name or UID</string>
+    <string name="group_settings_no_invites">No other friends to invite.</string>
+    <string name="group_settings_invite_confirm">Invite this person to “%1$s”? Their app may join the group automatically when it syncs.</string>
+    <string name="group_settings_remove_confirm">Remove this person from “%1$s”? They will stop receiving new messages. Messages already received will stay on their devices.</string>
+    <string name="group_settings_leave">Leave group</string>
+    <string name="group_settings_leave_hint">Leave “%1$s”? You will stop receiving new messages and need an invitation to rejoin.</string>
+    <string name="group_settings_owner_leave_hint">You own “%1$s”. After you leave, the group may have no one who can manage it or invite you back.</string>
+    <plurals name="group_settings_invited">
+        <item quantity="one">%1$d invitation pending</item>
+        <item quantity="other">%1$d invitations pending</item>
+    </plurals>
+</resources>

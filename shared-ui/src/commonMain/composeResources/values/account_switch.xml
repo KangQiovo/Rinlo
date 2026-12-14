@@ -1,0 +1,13 @@
+<resources>
+    <string name="account_switch_title">Switch account</string>
+    <string name="account_switch_add">Add an account</string>
+    <string name="account_switch_register">Create a new account</string>
+    <string name="account_switch_registration_intro">After signup, Rinlo will assign a UID and switch to the new account. Your current account stays in the account list.</string>
+    <string name="account_switch_current">Current account</string>
+    <string name="account_switch_reauth">Sign in again</string>
+    <string name="account_switch_limit">This device can save up to %1$d accounts.</string>
+    <string name="account_switch_admin">admin</string>
+    <string name="account_switch_retry">Couldn’t switch accounts. Try again.</string>
+    <string name="account_switch_cancel_add">Back to accounts</string>
+    <string name="account_switch_working">Switching accounts…</string>
+</resources>

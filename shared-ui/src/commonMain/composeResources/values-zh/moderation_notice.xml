@@ -1,0 +1,5 @@
+<resources>
+    <string name="notifications_moderation">动态管理通知</string>
+    <string name="notifications_moderation_count">%1$d 条未读动态管理通知</string>
+    <string name="moments_activity_moderation">管理员删除了你的动态</string>
+</resources>

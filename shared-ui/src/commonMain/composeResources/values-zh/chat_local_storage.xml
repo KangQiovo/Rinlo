@@ -1,0 +1,35 @@
+<resources>
+    <string name="chat_storage_local">本地存储</string>
+    <string name="chat_storage_cloud">云端存储</string>
+    <string name="chat_storage_title">存储空间</string>
+    <string name="chat_storage_access">授予权限</string>
+    <string name="chat_storage_rationale">查看应用占用空间</string>
+    <string name="chat_storage_explanation">请在系统设置中允许 Rinlo 使用“使用情况访问权限”。本页只读取存储用量统计，不读取其他应用的使用记录或文件内容。</string>
+    <string name="chat_storage_unavailable">无法打开系统设置，请在系统的“特殊应用权限”中为 Rinlo 允许使用情况访问权限。</string>
+    <string name="chat_storage_apps">其他应用</string>
+    <string name="chat_storage_remaining">系统及其他文件</string>
+    <string name="chat_storage_free">可用空间</string>
+    <string name="chat_storage_share">Rinlo 占存储空间 %1$s</string>
+    <string name="chat_storage_show_app">查看 Rinlo 用量明细</string>
+    <string name="chat_storage_show_device">返回整机用量</string>
+    <string name="chat_storage_app_total">Rinlo 总占用</string>
+    <string name="chat_storage_install">安装文件 %1$s</string>
+    <string name="chat_storage_agent">Agent 运行环境</string>
+    <string name="chat_storage_received">已接收附件</string>
+    <string name="chat_storage_updates">应用更新包</string>
+    <string name="chat_storage_temporary">临时缓存</string>
+    <string name="chat_storage_other">其他数据</string>
+    <string name="chat_storage_app_scope">聊天和附件仅统计当前账号。其他账号、设置和未单列的数据计入其他数据。Agent 包含下载和解压中的文件。轻点 Rinlo 返回整机用量。</string>
+    <string name="chat_storage_scope">Rinlo 用量包括安装包和本机所有账号。其他应用统计当前系统用户，其余占用计入系统及其他文件。</string>
+    <string name="chat_storage_chats">聊天与文件</string>
+    <string name="chat_storage_database">加密聊天数据库</string>
+    <string name="chat_storage_chats_info">当前账号的加密聊天数据库和待发送附件。</string>
+    <string name="chat_storage_manage">管理</string>
+    <string name="chat_storage_cache">缓存数据</string>
+    <string name="chat_storage_clearable">可清理 %1$s</string>
+    <string name="chat_storage_clear">清理</string>
+    <string name="chat_storage_missing">暂无法统计</string>
+    <string name="chat_storage_system">系统存储管理</string>
+    <string name="chat_storage_system_hint">若打开应用信息，请选择「存储和缓存」。</string>
+    <string name="chat_storage_system_unavailable">无法打开系统设置，请从系统应用列表中选择 Rinlo。</string>
+</resources>

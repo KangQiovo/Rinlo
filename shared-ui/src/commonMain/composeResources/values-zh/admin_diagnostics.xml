@@ -1,0 +1,12 @@
+<resources>
+    <string name="admin_diagnostics_title">IP 纠错与反馈</string>
+    <string name="admin_diagnostics_period">全站近 90 天</string>
+    <string name="admin_diagnostics_correct">归属地正确</string>
+    <string name="admin_diagnostics_incorrect">归属地有误</string>
+    <string name="admin_diagnostics_feedback">意见反馈</string>
+    <string name="admin_diagnostics_filter">反馈类型</string>
+    <string name="admin_diagnostics_all">全部</string>
+    <string name="admin_diagnostics_observed">识别结果 ｜ %1$s</string>
+    <string name="admin_diagnostics_suggested">用户更正 ｜ %1$s</string>
+    <string name="admin_diagnostics_account">查看账号</string>
+</resources>

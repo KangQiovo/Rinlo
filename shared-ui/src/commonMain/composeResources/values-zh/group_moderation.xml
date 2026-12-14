@@ -1,0 +1,26 @@
+<resources>
+    <string name="group_manage_permissions">群管理</string>
+    <string name="group_manage_hint">群管理员与发言权限</string>
+    <string name="group_manage_admins">选择成员管理发言与权限</string>
+    <string name="group_manage_no_members">暂无可调整权限的已入群成员。</string>
+    <string name="group_mute_all">全员禁言</string>
+    <string name="group_mute_active">已开启全员禁言</string>
+    <string name="group_mute_hint">开启后，仅群主和群管理员可以发送消息。</string>
+    <string name="group_mute_on">开启全员禁言</string>
+    <string name="group_mute_off">解除全员禁言</string>
+    <string name="group_mute_off_hint">解除后，仍被单独禁言的成员无法发言。</string>
+    <string name="group_member_permissions">成员权限</string>
+    <string name="group_member_mute">单独禁言</string>
+    <string name="group_member_mute_hint">该成员将无法在本群发言。设为群管理员前，需先解除单独禁言。</string>
+    <string name="group_member_muted">已单独禁言</string>
+    <string name="group_member_unmute">解除单独禁言</string>
+    <string name="group_member_unmute_hint">该成员可在本群重新发言。</string>
+    <string name="group_member_unmute_all_active">解除后，该成员仍需等全员禁言关闭后才能发言。</string>
+    <string name="group_admin_grant">设为群管理员</string>
+    <string name="group_admin_grant_hint">可审批入群申请、邀请和移除普通成员、编辑群资料。不能任免管理员或更改群号查找设置。</string>
+    <string name="group_admin_revoke">取消群管理员</string>
+    <string name="group_admin_revoke_hint">对方仍在本群，并受全员禁言限制。如需单独禁言，请先取消其管理员身份。</string>
+    <string name="group_manage_failed">未能确认更改，请核对当前权限和网络后再试。</string>
+    <string name="group_manage_changed">群设置或成员信息已变化，请返回核对。</string>
+    <string name="group_revoke_before_removal">如需移出管理员，请先取消其管理员身份。</string>
+</resources>

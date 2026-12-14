@@ -1,0 +1,8 @@
+<resources>
+    <string name="moment_upload_channel">正在發佈動態</string>
+    <string name="moment_upload_preparing">正在準備素材</string>
+    <string name="moment_upload_sending">正在上傳</string>
+    <string name="moment_upload_processing">正在最佳化影片</string>
+    <string name="moment_upload_submitting">正在提交</string>
+    <string name="moment_upload_paused">已暫停</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="group_keep_title">离开群通话？</string>
+    <string name="group_keep_leave">仅自己离开，保留通话</string>
+    <string name="group_keep_note">由其他成员接手。只剩一人时，若 5 分钟内无人加入，通话将自动结束。</string>
+    <string name="group_keep_busy">正在交接通话…</string>
+    <string name="group_keep_all">为所有人结束通话</string>
+</resources>

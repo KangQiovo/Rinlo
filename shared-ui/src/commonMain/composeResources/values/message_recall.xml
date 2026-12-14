@@ -1,0 +1,10 @@
+<resources>
+    <string name="chat_recall_message">Recall message</string>
+    <string name="chat_recall_confirm">Remove this message from the conversation for everyone?</string>
+    <string name="chat_recall_expired">You can only recall messages within two minutes of sending them.</string>
+    <string name="chat_recall_unavailable">This message is no longer available to recall.</string>
+    <string name="chat_recalled_own">You recalled a message</string>
+    <string name="chat_recalled_by">%1$s recalled a message</string>
+    <string name="chat_recalled_generic">A message was recalled</string>
+    <string name="chat_message_removed">A message was removed</string>
+</resources>

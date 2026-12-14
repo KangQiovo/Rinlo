@@ -1,0 +1,6 @@
+<resources>
+    <string name="contact_discovery_heading">找到我的方式</string>
+    <string name="contact_discovery_email">允许通过邮箱找到我</string>
+    <string name="contact_discovery_email_hint">关闭后仍可使用邮箱登录和找回密码，别人可以通过 UID 或二维码添加你。</string>
+    <string name="contact_discovery_retry">未能确认当前设置，点按重试</string>
+</resources>

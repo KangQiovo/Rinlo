@@ -1,0 +1,4 @@
+<resources>
+    <string name="network_offline">No connection. Check your network.</string>
+    <string name="network_weak">Weak connection. Updates may be delayed.</string>
+</resources>

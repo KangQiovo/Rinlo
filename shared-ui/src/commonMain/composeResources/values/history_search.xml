@@ -1,0 +1,14 @@
+<resources>
+    <string name="history_search_title">Search chat history</string>
+    <string name="history_search_hint">Message or filename</string>
+    <string name="history_search_local">Search messages stored on this device.</string>
+    <string name="history_search_scanning">Searching local records (%1$s checked)…</string>
+    <string name="history_search_empty">No matching messages in local history.</string>
+    <string name="history_search_failed">Local history could not be searched.</string>
+    <string name="history_search_previous">Previous</string>
+    <string name="history_search_more">More results</string>
+    <string name="history_search_exit">Exit search</string>
+    <string name="history_search_locating">Locating message…</string>
+    <string name="history_search_missing">The original message was recalled or is unavailable.</string>
+    <string name="history_search_open">Jump to message</string>
+</resources>

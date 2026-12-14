@@ -1,0 +1,22 @@
+<resources>
+    <string name="server_backup_local_risk">A disk failure can destroy both the original data and the backup.</string>
+    <string name="server_backup_local_recheck">Backup status is unavailable. This server may pause briefly during backup. Pull down to check again later. Do not submit a second request.</string>
+    <string name="server_backup_local">On-server backup</string>
+    <string name="server_backup_local_ready">Stored only on this server. Service will pause briefly.</string>
+    <string name="server_backup_local_notice">Service will pause briefly during backup. The new copy stays on this server and will not overwrite older backups. The original data and backups share a disk. A disk failure can destroy both.</string>
+    <string name="server_backup">Back up now</string>
+    <string name="server_backup_off">Manual backups are unavailable on this server</string>
+    <string name="server_backup_ready">Use a protected server snapshot</string>
+    <string name="server_backup_queued">Queued. Progress updates automatically.</string>
+    <string name="server_backup_running">Backing up. Progress updates automatically.</string>
+    <string name="server_backup_success">Last backup passed verification</string>
+    <string name="server_backup_snapshot">No fresh, consistent snapshot is available</string>
+    <string name="server_backup_storage">Check the backup storage</string>
+    <string name="server_backup_invalid">Snapshot verification failed. Last backup kept.</string>
+    <string name="server_backup_error">Last backup did not finish</string>
+    <string name="server_backup_notice">Create and verify a server backup from a consistent snapshot. You can leave once queued. Older copies are kept. No download or restore will run.</string>
+    <string name="server_backup_checking">Waiting for the server. Status checks will retry automatically. Do not submit again.</string>
+    <string name="server_backup_worker">Check the backup service. The worker reported an error.</string>
+    <string name="server_backup_requested">Requested | %1$s</string>
+    <string name="server_backup_completed">Finished | %1$s</string>
+</resources>

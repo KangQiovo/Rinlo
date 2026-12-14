@@ -1,0 +1,24 @@
+<resources>
+    <string name="chat_forward_pending">Not yet sent: %1$d</string>
+    <string name="chat_forward_preview">[Forwarded messages]</string>
+    <string name="chat_forward_progress">Confirmed %1$d of %2$d messages</string>
+    <string name="chat_forward_split">%1$d messages will be forwarded in at least %2$d records per recipient.</string>
+    <string name="chat_forward_title">Forward messages</string>
+    <string name="chat_forward_individual">Send %1$d messages individually.</string>
+    <string name="chat_forward_send">Send individually</string>
+    <string name="chat_forward_retry">Retry remaining</string>
+    <string name="chat_forward_stop">Stop forwarding</string>
+    <string name="chat_forward_done">Done</string>
+    <string name="chat_forward_confirmed">Forwarded</string>
+    <string name="chat_forward_unconfirmed">Delivery unconfirmed</string>
+    <string name="chat_forward_summary">%1$d confirmed | %2$d unconfirmed | %3$d could not be forwarded</string>
+    <string name="chat_forward_mode">Forwarding method</string>
+    <string name="chat_forward_merge">Forward together</string>
+    <string name="chat_forward_merged_summary">Forward %1$d messages as a chat record. Large records are split automatically.</string>
+    <string name="chat_forward_entry_limit">This record has too many messages. Choose fewer or send them individually.</string>
+    <string name="chat_forward_byte_limit">This record is too large. Choose fewer or send the messages individually.</string>
+    <plurals name="chat_forward_record_count">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+</resources>

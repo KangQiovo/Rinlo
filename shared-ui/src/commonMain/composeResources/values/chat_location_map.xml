@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_location_map_show">Choose on map</string>
+    <string name="chat_location_map_hide">Hide map</string>
+    <string name="chat_location_map_privacy">OpenStreetMap receives the map area you view. Choosing a point does not require location permission.</string>
+    <string name="chat_location_map_guide">Tap a place on the map, or drag and zoom to aim the crosshair.</string>
+    <string name="chat_location_map_pick">Use this point</string>
+    <string name="chat_location_map_zoom_in">Zoom in</string>
+    <string name="chat_location_map_zoom_out">Zoom out</string>
+    <string name="chat_location_map_loading">Loading map…</string>
+    <string name="chat_location_map_unavailable">The map couldn’t load. Try again or enter coordinates manually.</string>
+    <string name="chat_location_map_retry">Reload map</string>
+    <string name="chat_location_map_report">Report map issue</string>
+    <string name="chat_location_map_relay">Use Rinlo map relay</string>
+    <string name="chat_location_map_relay_privacy">Maps use Rinlo first. If the service is unavailable, maps connect directly to OpenStreetMap. Rinlo can associate your account with the area you view, down to street level, while the relay is in use.</string>
+    <string name="chat_location_map_fallback">Rinlo map relay is unavailable. Maps switched to a direct connection.</string>
+</resources>

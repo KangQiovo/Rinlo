@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_transfer_channel">Attachment downloads</string>
+    <string name="chat_transfer_downloading">Downloading attachment</string>
+    <string name="chat_transfer_verifying">Checking attachment</string>
+    <string name="chat_transfer_saving">Saving attachment</string>
+    <string name="chat_transfer_cancel">Cancel download</string>
+    <string name="chat_upload_channel">Attachment uploads</string>
+    <string name="chat_upload_sending">Uploading attachments</string>
+    <string name="chat_upload_confirming">Waiting for server confirmation</string>
+</resources>

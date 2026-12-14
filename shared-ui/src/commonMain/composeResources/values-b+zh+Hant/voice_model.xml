@@ -1,0 +1,11 @@
+<resources>
+    <string name="voice_stop_recognition">停止轉文字</string>
+    <string name="voice_model_download">下載離線語音模型</string>
+    <string name="voice_model_download_info">下載語言模型會使用網路流量，錄音只在本機辨識。下載完成後，點「轉文字」將結果放入草稿。</string>
+    <string name="voice_model_checking">正在檢查本機轉文字功能…</string>
+    <string name="voice_model_downloading">正在下載離線語音模型…</string>
+    <string name="voice_model_pending">語音模型下載中，點按檢查進度</string>
+    <string name="voice_model_unavailable">目前裝置或語言暫不支援離線轉文字。</string>
+    <string name="voice_model_retry">語音模型暫時無法使用，點按重試</string>
+    <string name="voice_model_confirm">下載</string>
+</resources>

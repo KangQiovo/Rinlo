@@ -1,0 +1,16 @@
+<resources>
+    <string name="mp_preparing">正在準備素材</string>
+    <string name="mp_uploading">正在上傳</string>
+    <string name="mp_processing">正在最佳化影片</string>
+    <string name="mp_publishing">正在發佈動態</string>
+    <string name="mp_failed">發佈失敗，已保留草稿</string>
+    <string name="mp_complete">動態已發佈</string>
+    <string name="mp_edit">返回草稿</string>
+    <string name="mp_stop">取消發佈</string>
+    <string name="mp_keep_question">保留這則動態的草稿？</string>
+    <string name="mp_transfer_paused">上傳已暫停。保留後可在本次登入期間繼續編輯。按返回鍵可繼續發佈。</string>
+    <string name="mp_exit_editor">保留後可在本次登入期間繼續編輯。按返回鍵可回到編輯頁面。</string>
+    <string name="mp_keep">保留草稿</string>
+    <string name="mp_discard">放棄草稿</string>
+    <string name="mp_hide">關閉</string>
+</resources>

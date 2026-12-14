@@ -1,0 +1,11 @@
+<resources>
+    <string name="contacts_sort">排序方式</string>
+    <string name="contacts_recent">最近聯絡優先</string>
+    <string name="contacts_oldest">較早聯絡優先</string>
+    <string name="contacts_name_asc">名稱正序</string>
+    <string name="contacts_name_desc">名稱倒序</string>
+    <string name="contacts_total">%1$d 位聯絡人 | %2$d 個群組</string>
+    <string name="contacts_matches">找到 %1$d 位聯絡人 | %2$d 個群組</string>
+    <string name="contacts_remove">刪除好友</string>
+    <string name="contacts_remove_confirm">確定刪除與 %1$s 的好友關係？你將離開此私聊，對方會收到通知。重新聯絡需要再次申請。</string>
+</resources>

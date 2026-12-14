@@ -1,0 +1,12 @@
+<resources>
+    <string name="contact_alias">好友备注</string>
+    <string name="contact_alias_hint">仅本机当前账号可见，对方看不到。清空可移除备注。</string>
+    <string name="contact_alias_failed">好友备注保存失败，请重试。</string>
+    <string name="group_cover_pick">设置群头图</string>
+    <string name="group_cover_change">更换群头图</string>
+    <string name="group_cover_remove">移除群头图</string>
+    <string name="group_cover_remove_hint">移除后，群成员和搜索到这个群的人将不再看到头图。</string>
+    <string name="group_cover_visibility">开启群号查找后，搜到本群的人也能看到头图。</string>
+    <string name="group_cover_invalid">请选择图片或不超过 1.5 MB 的 GIF，不支持视频。</string>
+    <string name="group_requests_refresh_failed">群申请暂时无法更新，下拉重试。</string>
+</resources>

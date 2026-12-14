@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="devices_tab_native">Devices</string>
+    <string name="devices_tab_web">Web</string>
+    <string name="devices_manage">Manage devices</string>
+    <string name="devices_manage_summary">Review and sign out of devices</string>
+    <string name="devices_limit">You can sign in on up to 10 devices at once. If you exceed this limit, the device that signed in first is signed out automatically.</string>
+    <string name="devices_loading">Loading devices…</string>
+    <string name="devices_load_failed">Could not load the device list. Pull down to try again.</string>
+    <string name="devices_empty">The server returned no signed-in devices.</string>
+    <string name="devices_unnamed">Unnamed device</string>
+    <string name="devices_unknown">Unknown</string>
+    <string name="devices_current">This device</string>
+    <string name="devices_first_recorded">First signed-in device</string>
+    <string name="devices_client">Client</string>
+    <string name="devices_admin_web">Rinlo admin website</string>
+    <string name="devices_browser">Browser</string>
+    <string name="devices_platform">Operating system (user agent)</string>
+    <string name="devices_user_agent">User agent</string>
+    <string name="devices_login_time">Sign-in time</string>
+    <string name="devices_login_ip">Sign-in IP</string>
+    <string name="devices_login_region">IP location</string>
+    <string name="devices_login_isp">Network organization</string>
+    <string name="devices_login_network">Device report at sign-in</string>
+    <string name="devices_login_network_vpn">VPN in use</string>
+    <string name="devices_login_network_direct">No VPN on this route</string>
+    <string name="devices_login_vpn_suspected">Possible VPN exit IP</string>
+    <string name="devices_login_unknown">Unknown (no sign-in record)</string>
+    <string name="devices_last_active">Last active</string>
+    <string name="devices_sign_out">Sign out device</string>
+    <string name="devices_sign_out_title">Sign out this device?</string>
+    <string name="devices_password_prompt">Enter your account password to sign out of %1$s.</string>
+    <string name="devices_signing_out">Signing out device…</string>
+    <string name="devices_password_wrong">Incorrect password. Try again.</string>
+    <string name="devices_revoke_failed">Could not sign out the device. Try again.</string>
+    <string name="devices_request_timeout">The request timed out. Please try again.</string>
+    <string name="devices_change_timeout">The request timed out. Check the device list before trying again.</string>
+</resources>

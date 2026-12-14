@@ -1,0 +1,12 @@
+<resources>
+    <string name="chat_media_review">查看或編輯所選內容</string>
+    <string name="chat_media_index">預覽 %1$d/%2$d</string>
+    <string name="chat_media_confirm">加入 %1$d 項</string>
+    <string name="chat_media_queued">已加入傳送佇列 %1$d/%2$d</string>
+    <string name="chat_media_unsent">還有 %1$d 項未傳送，可檢查後重試</string>
+    <string name="chat_media_quality">未編輯的圖片、GIF 和影片將保留原檔。</string>
+    <string name="chat_media_unavailable">無法開啟第 %1$d 項，請檢查大小及存取權限。</string>
+    <string name="chat_media_check">檢查第 %1$d 項</string>
+    <string name="chat_media_selected">已選 %1$d 項</string>
+    <string name="chat_media_uncertain">傳送結果待確認，請先核對聊天記錄再選擇。</string>
+</resources>

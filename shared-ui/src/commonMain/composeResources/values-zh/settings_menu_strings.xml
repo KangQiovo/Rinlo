@@ -1,0 +1,9 @@
+<resources>
+    <string name="profile_details">个人资料</string>
+    <string name="profile_account_security">账号与安全</string>
+    <string name="profile_support">帮助与支持</string>
+    <string name="settings_display">显示</string>
+    <string name="settings_navigation">导航</string>
+    <string name="settings_general">通用</string>
+    <string name="settings_reset_confirmation">恢复默认外观？将保留当前语言设置。</string>
+</resources>

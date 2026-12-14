@@ -1,0 +1,7 @@
+<resources>
+    <string name="chat_share_retry_pending">重试未入队项</string>
+    <string name="chat_share_stop">停止分享</string>
+    <string name="chat_share_stopped">分享已停止。已入队的文件仍会发送，可重试其余文件。</string>
+    <string name="chat_share_check_chat">部分文件的发送状态未确认。请到对应会话查看，此处不会重复发送。</string>
+    <string name="chat_share_queued_count">已入队 %1$d/%2$d</string>
+</resources>

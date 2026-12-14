@@ -1,0 +1,34 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+# To regenerate this file, run: ./gradlew :dependencies --write-locks
+com.android.tools.build:builder-test-api:9.5.3=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+com.android.tools.build:gradle-api:9.5.3=buildScriptClasspath,compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.android.tools.build:gradle-common-api:9.5.3=buildScriptClasspath,compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.android.tools.ddms:ddmlib:32.5.3=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+com.android.tools:annotations:32.5.3=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+com.android.tools:common:32.5.3=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+com.google.code.findbugs:jsr305:3.0.2=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+com.google.errorprone:error_prone_annotations:2.36.0=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+com.google.guava:failureaccess:1.0.2=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+com.google.guava:guava:33.4.0-jre=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+com.google.j2objc:j2objc-annotations:3.0.0=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+com.google.protobuf:protobuf-java:3.25.5=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+net.java.dev.jna:jna-platform:5.6.0=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+net.java.dev.jna:jna:5.6.0=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+net.sf.kxml:kxml2:2.3.0=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+org.checkerframework:checker-qual:3.43.0=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-build-tools-api:2.5.0=buildScriptClasspath,compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-gradle-plugin-annotations:2.5.0=buildScriptClasspath,compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-gradle-plugin-api:2.5.0=buildScriptClasspath,compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.5.0=buildScriptClasspath,compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-native-utils:2.5.0=buildScriptClasspath,compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.10=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.2.10=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-stdlib:2.2.10=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-tooling-core:2.5.0=buildScriptClasspath,compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-util-io:2.5.0=buildScriptClasspath,compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.jetbrains:annotations:23.0.0=buildScriptClasspath,runtimeClasspath,testRuntimeClasspath
+org.ow2.asm:asm:9.9=buildScriptClasspath,compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+empty=annotationProcessor,testAnnotationProcessor

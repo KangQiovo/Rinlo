@@ -1,0 +1,9 @@
+<resources>
+    <string name="profile_details">個人資料</string>
+    <string name="profile_account_security">帳號與安全</string>
+    <string name="profile_support">說明與支援</string>
+    <string name="settings_display">顯示</string>
+    <string name="settings_navigation">導覽</string>
+    <string name="settings_general">一般</string>
+    <string name="settings_reset_confirmation">恢復預設外觀？將保留目前的語言設定。</string>
+</resources>

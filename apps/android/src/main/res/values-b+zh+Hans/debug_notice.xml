@@ -1,0 +1,6 @@
+<resources>
+    <string name="debug_notice_title">欢迎试用 Rinlo</string>
+    <string name="debug_notice_message">你正在使用 Debug 测试版。部分功能还在调整，可能出现卡顿、闪退或消息延迟。当前体验不代表正式版的最终品质。</string>
+    <string name="debug_notice_ok">我知道了</string>
+    <string name="debug_notice_countdown">我知道了（%1$d 秒）</string>
+</resources>

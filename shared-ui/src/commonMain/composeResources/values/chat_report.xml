@@ -1,0 +1,12 @@
+<resources>
+    <string name="chat_report_action">Report message</string>
+    <string name="chat_report_pick">Choose the issue you want the moderators to review.</string>
+    <string name="chat_report_privacy">Moderators receive both account IDs, room and message IDs, timestamps and your selected reason. No message text, files or keys are shared.</string>
+    <string name="chat_report_submit">Submit report</string>
+    <string name="chat_report_sending">Submitting…</string>
+    <string name="chat_report_sent">Report received. Moderators can review the case.</string>
+    <string name="chat_report_duplicate">You already reported this message. A second case was not created.</string>
+    <string name="chat_report_unavailable">This message is no longer available for reporting.</string>
+    <string name="chat_report_rate">Too many reports. Try again later.</string>
+    <string name="chat_report_failed">Could not confirm receipt. You can retry safely.</string>
+</resources>

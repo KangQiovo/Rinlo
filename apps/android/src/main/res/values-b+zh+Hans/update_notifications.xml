@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_download_channel">下载 Rinlo 安装包</string>
+    <string name="update_download_verifying">正在校验安装包</string>
+</resources>

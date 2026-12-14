@@ -1,0 +1,8 @@
+<resources>
+    <string name="recipient_select_all">Select all</string>
+    <string name="recipient_select_none">Deselect all</string>
+    <string name="recipient_select_matches">Select all results</string>
+    <string name="recipient_select_clear_matches">Deselect all results</string>
+    <string name="recipient_select_count">Selected %1$d of %2$d</string>
+    <string name="group_creating_for_contacts">Creating a group with %1$d contacts…</string>
+</resources>

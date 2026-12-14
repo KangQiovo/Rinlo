@@ -1,0 +1,19 @@
+<resources>
+    <string name="chat_image_attach">Photo</string>
+    <string name="chat_image_open">View photo</string>
+    <string name="chat_image_preview">Photo preview</string>
+    <string name="chat_image_share">Send photo to a contact</string>
+    <string name="chat_image_no_recipients">No contacts available for sending photos.</string>
+    <string name="chat_image_loading">Loading photo…</string>
+    <string name="chat_image_unavailable">Photo unavailable</string>
+    <string name="chat_image_choose">Choose photo</string>
+    <string name="chat_image_paste">Paste photo from clipboard</string>
+    <string name="chat_image_caption">Photo caption</string>
+    <string name="chat_image_attachment_ready">Photo ready to send</string>
+    <string name="chat_image_remove">Remove</string>
+    <string name="chat_message_actions">Message actions</string>
+    <string name="chat_quote_reply">Quote and reply</string>
+    <string name="chat_quote_open">View original message</string>
+    <string name="chat_quote_unavailable">Quoted message unavailable</string>
+    <string name="chat_copy_text">Copy text</string>
+</resources>

@@ -1,0 +1,12 @@
+<resources>
+    <string name="moments_admin_remove_post">管理員刪除</string>
+    <string name="moments_admin_remove_confirm">以管理員身分刪除這則動態？</string>
+    <string name="moments_admin_remove_author">發布者 %1$s</string>
+    <string name="moments_confirm_delete">確認刪除</string>
+    <string name="moments_confirm_audience_title">擴大這則動態的可見範圍？</string>
+    <string name="moments_confirm_audience_public">所有登入 Rinlo 的人都能看到這則動態和留言。</string>
+    <string name="moments_confirm_audience_contacts">所有聯絡人都能看到這則動態和留言。</string>
+    <string name="moments_confirm_audience_added">新增的 %1$d 位聯絡人將能看到這則動態和留言。</string>
+    <string name="moments_confirm_audience_apply">確認變更</string>
+    <string name="moments_admin_delete_effect">刪除後，這則動態及其留言將不再顯示。發布者會收到通知。此操作無法復原。</string>
+</resources>

@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="back">返回</string>
+    <string name="clear_search">清除搜索</string>
+    <string name="tab_with_invites">%1$s，%2$s</string>
+    <string name="tab_messages">消息</string>
+    <string name="tab_contacts">联系人</string>
+    <string name="tab_profile">我</string>
+    <string name="account">账号</string>
+
+    <string name="auth_enter_account">请输入 UID 或已验证邮箱。</string>
+    <string name="auth_enter_password">请输入密码。</string>
+    <string name="auth_password_short">密码至少需要 8 个字符。</string>
+    <string name="auth_private_messaging">更简洁的聊天App</string>
+    <string name="auth_create_account">注册账号</string>
+    <string name="auth_sign_in">登录</string>
+    <string name="auth_registration_intro">注册成功后，Rinlo 会为你分配唯一的 UID。</string>
+    <string name="auth_password">密码</string>
+    <string name="auth_password_hint">至少 8 个字符</string>
+    <string name="auth_hide_password">隐藏密码</string>
+    <string name="auth_show_password">显示密码</string>
+    <string name="auth_invite_optional">邀请码（选填）</string>
+    <string name="auth_creating_account">正在创建账号…</string>
+    <string name="auth_checking_account">正在验证账号…</string>
+    <string name="auth_registering">注册中…</string>
+    <string name="auth_register">注册</string>
+    <string name="auth_signing_in">登录中…</string>
+    <string name="auth_back_to_sign_in">返回登录</string>
+    <string name="auth_credentials_rejected">账号或密码错误。</string>
+    <string name="auth_account_locked">此账号已被封禁。如有疑问，请联系管理员。</string>
+    <string name="auth_account_deactivated">此账号已停用。如需帮助，请联系管理员。</string>
+    <string name="auth_account_login_disabled">此账号已被禁止登录，请联系管理员。</string>
+    <string name="auth_new_device_paused">新设备登录已暂缓。请在已登录的设备上确认账号安全后再试。</string>
+    <string name="auth_login_denied">登录请求被拒绝。请稍后重试或联系管理员。</string>
+    <string name="auth_login_server_unavailable">登录服务暂时不可用，请稍后重试。</string>
+    <string name="auth_login_timeout">登录请求超时，请检查网络后重试。</string>
+    <string name="auth_connection_failed">无法连接 Rinlo。请检查网络后重试。</string>
+    <string name="auth_certificate_rejected">无法验证服务器身份。请稍后重试或联系管理员。</string>
+    <string name="auth_rate_limited">尝试过于频繁，请稍后再试。</string>
+    <string name="auth_storage_failed">暂时无法安全保存登录信息。请检查设备存储空间后重试。</string>
+    <string name="auth_registration_unavailable">注册暂不可用，请稍后重试或联系管理员。</string>
+    <string name="auth_invite_rejected">邀请码无效、已过期或已被使用，请联系管理员。</string>
+    <string name="auth_account_unavailable">暂时无法分配 UID，请稍后重试。</string>
+    <string name="auth_account_invalid">请输入有效的 UID 或邮箱。</string>
+    <string name="auth_account_saved">本机已添加这个账号。请返回账号列表切换。</string>
+    <string name="auth_password_rejected">服务器不接受此密码，请换一个。</string>
+    <string name="auth_registration_sign_in">注册成功，请用 UID 或已验证邮箱和刚设置的密码登录。</string>
+    <string name="auth_unknown_error">操作未完成，请核对账号和网络后重试。</string>
+
+    <string name="home_direct_chat">私聊</string>
+    <string name="home_add_contact">添加联系人</string>
+    <string name="home_appearance">外观</string>
+    <string name="home_add">添加</string>
+    <string name="home_directory_unavailable">会话尚未同步，可继续使用其他功能。</string>
+    <string name="home_loading_chat">正在载入会话…</string>
+    <string name="home_no_conversations">还没有会话</string>
+    <string name="home_start_conversation">添加联系人，发起私聊。</string>
+    <string name="home_search_conversations">搜索会话</string>
+    <string name="home_no_matching_conversations">没有匹配的会话</string>
+    <string name="home_search_contacts">搜索联系人</string>
+    <string name="home_received_invitations">收到的邀请</string>
+    <string name="home_no_contacts">还没有联系人</string>
+    <string name="home_no_matching_contacts">没有匹配的联系人</string>
+    <string name="home_invited_to_chat">邀请你开始私聊</string>
+    <string name="home_awaiting_invite_acceptance">等待对方接受邀请</string>
+    <string name="home_invitation_pending">待处理</string>
+    <string name="home_adding_contact">正在添加…</string>
+    <string name="home_invitation_help">用自己的 UID 或已验证邮箱可给自己发消息。添加其他联系人需要对方接受邀请。</string>
+    <string name="home_current_account">UID</string>
+    <string name="home_copy_account">复制 UID</string>
+    <string name="home_settings">设置</string>
+    <string name="home_appearance_summary">主题、配色、字号与导航</string>
+    <string name="home_device_diagnostics">设备诊断</string>
+    <string name="home_device_diagnostics_summary">检查加密库与本地存储</string>
+
+    <string name="chat_invalid_message">消息无法发送。请检查内容和长度后重试。</string>
+    <string name="chat_invite_required">请等待邀请被接受。</string>
+    <string name="chat_not_ready">会话尚未就绪，请稍后重试。</string>
+    <string name="chat_session_unavailable">会话暂不可用，请检查连接后重试。</string>
+    <string name="chat_encryption_unknown">无法确认此会话的加密设置。</string>
+    <string name="chat_generic_error">操作未完成，请检查网络后重试。</string>
+    <string name="dismiss">关闭</string>
+
+    <string name="chat_invite_received">收到私聊邀请</string>
+    <string name="chat_invite_sent">邀请已发送</string>
+    <string name="chat_invite_received_description">接受后可与对方开始私聊。</string>
+    <string name="chat_invite_sent_description">等待对方接受邀请。</string>
+    <string name="chat_accept_invitation">接受邀请</string>
+    <string name="chat_ignore_invitation">忽略邀请</string>
+    <string name="chat_encrypted">端到端加密</string>
+    <string name="chat_first_message">写下第一条消息</string>
+    <string name="chat_older_failed">加载失败</string>
+    <string name="chat_load_older">加载更早消息</string>
+    <string name="chat_load_newer">较新消息</string>
+    <string name="chat_return_to_top">回到顶部</string>
+    <string name="chat_return_to_latest">回到最新</string>
+    <string name="chat_history_page_failed">这部分消息未能加载，请重试。</string>
+    <string name="chat_message">消息</string>
+    <string name="chat_send">发送</string>
+    <string name="chat_sending">发送中</string>
+    <string name="chat_send_failed">发送失败</string>
+    <string name="chat_sender_stamp">%1$s | %2$s</string>
+    <plurals name="chat_encrypted_history">
+        <item quantity="other">此处有 %1$d 条加密消息在本设备上暂不可读。</item>
+    </plurals>
+
+    <string name="diagnostics_intro">检查本机加密库与会话存储。</string>
+    <string name="diagnostics_results">检查结果</string>
+    <string name="diagnostics_waiting_for_results">检查结果会显示在这里。</string>
+    <string name="diagnostics_empty">尚未收到检查结果。可以重新检查。</string>
+    <string name="diagnostics_checking">检查中…</string>
+    <string name="diagnostics_retry">重新检查</string>
+    <string name="diagnostics_scope">本页仅反映本次自检结果。加密通信与恢复需另行验证。</string>
+    <string name="diagnostics_preparation">连接与本地准备</string>
+
+
+    <string name="auth_uid_or_email">UID 或邮箱</string>
+    <string name="auth_nickname_reserved">此昵称已保留，请换一个昵称。</string>
+    <string name="auth_nickname_invalid">昵称最多 24 个英文字符或 12 个中文字符，且不能使用 UID 格式。</string>
+    <string name="auth_nickname_unavailable">暂时无法设置昵称，请稍后重试。</string>
+    <string name="auth_session_expired">本设备的登录已失效，请使用原账号重新登录。此前的加密历史已保留在本机。</string>
+    <string name="nickname">昵称</string>
+    <string name="nickname_hint">最多 24 个英文字符或 12 个中文字符。非 ASCII 字符按 2 个计。</string>
+    <string name="nickname_edit">编辑昵称</string>
+    <string name="nickname_loading">正在读取昵称…</string>
+    <string name="nickname_saving">正在保存昵称…</string>
+    <string name="nickname_not_set">未设置</string>
+    <string name="nickname_unknown">暂时无法读取昵称</string>
+    <string name="nickname_save">保存昵称</string>
+    <string name="nickname_save_failed">昵称未保存，请重试。你仍可使用 UID 登录。</string>
+    <string name="nickname_cancel">取消</string>
+
+    <plurals name="pending_invitation_count">
+        <item quantity="other">%1$d 个待处理邀请</item>
+    </plurals>
+    <string name="chat_peer_typing">正在输入…</string>
+    <string name="chat_receipt_sent">已发送</string>
+    <string name="chat_receipt_read">对方已读</string>
+    <string name="chat_ignore_confirm">忽略这条邀请？</string>
+    <string name="auth_nickname_required">昵称</string>
+    <string name="auth_enter_nickname">请输入昵称。</string>
+    <string name="auth_registration_complete">账号已创建</string>
+    <string name="auth_registered_account">UID %1$s</string>
+    <string name="auth_registration_rank">你是 Rinlo 的第 %1$d 位注册用户。</string>
+    <string name="auth_keep_account_number">请记下 UID，方便下次登录。也可在个人资料中查看。</string>
+    <string name="auth_continue">继续</string>
+</resources>

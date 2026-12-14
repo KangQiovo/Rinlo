@@ -1,0 +1,12 @@
+<resources>
+    <string name="admin_diagnostics_title">IP 糾錯與意見回饋</string>
+    <string name="admin_diagnostics_period">全站近 90 天</string>
+    <string name="admin_diagnostics_correct">歸屬地正確</string>
+    <string name="admin_diagnostics_incorrect">歸屬地有誤</string>
+    <string name="admin_diagnostics_feedback">意見回饋</string>
+    <string name="admin_diagnostics_filter">回饋類型</string>
+    <string name="admin_diagnostics_all">全部</string>
+    <string name="admin_diagnostics_observed">識別結果 ｜ %1$s</string>
+    <string name="admin_diagnostics_suggested">使用者更正 ｜ %1$s</string>
+    <string name="admin_diagnostics_account">檢視帳號</string>
+</resources>

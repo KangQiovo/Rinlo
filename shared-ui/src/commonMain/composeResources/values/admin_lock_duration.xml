@@ -1,0 +1,7 @@
+<resources>
+    <string name="lock_duration_title">Ban duration</string>
+    <string name="lock_duration_permanent">Permanent</string>
+    <string name="lock_duration_hour">1 hour</string>
+    <string name="lock_duration_day">1 day</string>
+    <string name="lock_duration_days">%1$d days</string>
+</resources>

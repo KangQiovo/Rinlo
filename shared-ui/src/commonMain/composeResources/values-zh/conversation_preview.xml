@@ -1,0 +1,4 @@
+<resources>
+    <string name="conversation_preview_encrypted">加密消息</string>
+    <string name="conversation_preview_from">%1$s：%2$s</string>
+</resources>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rtc_answer">接聽</string>
+    <string name="rtc_decline">拒絕</string>
+    <string name="rtc_speaker">揚聲器</string>
+    <string name="rtc_mic">靜音</string>
+    <string name="rtc_muted">取消靜音</string>
+    <string name="rtc_state_muted">已靜音</string>
+    <string name="rtc_camera">鏡頭</string>
+    <string name="rtc_switch">翻轉</string>
+    <string name="rtc_zoom">變焦</string>
+    <string name="rtc_zoom_native">原生 %1$s</string>
+    <string name="rtc_zoom_dial">變焦輪盤</string>
+    <string name="rtc_zoom_digital">數位變焦</string>
+    <string name="rtc_hangup">掛斷</string>
+    <string name="rtc_close">關閉</string>
+    <string name="rtc_secure">端對端加密</string>
+    <string name="rtc_minimize">通話小窗</string>
+    <string name="rtc_full_screen">返回通話</string>
+    <string name="rtc_swap_view">切換主畫面</string>
+    <string name="rtc_connection_weak">網路較弱</string>
+    <string name="rtc_camera_on">開視訊</string>
+    <string name="rtc_camera_off">關視訊</string>
+    <string name="rtc_remote_paused">等待對方畫面</string>
+    <string name="rtc_lock">鎖定通話控制項</string>
+    <string name="rtc_unlock">解鎖通話控制項</string>
+    <string name="rtc_show_controls">顯示通話控制項</string>
+    <string name="rtc_hide_controls">隱藏通話控制項</string>
+    <string name="rtc_audio_output">聲音輸出</string>
+    <string name="rtc_bluetooth">藍牙</string>
+    <string name="rtc_earpiece">聽筒</string>
+    <string name="rtc_wired">有線耳機</string>
+    <string name="rtc_usb">USB 音訊</string>
+    <string name="rtc_audio_switching">正在切換…</string>
+    <string name="rtc_audio_failed">無法切換，請檢查裝置連線後重試。</string>
+    <string name="rtc_audio_empty">暫無可用的通話音訊裝置。</string>
+    <string name="rtc_to_video">切到視訊</string>
+    <string name="rtc_to_voice">切到語音</string>
+    <string name="rtc_mode_invite">對方希望切換到視訊通話</string>
+    <string name="rtc_mode_wait">等待對方確認</string>
+    <string name="rtc_mode_failed">未切換，語音通話繼續</string>
+    <string name="rtc_mode_cancel">取消切換</string>
+    <string name="rtc_mode_accept">同意並開啟相機</string>
+</resources>

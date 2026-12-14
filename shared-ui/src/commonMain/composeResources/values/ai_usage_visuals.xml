@@ -1,0 +1,12 @@
+<resources>
+    <string name="ai_chart_selected">Selected %1$s, %2$s %3$s, %4$s %5$s</string>
+    <string name="ai_lifetime_activity">%1$d requests and %2$d web searches in total</string>
+    <string name="ai_usage_lifetime">All-time usage</string>
+    <string name="ai_lifetime_cost">Total estimate (USD)</string>
+    <string name="ai_week_empty">No requests in the last seven days.</string>
+    <string name="ai_chart_tokens">Tokens</string>
+    <string name="ai_chart_show_requests">Show requests</string>
+    <string name="ai_week_requests">Requests over the last seven days</string>
+    <string name="ai_request_day_value">%1$s, requests %2$d</string>
+    <string name="ai_chart_missing">The provider did not report token counts for these requests.</string>
+</resources>

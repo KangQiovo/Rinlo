@@ -1,0 +1,35 @@
+<resources>
+    <string name="chat_storage_local">Local storage</string>
+    <string name="chat_storage_cloud">Cloud storage</string>
+    <string name="chat_storage_title">Storage</string>
+    <string name="chat_storage_access">Grant access</string>
+    <string name="chat_storage_rationale">View app storage</string>
+    <string name="chat_storage_explanation">Allow usage access for Rinlo in system settings. This page reads storage totals only. It does not read your usage history or the contents of other apps.</string>
+    <string name="chat_storage_unavailable">Open Special app access in system settings and allow usage access for Rinlo.</string>
+    <string name="chat_storage_apps">Other apps</string>
+    <string name="chat_storage_remaining">System and files</string>
+    <string name="chat_storage_free">Available</string>
+    <string name="chat_storage_share">Rinlo uses %1$s</string>
+    <string name="chat_storage_show_app">Show Rinlo storage details</string>
+    <string name="chat_storage_show_device">Show device storage</string>
+    <string name="chat_storage_app_total">Total Rinlo storage</string>
+    <string name="chat_storage_install">Installation %1$s</string>
+    <string name="chat_storage_agent">Agent runtime</string>
+    <string name="chat_storage_received">Received attachments</string>
+    <string name="chat_storage_updates">App updates</string>
+    <string name="chat_storage_temporary">Temporary cache</string>
+    <string name="chat_storage_other">Other data</string>
+    <string name="chat_storage_app_scope">Chats and attachments cover this account. Other data includes other accounts, settings and unclassified data. Agent includes downloads and files being unpacked. Tap Rinlo to see device storage.</string>
+    <string name="chat_storage_scope">Rinlo includes the app and all local accounts. Other apps covers this Android profile. System and files includes all remaining usage.</string>
+    <string name="chat_storage_chats">Chats and files</string>
+    <string name="chat_storage_database">Encrypted chat databases</string>
+    <string name="chat_storage_chats_info">Encrypted chat databases and pending attachments for this account.</string>
+    <string name="chat_storage_manage">Manage</string>
+    <string name="chat_storage_cache">Cache</string>
+    <string name="chat_storage_clearable">%1$s can be cleared</string>
+    <string name="chat_storage_clear">Clear</string>
+    <string name="chat_storage_missing">Unavailable</string>
+    <string name="chat_storage_system">Manage storage in system settings</string>
+    <string name="chat_storage_system_hint">If App info opens, select Storage and cache.</string>
+    <string name="chat_storage_system_unavailable">Unable to open system settings. Select Rinlo in the system app list.</string>
+</resources>

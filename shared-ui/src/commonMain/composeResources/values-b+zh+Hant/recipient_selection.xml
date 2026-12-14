@@ -1,0 +1,8 @@
+<resources>
+    <string name="recipient_select_all">全選</string>
+    <string name="recipient_select_none">取消全選</string>
+    <string name="recipient_select_matches">全選搜尋結果</string>
+    <string name="recipient_select_clear_matches">取消全選搜尋結果</string>
+    <string name="recipient_select_count">已選 %1$d / %2$d</string>
+    <string name="group_creating_for_contacts">正在為 %1$d 位聯絡人建立群聊…</string>
+</resources>

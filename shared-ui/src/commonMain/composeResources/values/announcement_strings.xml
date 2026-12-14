@@ -1,0 +1,4 @@
+<resources>
+    <string name="announcement_close">Close</string>
+    <string name="announcement_close_after">Available to close after %1$s</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_location_map_show">在地圖上選點</string>
+    <string name="chat_location_map_hide">收起地圖</string>
+    <string name="chat_location_map_privacy">OpenStreetMap 會收到你瀏覽的地圖區域。選點無需定位權限。</string>
+    <string name="chat_location_map_guide">點按地圖選點，或拖曳縮放地圖來移動十字標記。</string>
+    <string name="chat_location_map_pick">使用此位置</string>
+    <string name="chat_location_map_zoom_in">放大地圖</string>
+    <string name="chat_location_map_zoom_out">縮小地圖</string>
+    <string name="chat_location_map_loading">正在載入地圖…</string>
+    <string name="chat_location_map_unavailable">地圖載入失敗。可以重試，也可以手動輸入座標。</string>
+    <string name="chat_location_map_retry">重新載入地圖</string>
+    <string name="chat_location_map_report">回報地圖問題</string>
+    <string name="chat_location_map_relay">使用 Rinlo 地圖線路</string>
+    <string name="chat_location_map_relay_privacy">地圖優先透過 Rinlo 載入，服務暫時無法使用時自動直連 OpenStreetMap。使用 Rinlo 時，伺服器能關聯你的帳號和瀏覽區域，放大後可細至街道。</string>
+    <string name="chat_location_map_fallback">Rinlo 地圖線路暫時無法使用，已切換為直連。</string>
+</resources>

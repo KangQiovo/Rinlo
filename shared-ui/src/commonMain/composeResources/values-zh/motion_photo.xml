@@ -1,0 +1,6 @@
+<resources>
+    <string name="motion_photo_label">实况</string>
+    <string name="motion_photo_play">长按播放实况照片</string>
+    <string name="motion_photo_error">播放失败</string>
+    <string name="motion_photo_upload_error">实况照片未能上传。请检查视频是否可播放，封面压缩后整张照片需在 16 MiB 以内。</string>
+</resources>

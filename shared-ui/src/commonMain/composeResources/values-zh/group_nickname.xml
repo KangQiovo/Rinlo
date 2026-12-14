@@ -1,0 +1,5 @@
+<resources>
+    <string name="group_own_nickname">我在本群的昵称</string>
+    <string name="group_own_nickname_scope">仅在本群生效。群成员和服务器都能看到这个昵称。</string>
+    <string name="group_own_nickname_changed">群昵称已在其他设备上更改，请重新打开后编辑。</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="group_keep_title">Leave group call?</string>
+    <string name="group_keep_leave">Leave and keep call going</string>
+    <string name="group_keep_note">Another member will host. If only one person remains, the call ends after five minutes unless someone joins.</string>
+    <string name="group_keep_busy">Transferring the call…</string>
+    <string name="group_keep_all">End for everyone</string>
+</resources>

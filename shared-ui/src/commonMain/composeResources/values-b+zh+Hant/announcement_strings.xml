@@ -1,0 +1,4 @@
+<resources>
+    <string name="announcement_close">關閉</string>
+    <string name="announcement_close_after">%1$s 後可以關閉</string>
+</resources>

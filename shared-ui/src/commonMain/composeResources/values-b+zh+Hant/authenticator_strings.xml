@@ -1,0 +1,33 @@
+<resources>
+    <string name="totp_title">兩步驟驗證</string>
+    <string name="totp_enabled">兩步驟驗證已開啟</string>
+    <string name="totp_disabled">兩步驟驗證已關閉</string>
+    <string name="totp_status">驗證狀態</string>
+    <string name="totp_summary">開啟後，新登入需輸入密碼及六位驗證碼。已登入的裝置可繼續使用。</string>
+    <string name="totp_enable">新增驗證器</string>
+    <string name="totp_disable">關閉兩步驟驗證</string>
+    <string name="totp_disable_confirm">關閉兩步驟驗證？</string>
+
+    <string name="totp_setup">新增至驗證器</string>
+    <string name="totp_recovery">儲存復原碼</string>
+    <string name="totp_recovery_done">完成</string>
+    <string name="totp_begin_detail">確認帳號密碼後顯示綁定 QR 碼。</string>
+    <string name="totp_setup_detail">用 Google Authenticator 或 Microsoft Authenticator 掃描 QR 碼，再於 10 分鐘內輸入目前的六位數驗證碼。</string>
+    <string name="totp_recovery_detail">請將復原碼儲存在無需此裝置即可存取的安全位置。每組碼只能使用一次，此清單僅顯示一次。</string>
+    <string name="totp_disable_detail">關閉後，新登入只需要密碼。請提供帳號密碼及目前的驗證碼或未使用的復原碼。</string>
+    <string name="totp_copy">複製到剪貼簿</string>
+    <string name="totp_copied">已複製</string>
+    <string name="totp_six_digits">六位數驗證碼</string>
+    <string name="totp_code_or_recovery">驗證碼或復原碼</string>
+    <string name="totp_invalid">驗證碼無效、逾期或已使用，請輸入下一組驗證碼。</string>
+    <string name="totp_unavailable">暫時無法連線到驗證服務，請稍後重試。</string>
+    <string name="totp_show_manual_key">手動輸入綁定金鑰</string>
+    <string name="totp_hide_manual_key">隱藏綁定金鑰</string>
+    <string name="totp_recovery_offer">可選擇儲存一次性復原碼。無法使用驗證器時，可憑復原碼完成登入驗證。</string>
+    <string name="totp_recovery_show">查看復原碼</string>
+    <string name="totp_recovery_hide">收合復原碼</string>
+    <string name="totp_recovery_skip">略過</string>
+    <string name="totp_recovery_skip_title">略過儲存復原碼？</string>
+    <string name="totp_recovery_skip_warning">關閉後將無法再次查看這組復原碼。如果遺失驗證器，又沒有可審批的裝置，你可能無法登入。</string>
+    <string name="totp_recovery_confirm_skip">確認略過</string>
+</resources>

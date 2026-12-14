@@ -1,0 +1,16 @@
+<resources>
+    <string name="appeal_account">账号申诉</string>
+    <string name="appeal_scope">请用被封禁账号的绑定邮箱验证。管理员可查看申诉说明和所选图片，请遮住无关隐私。提交申诉不会自动解封。</string>
+    <string name="appeal_message">申诉说明（最多 800 字）</string>
+    <string name="appeal_photo">添加证明图片（选填）</string>
+    <string name="appeal_remove">已附一张图片，点按移除</string>
+    <string name="appeal_submit">提交申诉</string>
+    <string name="appeal_done">申诉已提交，等待管理员审核。请勿重复提交。</string>
+    <string name="appeal_again">%1$d 秒后可重发</string>
+    <string name="appeal_code">申诉验证码（5 分钟有效）</string>
+    <string name="appeal_bad_image">图片无法处理，请换一张静态图片。</string>
+    <string name="appeal_failed">未确认操作结果，请稍后再试。</string>
+    <string name="appeal_slow">操作频繁，请稍后再试。</string>
+    <string name="appeal_duplicate">已有待审或近期提交的申诉。</string>
+    <string name="appeal_invalid">请核对被封禁账号的绑定邮箱、验证码及说明。</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="group_own_nickname">My nickname in this group</string>
+    <string name="group_own_nickname_scope">This nickname only applies to this group. Group members and the server can see it.</string>
+    <string name="group_own_nickname_changed">Your group nickname changed on another device. Reopen the editor to see the new name.</string>
+</resources>

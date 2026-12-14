@@ -1,0 +1,19 @@
+<resources>
+    <string name="group_extra_alias">群備註</string>
+    <string name="group_extra_alias_hint">僅本機可見，清空後恢復顯示群名。</string>
+    <string name="group_extra_alias_invalid">請使用不超過 50 個字的單行備註。</string>
+    <string name="group_extra_alias_failed">群備註未能儲存，請重試。</string>
+    <string name="group_extra_bulletin">群公告</string>
+    <string name="group_extra_publish">發佈群公告</string>
+    <string name="group_extra_publish_action">傳送到群聊</string>
+    <string name="group_extra_bulletin_helper">公告以加密訊息傳送，後加入的成員看不到入群前的公告。</string>
+    <string name="group_extra_too_long">公告最多 2000 個字元。</string>
+    <string name="group_extra_album">群相簿</string>
+    <string name="group_extra_videos">群影片</string>
+    <string name="group_extra_documents">群檔案</string>
+    <string name="group_extra_silenced">全員禁言中，僅群主和管理員可發言。</string>
+    <string name="group_extra_highlights">精華訊息</string>
+    <string name="group_extra_pin">設為精華</string>
+    <string name="group_extra_unpin">移出精華</string>
+    <string name="group_extra_personally_silenced">你在本群組已被禁言，仍可查看訊息。</string>
+</resources>

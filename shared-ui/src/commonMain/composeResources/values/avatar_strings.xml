@@ -1,0 +1,16 @@
+<resources>
+    <string name="avatar_title">Profile photo</string>
+    <string name="avatar_preview">View profile photo</string>
+    <string name="avatar_edit">Change profile photo</string>
+    <string name="avatar_choose">Choose a photo</string>
+    <string name="avatar_visibility">Your profile photo is stored on the server and shown in contacts and conversations.</string>
+    <string name="avatar_remove">Remove profile photo</string>
+    <string name="avatar_remove_confirm">Remove your current profile photo?</string>
+    <string name="avatar_loading">Loading profile photo…</string>
+    <string name="avatar_saving">Saving profile photo…</string>
+    <string name="avatar_load_failed">Could not load your profile photo.</string>
+    <string name="avatar_save_failed">Could not save your profile photo. Check your connection or choose a different image.</string>
+    <string name="avatar_retry">Try again</string>
+    <string name="avatar_saved_to_gallery">Saved to Photos</string>
+    <string name="avatar_export_failed">Could not save or share this photo.</string>
+</resources>

@@ -1,0 +1,11 @@
+<resources>
+    <string name="web_other">其他</string>
+    <string name="web_destination">預設開啟瀏覽器</string>
+    <string name="web_ask">每次詢問</string>
+    <string name="web_internal">應用程式內瀏覽器</string>
+    <string name="web_external">外部瀏覽器</string>
+    <string name="web_choose">開啟網頁</string>
+    <string name="web_choose_login">登入 DeepSeek</string>
+    <string name="web_cancel">取消</string>
+    <string name="web_scope">設定適用於網頁連結和 DeepSeek 登入。</string>
+</resources>

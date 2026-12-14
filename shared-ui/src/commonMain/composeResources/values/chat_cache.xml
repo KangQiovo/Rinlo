@@ -1,0 +1,20 @@
+<resources>
+    <string name="chat_cache_storage">Chat storage</string>
+    <string name="chat_cache_range">Files to clear</string>
+    <string name="chat_cache_month">Unused for 30 days</string>
+    <string name="chat_cache_week">Unused for 7 days</string>
+    <string name="chat_cache_all">All eligible files</string>
+    <string name="chat_cache_received">Cached encrypted attachments</string>
+    <string name="chat_cache_queued">Queued attachments</string>
+    <string name="chat_cache_scope">Applies to this account only. Files in use are kept.</string>
+    <string name="chat_cache_none">No cached attachments match this filter.</string>
+    <string name="chat_cache_clear">Clear attachment cache</string>
+    <string name="chat_cache_loading">Checking storage…</string>
+    <string name="chat_cache_clearing">Clearing…</string>
+    <string name="chat_cache_retry">Check storage again</string>
+    <string name="chat_cache_failed">The operation was interrupted. Check device storage again.</string>
+    <string name="chat_cache_result">Cleared %1$s</string>
+    <string name="chat_cache_skipped">Skipped %1$d changed, active or unavailable files.</string>
+    <string name="chat_cache_confirm">Clear %1$s of cached attachments?</string>
+    <string name="chat_cache_warning">%1$s | %2$d files. Chat history, queued attachments, keys and saved copies will stay. You will need to download files again. Attachments no longer on the server may be lost.</string>
+</resources>

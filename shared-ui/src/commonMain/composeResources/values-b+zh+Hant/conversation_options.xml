@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="room_options_title">對話設定</string>
+    <string name="room_options_pin">置頂對話</string>
+    <string name="room_options_pinned">已置頂</string>
+    <string name="room_options_mute">訊息勿擾</string>
+    <string name="room_options_mute_summary">關閉此對話的 Android 通知，仍顯示未讀數。</string>
+    <string name="room_options_failure">暫時無法確認對話設定，請檢查連線後再試。</string>
+    <string name="room_history_clear">清空本機聊天記錄</string>
+    <string name="room_history_restore">恢復本機顯示</string>
+    <string name="room_history_scope">僅隱藏此裝置上的現有記錄，新訊息仍會顯示。</string>
+    <string name="room_history_hidden">先前的聊天記錄已在本機隱藏。</string>
+    <string name="room_history_clear_confirm">僅在本機隱藏這段對話的現有記錄。新訊息仍會顯示，其他裝置、伺服器記錄和備份不受影響。之後可在這裡恢復顯示。</string>
+    <string name="room_history_restore_confirm">在本機重新顯示這段對話先前隱藏的記錄？只有密文和對應金鑰仍可用的訊息才能讀取。</string>
+    <string name="room_history_updating">正在更新本機記錄…</string>
+    <string name="room_history_failed">未能確認變更，請檢查目前的對話後重試。</string>
+    <string name="room_history_retry">重試</string>
+    <string name="room_history_empty">目前對話沒有可清空的記錄。</string>
+</resources>

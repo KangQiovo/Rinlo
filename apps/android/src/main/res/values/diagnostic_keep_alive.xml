@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostic_channel">Network diagnostics</string>
+    <string name="diagnostic_running">Network diagnostics in progress</string>
+    <string name="diagnostic_stop">Stop diagnostics</string>
+</resources>

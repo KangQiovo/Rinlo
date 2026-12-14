@@ -1,0 +1,33 @@
+<resources>
+    <string name="totp_title">两步验证</string>
+    <string name="totp_enabled">两步验证已开启</string>
+    <string name="totp_disabled">两步验证已关闭</string>
+    <string name="totp_status">验证状态</string>
+    <string name="totp_summary">开启后，新登录需要密码和六位验证码。已经登录的设备仍可继续使用。</string>
+    <string name="totp_enable">添加验证器</string>
+    <string name="totp_disable">关闭两步验证</string>
+    <string name="totp_disable_confirm">关闭两步验证？</string>
+
+    <string name="totp_setup">添加到验证器</string>
+    <string name="totp_recovery">保存恢复码</string>
+    <string name="totp_recovery_done">完成</string>
+    <string name="totp_begin_detail">确认账号密码后显示绑定二维码。</string>
+    <string name="totp_setup_detail">用 Google Authenticator 或 Microsoft Authenticator 扫描二维码，再在 10 分钟内输入当前六位数验证码。</string>
+    <string name="totp_recovery_detail">把恢复码保存在无需此设备即可访问的安全位置。每枚码只能使用一次，此清单仅显示一次。</string>
+    <string name="totp_disable_detail">关闭后新登录只需密码。请输入账号密码，并提供一个当前验证码或未使用的恢复码。</string>
+    <string name="totp_copy">复制到剪贴板</string>
+    <string name="totp_copied">已复制</string>
+    <string name="totp_six_digits">六位验证码</string>
+    <string name="totp_code_or_recovery">验证码或恢复码</string>
+    <string name="totp_invalid">验证码无效、已过期或已使用，请输入下一组验证码。</string>
+    <string name="totp_unavailable">暂时无法连接验证服务，请稍后重试。</string>
+    <string name="totp_show_manual_key">手动输入绑定密钥</string>
+    <string name="totp_hide_manual_key">隐藏绑定密钥</string>
+    <string name="totp_recovery_offer">可选择保存一次性恢复码。无法使用验证器时，可凭恢复码完成登录验证。</string>
+    <string name="totp_recovery_show">查看恢复码</string>
+    <string name="totp_recovery_hide">收起恢复码</string>
+    <string name="totp_recovery_skip">跳过</string>
+    <string name="totp_recovery_skip_title">跳过保存恢复码？</string>
+    <string name="totp_recovery_skip_warning">关闭后将无法再次查看这组恢复码。如果丢失验证器，又没有可审批的设备，你可能无法登录。</string>
+    <string name="totp_recovery_confirm_skip">确认跳过</string>
+</resources>

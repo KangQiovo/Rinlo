@@ -1,0 +1,22 @@
+<resources>
+    <string name="chat_tools_expand">展开聊天工具</string>
+    <string name="chat_tools_collapse">收起聊天工具</string>
+    <string name="chat_tool_media">照片和视频</string>
+    <string name="chat_tool_photos">照片</string>
+    <string name="chat_tool_video">视频</string>
+    <string name="chat_tool_calls">音视频通话</string>
+    <string name="chat_overlay_title">悬浮窗</string>
+    <string name="chat_overlay_detail">切换到其他应用时保留通话小窗。在系统设置中选择 Rinlo 管理此权限。</string>
+    <string name="chat_tool_files">文件</string>
+    <string name="chat_tool_paste_image">粘贴图片</string>
+    <string name="chat_call_ringing">呼叫中</string>
+    <string name="chat_call_answered">已接听</string>
+    <string name="chat_call_declined">对方已拒绝</string>
+    <string name="chat_call_rejected">已拒绝</string>
+    <string name="chat_call_no_answer">对方未接听</string>
+    <string name="chat_call_missed">未接来电</string>
+    <string name="chat_call_busy">忙线中</string>
+    <string name="chat_call_completed">通话时长</string>
+    <string name="chat_call_interrupted">通话中断</string>
+    <string name="chat_call_cancelled">已取消</string>
+</resources>

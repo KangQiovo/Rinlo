@@ -1,0 +1,31 @@
+<resources>
+    <string name="cs_keys">聊天密钥备份</string>
+    <string name="cs_active">自动备份</string>
+    <string name="cs_manual">手动备份</string>
+    <string name="cs_scope">仅备份加密的会话密钥。消息和附件仍按原方式保存。</string>
+    <string name="cs_none">请先在设备管理中启用聊天记录恢复。</string>
+    <string name="cs_changed">两份备份使用不同密钥，已暂停操作以保护旧备份。</string>
+    <string name="cs_empty">尚未手动保存</string>
+    <string name="cs_count">%1$d 个密钥</string>
+    <string name="cs_left">还需补齐 %1$d 个密钥</string>
+    <string name="cs_unavailable">读取失败，请检查网络及服务状态。</string>
+    <string name="cs_save">保存当前备份</string>
+    <string name="cs_save_detail">复制当前自动备份，替换上次手动保存的副本。如有缺失密钥会停止替换。</string>
+    <string name="cs_restore">补齐自动备份</string>
+    <string name="cs_restore_detail">将手动备份中保留得更完整的密钥和缺失的密钥补回自动备份。遇到冲突会保留两份，中断后可以继续。</string>
+    <string name="cs_delete">删除手动备份</string>
+    <string name="cs_delete_detail">只删除这个副本，自动备份和聊天记录会保留。此操作无法撤销。</string>
+    <string name="cs_config">个人设置</string>
+    <string name="cs_options">外观、语言、聊天、隐私、通知与更新偏好</string>
+    <string name="cs_export">保存设置到云端</string>
+    <string name="cs_export_detail">替换此账号的云端设置。服务器可读取这些偏好，不含聊天、凭据或系统权限。</string>
+    <string name="cs_import">恢复此设置</string>
+    <string name="cs_import_detail">将此账号保存的设置应用到本机。保留本机已开启的截屏和预览保护。</string>
+    <string name="cs_failed">操作未完成。请检查网络、设备验证和备份状态。若密钥冲突，两份备份都会保留。</string>
+    <string name="cs_success">更改已保存。</string>
+    <string name="cs_recovered">已补齐云端密钥。设备同步后，请打开原会话检查消息能否解密。</string>
+    <string name="cs_ok">知道了</string>
+    <string name="cs_verify">请先在本页恢复聊天记录，解锁这台设备上的备份后再试。</string>
+    <string name="cs_outdated">云端备份刚刚发生变化。请核对刷新后的备份，再确认操作。</string>
+    <string name="cs_conflict">两份备份各有无法替代的记录，已保留两份。请勿删除旧设备上的聊天数据。</string>
+</resources>

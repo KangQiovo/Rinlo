@@ -1,0 +1,21 @@
+<resources>
+    <string name="media_source_title">源信息</string>
+    <string name="media_source_camera">拍摄设备</string>
+    <string name="media_source_time">拍摄时间</string>
+    <string name="media_source_resolution">分辨率</string>
+    <string name="media_source_focal">焦距</string>
+    <string name="media_source_equivalent">等效焦距</string>
+    <string name="media_source_aperture">光圈</string>
+    <string name="media_source_exposure">曝光时间</string>
+    <string name="media_source_iso">感光度</string>
+    <string name="media_source_created">创建时间</string>
+    <string name="media_source_codec">视频编码</string>
+    <string name="media_source_fps">帧率</string>
+    <string name="media_source_bitrate">码率</string>
+    <string name="media_source_duration">时长</string>
+    <string name="media_source_loading">正在读取源信息…</string>
+    <string name="media_source_failed">无法读取文件的源信息</string>
+    <string name="media_source_no_tags">图片未记录拍摄参数</string>
+    <string name="media_source_empty">文件没有其他源信息</string>
+    <string name="media_source_frames">帧数</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="permissions_incoming_call">鎖定畫面來電</string>
+    <string name="permissions_incoming_call_detail">鎖定時可全螢幕顯示語音和視訊來電。需要開啟來電通知。</string>
+    <string name="permissions_incoming_require_chat">請先開啟聊天訊息通知，才能在鎖定畫面收到來電提醒。</string>
+</resources>

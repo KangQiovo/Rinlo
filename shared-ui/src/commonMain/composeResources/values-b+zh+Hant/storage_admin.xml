@@ -1,0 +1,23 @@
+<resources>
+    <string name="admin_account_filter">帳號範圍</string>
+    <string name="admin_account_all">全部帳號</string>
+    <string name="admin_account_tests">測試帳號</string>
+    <string name="admin_account_review">待核對登入方式</string>
+    <string name="admin_review_counts">已核對 %1$s 個帳號 | 待處理 %2$s 個，其中管理員 %3$s 個</string>
+    <string name="admin_review_guidance">此處僅供核對。有已登入裝置時，請本人在原裝置綁定信箱。沒有可用裝置時需人工確認身分。</string>
+    <string name="admin_review_unbound">舊帳號未綁定信箱</string>
+    <string name="admin_review_unrecognized">帳號格式需人工核對</string>
+    <string name="storage_admin_title">儲存空間管理</string>
+    <string name="storage_admin_used">已用 %1$s</string>
+    <string name="storage_admin_test_accounts">已標記的測試帳號</string>
+    <string name="storage_admin_scope">用量統計涵蓋所有帳號，無法單獨計算測試聊天的用量，也無法據此辨識測試帳號的檔案。</string>
+    <string name="storage_admin_details">顯示 Matrix 用量詳情</string>
+    <string name="storage_admin_files">聊天附件檔案數</string>
+    <string name="storage_admin_older">超過 30 天未修改的附件</string>
+    <string name="storage_admin_older_hint">已計入聊天附件。檔案的最後修改時間僅供盤點，無法據此判斷檔案能否刪除。</string>
+    <string name="storage_admin_database">Matrix 資料庫</string>
+    <string name="storage_admin_database_hint">資料庫包含房間、帳號、加密聊天記錄等服務資料。</string>
+    <string name="storage_chart_compare">Matrix 空間用量比較</string>
+    <string name="storage_live_update">伺服器讀數 %1$s ｜ 每 5 秒更新</string>
+    <string name="storage_live_unavailable">暫時無法讀取伺服器磁碟，正在自動重試。</string>
+</resources>

@@ -1,0 +1,11 @@
+<resources>
+    <string name="archive_title">聊天归档</string>
+    <string name="archive_retention">近期记录与附件</string>
+    <string name="archive_off">关闭</string>
+    <string name="archive_week">7 天</string>
+    <string name="archive_month">30 天</string>
+    <string name="archive_search">启用后默认联网查找更早记录</string>
+    <string name="archive_scope">打开聊天时先显示近期消息，向上翻或搜索可查找更早的记录。仅清理超过所选天数未使用且可重新下载的附件缓存。本地消息密文、密钥、待发送内容和另存文件会保留。</string>
+    <string name="archive_failed">设置读写失败，点按安全关闭</string>
+    <string name="archive_older_hint">近期没有消息。点按此处查看更早的记录。</string>
+</resources>

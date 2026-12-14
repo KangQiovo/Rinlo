@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="direct_voice_call">Voice call</string>
+    <string name="direct_video_call">Video call</string>
+    <string name="direct_camera_permission">Allow camera access to take a photo.</string>
+    <string name="direct_call_open">Open Rinlo to answer</string>
+</resources>

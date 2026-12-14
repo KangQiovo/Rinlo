@@ -1,0 +1,8 @@
+<resources>
+    <string name="moments_draft_reading">正在讀取所選內容…</string>
+    <string name="moments_draft_earlier">向前移</string>
+    <string name="moments_draft_later">向後移</string>
+    <string name="moments_draft_drag">長按拖曳調整順序</string>
+    <string name="moments_draft_item">%1$s %2$d</string>
+    <string name="moments_draft_remove">移除第 %1$d 項</string>
+</resources>

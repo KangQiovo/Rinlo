@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_read_just_now">刚刚已读</string>
+    <string name="chat_read_at">%1$s 已读</string>
+    <plurals name="chat_read_seconds">
+        <item quantity="other">%1$d 秒前已读</item>
+    </plurals>
+    <plurals name="chat_read_minutes">
+        <item quantity="other">%1$d 分钟前已读</item>
+    </plurals>
+    <plurals name="chat_read_hours">
+        <item quantity="other">%1$d 小时前已读</item>
+    </plurals>
+</resources>

@@ -1,0 +1,22 @@
+<resources>
+    <string name="file_open_title">打开文件</string>
+    <string name="file_download_preview">下载并预览</string>
+    <string name="file_online_preview">在线预览（不保存）</string>
+    <string name="file_preview_save">下载</string>
+    <string name="media_preview_actions">媒体操作</string>
+    <string name="media_preview_save_original">保存接收到的原文件</string>
+    <string name="media_preview_forward">转发</string>
+    <string name="media_preview_system_share">分享到其他应用</string>
+    <string name="file_preview_external">用其他应用打开</string>
+    <string name="file_preview_loading">正在解密文件…</string>
+    <string name="file_preview_failed">无法验证或打开文件。</string>
+    <string name="file_preview_retry">重试</string>
+    <string name="file_preview_previous">上一页</string>
+    <string name="file_preview_next">下一页</string>
+    <string name="file_preview_page_index">%1$d / %2$d</string>
+    <string name="file_preview_excerpt">这里只显示部分内容。下载可获取完整文件。</string>
+    <string name="file_preview_use_viewer">暂不支持此格式的预览。长按可用其他应用打开、下载或分享。</string>
+    <string name="file_preview_video_play">播放视频</string>
+    <string name="file_preview_video_pause">暂停视频</string>
+    <string name="file_preview_video_seek">视频进度</string>
+</resources>

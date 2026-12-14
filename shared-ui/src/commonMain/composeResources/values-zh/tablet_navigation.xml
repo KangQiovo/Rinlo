@@ -1,0 +1,4 @@
+<resources>
+    <string name="tablet_rail_expand">展开侧栏</string>
+    <string name="tablet_rail_collapse">收起侧栏</string>
+</resources>

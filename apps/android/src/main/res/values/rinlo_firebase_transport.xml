@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="rinlo_firebase_enabled">false</bool>
+    <string name="rinlo_firebase_android_package" translatable="false" />
+    <string name="rinlo_firebase_sender_id" translatable="false" />
+    <string name="rinlo_firebase_app_id" translatable="false" />
+    <string name="rinlo_firebase_project_id" translatable="false" />
+    <string name="rinlo_firebase_api_key" translatable="false" />
+</resources>

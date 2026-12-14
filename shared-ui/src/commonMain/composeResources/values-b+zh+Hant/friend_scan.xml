@@ -1,0 +1,18 @@
+<resources>
+    <string name="friend_scan_title">掃一掃</string>
+    <string name="friend_scan_album">從相簿辨識</string>
+    <string name="friend_scan_mine">我的 QR 碼</string>
+    <string name="friend_scan_flash">開燈</string>
+    <string name="friend_scan_flash_off">關燈</string>
+    <string name="friend_scan_aim">將 Rinlo 好友 QR 碼放入框內</string>
+    <string name="friend_scan_open">開啟相機</string>
+    <string name="friend_scan_grant">允許使用相機後即可掃碼，也可以從相簿選圖。</string>
+    <string name="friend_scan_settings">前往設定</string>
+    <string name="friend_scan_again">重新掃描</string>
+    <string name="friend_scan_error">相機暫時無法使用</string>
+    <string name="friend_scan_reading">正在辨識圖片…</string>
+    <string name="friend_scan_found">Rinlo 好友 QR 碼</string>
+    <string name="friend_scan_add">傳送好友邀請</string>
+    <string name="friend_scan_chat">傳送訊息</string>
+    <string name="friend_scan_choose_error">無法開啟相簿，請重試</string>
+</resources>

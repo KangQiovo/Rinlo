@@ -1,0 +1,22 @@
+<resources>
+    <string name="appearance_palette_neutral">中性色</string>
+    <string name="appearance_palette_expressive">表现力</string>
+    <string name="appearance_palette_rainbow">彩虹</string>
+    <string name="appearance_palette_fruit_salad">水果色</string>
+    <string name="appearance_palette_fidelity">保留原色</string>
+    <string name="appearance_palette_content">内容配色</string>
+    <string name="appearance_palette_cmf">CMF（2026）</string>
+    <string name="appearance_palette_generation">配色生成版本</string>
+    <string name="appearance_palette_original">2021</string>
+    <string name="appearance_palette_modern">2025</string>
+    <string name="appearance_material_title">玻璃材质</string>
+    <string name="appearance_material_tint">着色不透明度</string>
+    <string name="appearance_material_tint_summary">使用主题背景色。设为 0% 时，各界面使用默认色调。</string>
+    <string name="appearance_material_blur">背景模糊强度</string>
+    <string name="appearance_material_edge">边缘高光强度</string>
+    <string name="appearance_material_header">顶部栏背景不透明度</string>
+    <string name="appearance_material_reset">重置玻璃材质</string>
+    <string name="appearance_material_percentage">百分比</string>
+    <string name="appearance_material_range">请输入 %1$d 到 %2$d 之间的整数。</string>
+    <string name="appearance_material_apply">应用</string>
+</resources>

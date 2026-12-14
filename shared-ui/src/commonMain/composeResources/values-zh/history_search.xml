@@ -1,0 +1,14 @@
+<resources>
+    <string name="history_search_title">搜索聊天记录</string>
+    <string name="history_search_hint">消息或文件名</string>
+    <string name="history_search_local">搜索保存在此设备上的消息。</string>
+    <string name="history_search_scanning">正在搜索本地记录，已检查 %1$s 条…</string>
+    <string name="history_search_empty">本地历史中没有匹配的消息。</string>
+    <string name="history_search_failed">暂时无法搜索本地历史。</string>
+    <string name="history_search_previous">上一页</string>
+    <string name="history_search_more">更多结果</string>
+    <string name="history_search_exit">退出搜索</string>
+    <string name="history_search_locating">定位中…</string>
+    <string name="history_search_missing">原消息已撤回或不可用</string>
+    <string name="history_search_open">定位到原消息</string>
+</resources>

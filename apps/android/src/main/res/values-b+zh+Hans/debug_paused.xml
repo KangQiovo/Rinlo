@@ -1,0 +1,6 @@
+<resources>
+    <string name="debug_paused_title">Debug 版已暂停服务</string>
+    <string name="debug_paused_default">管理员已暂时停用 Debug 版的在线服务。</string>
+    <string name="debug_paused_guide">账号和本机聊天记录已保留。你可以查看可用更新，暂停解除后会自动恢复连接。</string>
+    <string name="debug_paused_update">前往版本更新</string>
+</resources>

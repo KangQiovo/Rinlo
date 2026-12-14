@@ -1,0 +1,4 @@
+<resources>
+    <string name="tablet_rail_expand">Expand sidebar</string>
+    <string name="tablet_rail_collapse">Collapse sidebar</string>
+</resources>

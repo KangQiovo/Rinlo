@@ -1,0 +1,9 @@
+<resources>
+    <string name="permissions_notification_types">聊天、好友申請、互動和 @ 提醒</string>
+    <string name="notifications_mentions">有人 @ 我</string>
+    <string name="notifications_mentions_count">%1$d 則未讀 @ 提醒</string>
+    <string name="moments_activity_mention_post">在動態中 @ 了你</string>
+    <string name="moments_activity_mention_comment">在留言中 @ 了你</string>
+    <string name="notice_preview_mention_post">%1$s 在動態中 @ 了你</string>
+    <string name="notice_preview_mention_comment">%1$s 在留言中 @ 了你</string>
+</resources>

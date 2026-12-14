@@ -1,0 +1,33 @@
+<resources>
+    <string name="cleanup_room_title">清理房间消息</string>
+    <string name="cleanup_room_age">消息时间</string>
+    <string name="cleanup_room_days">早于 %1$d 天</string>
+    <string name="cleanup_room_scope">仅清理本房间中由已标记的测试账号发送、且早于 %1$d 天的加密消息。你的消息、附件、账号、房间和备份都会保留。</string>
+    <string name="cleanup_room_preview">预览清理范围</string>
+    <string name="cleanup_room_empty">没有符合条件的消息。</string>
+    <string name="cleanup_room_not_joined">你尚未加入此房间，无法清理。</string>
+    <string name="cleanup_room_mixed">除你以外，当前和历史成员都须标记为测试账号，且至少有一人符合条件。</string>
+    <string name="cleanup_room_denied">你没有撤回此房间其他成员消息的权限。</string>
+    <string name="cleanup_room_unverified">无法核实清理范围，已停止操作。</string>
+    <string name="cleanup_room_unsupported">此房间暂不支持清理消息。</string>
+    <string name="cleanup_room_batch">本批 %1$d 条消息，密文内容共 %2$s</string>
+    <string name="cleanup_room_more">还有其他消息待检查。每批都需重新预览并确认。</string>
+    <string name="cleanup_room_warning">清理后无法撤销。密文大小不代表实际可释放的空间，也无法保证清除各设备已保存的历史记录。</string>
+    <string name="cleanup_room_code">本批确认码 %1$s</string>
+    <string name="cleanup_room_expires">%1$s 前有效</string>
+    <string name="cleanup_room_expired">预览已过期。请重新选择范围并预览。</string>
+    <string name="cleanup_room_input">手动输入上方 6 位确认码</string>
+    <string name="cleanup_room_mismatch">确认码不匹配，请核对上方数字。</string>
+    <string name="cleanup_room_apply">确认清理本批</string>
+    <string name="cleanup_room_receipt">本批请求 %1$d 条，已确认清理 %2$d 条，未确认 %3$d 条。</string>
+    <string name="cleanup_room_unknown">部分或全部操作结果尚未确认，可能已生效。不会自动重试，请重新预览后再决定。</string>
+    <string name="cleanup_room_reset">重新选择范围</string>
+    <string name="cleanup_room_changed">清理计划已失效或房间状态已变化。请重新预览。</string>
+    <string name="cleanup_room_test">仅测试消息</string>
+    <string name="cleanup_room_all">正式消息（含测试消息）</string>
+    <string name="cleanup_room_history">全部历史</string>
+    <string name="cleanup_room_all_days">正式消息（含测试消息）｜清理本房间所有成员在 %1$d 天前发送的加密消息，包括你自己发送的消息。保留最近的消息、媒体附件、账号、房间和备份。</string>
+    <string name="cleanup_room_all_history">全部历史｜截至预览时，本房间所有成员的加密消息均在范围内，包括你自己和测试账号的消息。保留媒体附件、账号、房间和备份。</string>
+    <string name="cleanup_room_acknowledge">我已核对房间和范围，确认清理正式消息，包括我自己的消息。</string>
+    <string name="cleanup_room_apply_all">清理本批正式消息</string>
+</resources>

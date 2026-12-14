@@ -1,0 +1,14 @@
+<resources>
+    <string name="history_filter_summary">图片、GIF、视频、文件、语音和链接</string>
+    <string name="history_filter_title">消息类型</string>
+    <string name="history_filter_all">全部</string>
+    <string name="history_filter_image">图片与 GIF</string>
+    <string name="history_filter_file">文件</string>
+    <string name="history_filter_voice">语音</string>
+    <string name="history_filter_link">链接</string>
+    <string name="history_filter_include_older">联网查找更早记录</string>
+    <string name="history_filter_scope">选择类型或输入关键词。更早的记录会按需同步，搜索只在本机进行。</string>
+    <string name="history_filter_scanning">正在查找聊天记录，已检查 %1$s 条…</string>
+    <string name="history_filter_empty">此设备可读取的记录中没有匹配的消息。</string>
+    <string name="history_filter_failed">暂时无法加载更早的记录。请重试或关闭联网查找。</string>
+</resources>

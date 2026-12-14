@@ -1,0 +1,6 @@
+<resources>
+    <string name="chat_original_photo">Original photo</string>
+    <string name="chat_original_photo_detail">Send the original size and file information.</string>
+    <string name="chat_original_attachment">Send original</string>
+    <string name="chat_original_attachment_detail">Use the original GIF or video file.</string>
+</resources>

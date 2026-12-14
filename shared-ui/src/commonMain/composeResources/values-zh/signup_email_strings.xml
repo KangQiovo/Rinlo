@@ -1,0 +1,17 @@
+<resources>
+    <string name="signup_email_address">邮箱</string>
+    <string name="signup_email_code">六位邮箱验证码</string>
+    <string name="signup_email_send">发送验证码</string>
+    <string name="signup_email_sending">正在发送验证码…</string>
+    <string name="signup_email_resend">重新发送验证码</string>
+    <string name="signup_email_retry_in">%1$d 秒后可重新发送</string>
+    <string name="signup_email_code_sent">验证码已发送。请查收邮件，也可以检查垃圾邮件。</string>
+    <string name="signup_email_verified">邮箱已验证</string>
+    <string name="signup_email_invalid">请输入有效的邮箱地址。</string>
+    <string name="signup_email_in_use">此邮箱已绑定其他账号。</string>
+    <string name="signup_email_code_required">请输入邮件中的六位验证码。</string>
+    <string name="signup_email_code_invalid">验证码错误或已过期，请核对或重新发送。</string>
+    <string name="signup_email_rate_limit">尝试次数过多，请等冷却结束后重试。</string>
+    <string name="signup_email_unavailable">邮箱验证暂不可用，请稍后重试。</string>
+    <string name="signup_email_request_code">请先发送邮箱验证码。</string>
+</resources>

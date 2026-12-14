@@ -1,0 +1,19 @@
+<resources>
+    <string name="group_extra_alias">Group remark</string>
+    <string name="group_extra_alias_hint">Visible only to you on this device. Leave blank to show the group name.</string>
+    <string name="group_extra_alias_invalid">Use up to 50 characters on a single line.</string>
+    <string name="group_extra_alias_failed">Could not save the remark. Try again.</string>
+    <string name="group_extra_bulletin">Group announcements</string>
+    <string name="group_extra_publish">New announcement</string>
+    <string name="group_extra_publish_action">Send to group</string>
+    <string name="group_extra_bulletin_helper">Sent as an encrypted message. New members cannot read earlier announcements.</string>
+    <string name="group_extra_too_long">Use up to 2,000 characters.</string>
+    <string name="group_extra_album">Group photos</string>
+    <string name="group_extra_videos">Group videos</string>
+    <string name="group_extra_documents">Group files</string>
+    <string name="group_extra_silenced">Only the group owner and admins can send messages right now.</string>
+    <string name="group_extra_highlights">Highlights</string>
+    <string name="group_extra_pin">Add to highlights</string>
+    <string name="group_extra_unpin">Remove from highlights</string>
+    <string name="group_extra_personally_silenced">You are muted in this group. You can still read messages.</string>
+</resources>

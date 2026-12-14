@@ -1,0 +1,7 @@
+<resources>
+    <string name="friend_qr_title">Friend QR code</string>
+    <string name="friend_qr_image">Friend QR code for UID %1$s</string>
+    <string name="friend_qr_save">Touch and hold the code to save to photos</string>
+    <string name="friend_qr_saved">QR code saved to photos</string>
+    <string name="friend_qr_save_failed">Could not save the QR code. Try again.</string>
+</resources>

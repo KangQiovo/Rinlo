@@ -1,0 +1,12 @@
+<resources>
+    <string name="admin_diagnostics_title">IP corrections and feedback</string>
+    <string name="admin_diagnostics_period">Last 90 days across all accounts</string>
+    <string name="admin_diagnostics_correct">Correct region</string>
+    <string name="admin_diagnostics_incorrect">Wrong region</string>
+    <string name="admin_diagnostics_feedback">Suggestions</string>
+    <string name="admin_diagnostics_filter">Report type</string>
+    <string name="admin_diagnostics_all">All</string>
+    <string name="admin_diagnostics_observed">Detected region ｜ %1$s</string>
+    <string name="admin_diagnostics_suggested">Suggested region ｜ %1$s</string>
+    <string name="admin_diagnostics_account">View account</string>
+</resources>

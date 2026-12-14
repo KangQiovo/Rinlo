@@ -1,0 +1,16 @@
+<resources>
+    <string name="chat_contact_card">名片</string>
+    <string name="chat_card_preview">[名片] %1$s</string>
+    <string name="chat_card_list_preview">[聯絡人名片]</string>
+    <string name="chat_card_select">選擇名片</string>
+    <string name="chat_card_share_profile">分享聯絡人名片</string>
+    <string name="chat_card_send">傳送名片</string>
+    <string name="chat_card_destination">傳送給 %1$s</string>
+    <string name="chat_card_other">其他帳號</string>
+    <string name="chat_card_banned">已停權帳號</string>
+    <string name="chat_card_unconfirmed">未能確認名片是否已傳送。請先查看聊天記錄，避免重複傳送。</string>
+    <string name="chat_card_failed">名片清單載入失敗。</string>
+    <string name="chat_card_empty">目前沒有可分享的名片</string>
+    <string name="chat_card_search">搜尋暱稱或 UID</string>
+    <string name="chat_card_no_match">找不到相符的名片</string>
+</resources>

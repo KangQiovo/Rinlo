@@ -1,0 +1,16 @@
+<resources>
+    <string name="admin_debug_title">Debug 版本管理</string>
+    <string name="admin_debug_switch">暫停 Debug 線上服務</string>
+    <string name="admin_debug_offline">一般帳號已暫停服務，管理員可正常使用</string>
+    <string name="admin_debug_online">服務正常，Debug 版本可連線</string>
+    <string name="admin_debug_edit">修改停用說明</string>
+    <string name="admin_debug_default">留空時使用應用程式預設提示。</string>
+    <string name="admin_debug_scope">暫停後，Android Debug 版的一般帳號只能查看停用說明和更新應用程式。管理員可繼續使用，並可在此處或網頁管理端恢復服務。正式版和 Beta 版不受影響。</string>
+    <string name="admin_debug_pause">暫停 Debug 服務</string>
+    <string name="admin_debug_restore">恢復 Debug 服務</string>
+    <string name="admin_debug_resume_effect">一般帳號可在 Android Debug 版重新連線。停用說明將撤下。</string>
+    <string name="admin_debug_message">公開停用說明（選填）</string>
+    <string name="admin_debug_invalid">最多 500 個字元，可換行。請移除控制字元。</string>
+    <string name="admin_debug_web">我已確認暫停服務的影響範圍</string>
+    <string name="admin_debug_refresh">請下拉重新整理以核對目前狀態。</string>
+</resources>

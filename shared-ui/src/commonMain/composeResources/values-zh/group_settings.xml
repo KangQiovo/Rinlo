@@ -1,0 +1,22 @@
+<resources>
+    <string name="group_settings_confirm_invite">发送邀请</string>
+    <string name="group_settings_confirm_remove">确认移除</string>
+    <string name="group_settings_confirm_leave">确认退出</string>
+    <string name="group_settings_roster">全部成员</string>
+    <string name="group_settings_timeout">暂未获取到成员列表。请检查网络，重新进入群聊。</string>
+    <string name="group_settings_rename">修改群名称</string>
+    <string name="group_settings_name_hint">限 1 至 80 个字符。群成员和服务器都能看到群名称。</string>
+    <string name="group_settings_save">保存</string>
+    <string name="group_settings_invite">邀请好友</string>
+    <string name="group_settings_remove">移除成员</string>
+    <string name="group_settings_search">搜索昵称或 UID</string>
+    <string name="group_settings_no_invites">暂无可邀请的好友。</string>
+    <string name="group_settings_invite_confirm">邀请这位好友加入「%1$s」？对方同步后可自动入群。</string>
+    <string name="group_settings_remove_confirm">从「%1$s」移除这位成员？对方将不再收到新消息，已收到的消息会保留在对方设备上。</string>
+    <string name="group_settings_leave">退出群聊</string>
+    <string name="group_settings_leave_hint">退出「%1$s」后将不再收到群消息。想重新加入，需要群成员再次邀请。</string>
+    <string name="group_settings_owner_leave_hint">你是「%1$s」的群主。退出后，群里可能无人能继续管理或邀请你重新加入。</string>
+    <plurals name="group_settings_invited">
+        <item quantity="other">%1$d 位好友待加入</item>
+    </plurals>
+</resources>

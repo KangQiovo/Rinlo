@@ -1,0 +1,5 @@
+<resources>
+    <string name="notifications_moderation">Moderation notices</string>
+    <string name="notifications_moderation_count">%1$d unread moderation notices</string>
+    <string name="moments_activity_moderation">An administrator removed your post.</string>
+</resources>

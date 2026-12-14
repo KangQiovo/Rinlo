@@ -1,0 +1,13 @@
+<resources>
+    <string name="group_file_policy_failed">無法確認上傳權限，仍可查看群組檔案。</string>
+    <string name="group_file_members">允許一般成員上傳</string>
+    <string name="group_file_managers">關閉後只有群組擁有者和管理員可以上傳。</string>
+    <string name="group_file_read_only">你可以查看和下載檔案，目前沒有上傳權限。</string>
+    <string name="group_file_media">圖片、影片和語音請在聊天室傳送。</string>
+    <string name="group_file_existing_photo">請先傳送或移除輸入框裡的圖片。</string>
+    <string name="group_file_scope">檔案會加密傳送至群組，目前群組成員可查看。</string>
+    <string name="group_file_choose">選擇檔案</string>
+    <string name="group_file_send">上傳至群組</string>
+    <string name="group_file_failed">上傳未完成，請檢查網路及群組權限後再試。</string>
+    <string name="group_file_by">上傳者 %1$s  |  %2$s</string>
+</resources>

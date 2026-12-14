@@ -1,0 +1,35 @@
+<resources>
+    <string name="friend_contact_hint">使用對方的 UID 或已驗證電子郵件新增好友。</string>
+    <string name="friend_contact_label">UID 或電子郵件</string>
+    <string name="friend_contact_example">例如 12345678 或 friend@example.com</string>
+    <string name="friend_contact_invalid">請輸入有效的 UID 或電子郵件地址。</string>
+    <string name="friend_contact_unknown">找不到可新增的帳號。請核對 UID 或已驗證的電子郵件。</string>
+    <string name="friend_contact_rate_limited">嘗試次數過多，請稍後再試。</string>
+    <string name="home_message_yourself">傳訊息給自己</string>
+    <string name="friend_email_title">綁定電子郵件</string>
+    <string name="friend_email_management_summary">讓好友用電子郵件新增你</string>
+    <string name="friend_email_bound">已綁定驗證電子郵件</string>
+    <string name="friend_email_replaced">已更換驗證電子郵件</string>
+    <string name="friend_email_unbound">綁定一個已驗證電子郵件</string>
+    <string name="friend_email_discoverability">知道你已驗證電子郵件的使用者可以用它新增你。更換時需要驗證新地址。</string>
+    <string name="friend_email">電子郵件地址</string>
+    <string name="friend_new_email">新電子郵件地址</string>
+    <string name="friend_email_send_code">寄送電子郵件驗證碼</string>
+    <string name="friend_email_resend_countdown">%1$d 秒後可重寄</string>
+    <string name="friend_email_code">六位數字驗證碼</string>
+    <string name="friend_email_confirm">驗證並綁定電子郵件</string>
+    <string name="friend_email_invalid">請輸入有效的電子郵件地址。</string>
+    <string name="friend_email_code_invalid">驗證碼有誤或已過期。請核對最新郵件，或重新寄送。</string>
+    <string name="friend_email_in_use">這個電子郵件已綁定其他 Rinlo 帳號。</string>
+    <string name="friend_email_unavailable">電子郵件驗證暫時無法使用。</string>
+    <string name="legacy_account_id">舊帳號識別碼</string>
+    <string name="legacy_copy_id">複製舊帳號識別碼</string>
+    <string name="legacy_email_checking">正在確認綁定狀態…</string>
+    <string name="legacy_email_bound">已綁定。重新登入時請使用此電子郵件。</string>
+    <string name="legacy_email_unbound">尚未綁定。建議在登出前綁定電子郵件。</string>
+    <string name="legacy_email_unknown">無法確認綁定狀態，點此查看。</string>
+    <string name="legacy_email_hint">這個帳號沒有數字 UID。請驗證並綁定電子郵件，之後即可用它登入。</string>
+    <string name="legacy_email_check">確認電子郵件綁定狀態</string>
+    <string name="legacy_sign_out_unbound">這個帳號沒有數字 UID，也未綁定電子郵件。現在登出後，可能無法重新登入。建議先綁定電子郵件。</string>
+    <string name="legacy_sign_out_unknown">這個帳號沒有數字 UID，尚未確認是否已綁定電子郵件。若未綁定，登出後可能無法重新登入。</string>
+</resources>

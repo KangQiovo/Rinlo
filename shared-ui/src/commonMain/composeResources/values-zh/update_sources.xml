@@ -1,0 +1,26 @@
+<resources>
+    <string name="update_relay_offline">此安装包暂无可用的 GitHub 实时代理。</string>
+    <string name="update_regions_none">此版本不提供应用内更新。</string>
+    <string name="update_other_routes">其他线路</string>
+    <string name="update_mirror_route">此版本不提供应用内更新。</string>
+    <string name="update_relay_route">此版本不提供应用内更新。</string>
+    <string name="update_relay_cached">此版本不提供应用内更新。</string>
+    <string name="update_regions_choose">点击选择，已配置 %1$s 个地区</string>
+    <string name="update_regions_order">此版本不提供应用内更新。</string>
+    <string name="update_region_ready">此版本已同步</string>
+    <string name="update_region_pending">下载时确认是否已同步</string>
+    <string name="update_regions_auto">自动选择</string>
+    <string name="update_region_hangzhou">杭州</string>
+    <string name="update_region_shanghai">上海</string>
+    <string name="update_region_beijing">北京</string>
+    <string name="update_region_shenzhen">深圳</string>
+    <string name="update_region_guangzhou">广州</string>
+    <string name="update_region_chengdu">成都</string>
+    <string name="update_region_qingdao">青岛</string>
+    <string name="update_region_zhangjiakou">张家口</string>
+    <string name="update_region_wulanchabu">乌兰察布</string>
+    <string name="update_region_heyuan">河源</string>
+    <string name="update_region_nanjing">南京</string>
+    <string name="update_region_fuzhou">福州</string>
+    <string name="update_region_wuhan">武汉</string>
+</resources>

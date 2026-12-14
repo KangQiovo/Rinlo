@@ -1,0 +1,6 @@
+<resources>
+    <string name="auth_verifying">正在核对验证码…</string>
+    <string name="auth_waiting">%1$s\n等待时间较长，无需重复提交。</string>
+    <string name="auth_try_again">重新登录</string>
+    <string name="auth_retry_verification">暂未收到验证结果。请检查网络，换用新的验证码再试。</string>
+</resources>

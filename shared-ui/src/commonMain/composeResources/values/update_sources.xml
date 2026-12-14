@@ -1,0 +1,26 @@
+<resources>
+    <string name="update_relay_offline">Live GitHub relay unavailable for this package.</string>
+    <string name="update_regions_none">In-app updates are unavailable in this build.</string>
+    <string name="update_other_routes">Other routes</string>
+    <string name="update_mirror_route">In-app updates are unavailable in this build.</string>
+    <string name="update_relay_route">In-app updates are unavailable in this build.</string>
+    <string name="update_relay_cached">In-app updates are unavailable in this build.</string>
+    <string name="update_regions_choose">Choose from %1$s regions</string>
+    <string name="update_regions_order">In-app updates are unavailable in this build.</string>
+    <string name="update_region_ready">Package found</string>
+    <string name="update_region_pending">Check when downloading</string>
+    <string name="update_regions_auto">Automatic</string>
+    <string name="update_region_hangzhou">Hangzhou</string>
+    <string name="update_region_shanghai">Shanghai</string>
+    <string name="update_region_beijing">Beijing</string>
+    <string name="update_region_shenzhen">Shenzhen</string>
+    <string name="update_region_guangzhou">Guangzhou</string>
+    <string name="update_region_chengdu">Chengdu</string>
+    <string name="update_region_qingdao">Qingdao</string>
+    <string name="update_region_zhangjiakou">Zhangjiakou</string>
+    <string name="update_region_wulanchabu">Ulanqab</string>
+    <string name="update_region_heyuan">Heyuan</string>
+    <string name="update_region_nanjing">Nanjing</string>
+    <string name="update_region_fuzhou">Fuzhou</string>
+    <string name="update_region_wuhan">Wuhan</string>
+</resources>

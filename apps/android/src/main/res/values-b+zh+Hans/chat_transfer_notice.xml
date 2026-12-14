@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_transfer_channel">附件下载</string>
+    <string name="chat_transfer_downloading">正在下载附件</string>
+    <string name="chat_transfer_verifying">正在校验附件</string>
+    <string name="chat_transfer_saving">正在保存附件</string>
+    <string name="chat_transfer_cancel">取消下载</string>
+    <string name="chat_upload_channel">附件上传</string>
+    <string name="chat_upload_sending">正在上传附件</string>
+    <string name="chat_upload_confirming">正在等待服务器确认</string>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="mt_title">Local data transfer</string>
+    <string name="mt_from">From Debug to the official app</string>
+    <string name="mt_start_info">Sign in to the same account in both apps on this device and wait for your chats to load.</string>
+    <string name="mt_scope">Copy appearance, language, chat and notification settings, contact and group notes, conversation preferences and ordering. Existing notes and stronger privacy settings are preserved.</string>
+    <string name="mt_history">Chat history syncs separately. If messages are unreadable, use the old device or backup passphrase in the official app. Sign-in data, keys, drafts and downloaded caches stay here.</string>
+    <string name="mt_start">Start transfer</string>
+    <string name="mt_receive">Receive from Debug</string>
+    <string name="mt_switch">Keep this page open. Switch to the official app and choose Chat settings → Chat storage → Local data transfer.</string>
+    <string name="mt_cancel">Stop transfer</string>
+    <string name="mt_confirm_source">The official app can receive once in the next five minutes for this account only. Leaving this page ends the transfer. Original data is preserved.</string>
+    <string name="mt_confirm_receive">Import updates local app preferences. Existing notes and stronger privacy options stay in place. Start the transfer in Debug first.</string>
+    <string name="mt_success">Local settings and conversation preferences transferred.</string>
+    <string name="mt_closed">Transfer window closed. Start again if needed.</string>
+    <string name="mt_prepare_failed">Could not prepare data. Check that chats have loaded and try again.</string>
+    <string name="mt_receive_failed">Transfer incomplete. Update both apps, use the same account, and keep the transfer screen open in Debug while receiving.</string>
+    <string name="mt_remaining">%1$d seconds remaining</string>
+    <string name="cs_usage">Measured cloud storage</string>
+    <string name="cs_media">Posts and media</string>
+    <string name="cs_auto_size">Automatic key backup</string>
+    <string name="cs_manual_size">Manual key backup</string>
+    <string name="cs_usage_scope">Includes media from your social activity and encrypted key backups. Chat messages, chat attachments and unavailable items are excluded.</string>
+    <string name="cs_unknown">Unavailable</string>
+</resources>

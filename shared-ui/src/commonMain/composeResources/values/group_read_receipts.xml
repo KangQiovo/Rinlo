@@ -1,0 +1,7 @@
+<resources>
+    <string name="group_read_by">Read by</string>
+    <plurals name="group_read_count">
+        <item quantity="one">Read by %1$d member</item>
+        <item quantity="other">Read by %1$d members</item>
+    </plurals>
+</resources>

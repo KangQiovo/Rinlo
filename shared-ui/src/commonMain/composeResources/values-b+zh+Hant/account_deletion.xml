@@ -1,0 +1,19 @@
+<resources>
+    <string name="account_deletion_title">刪除帳號</string>
+    <string name="account_deletion_session_warning">此操作會永久刪除你的 Rinlo 帳號，並撤銷該帳號在所有裝置上的登入工作階段。</string>
+    <string name="account_deletion_shared_warning">其他成員已收到的聊天內容和附件副本會保留。已發布的動態也可能繼續顯示。</string>
+    <string name="account_deletion_uid">確認 UID</string>
+    <string name="account_deletion_exact_uid">請完整輸入 %1$s。</string>
+    <string name="account_deletion_password">目前的密碼</string>
+    <string name="account_deletion_authenticator">身分驗證器驗證碼或復原碼</string>
+    <string name="account_deletion_confirm">永久刪除帳號</string>
+    <string name="account_deletion_deleting">正在刪除帳號…</string>
+    <string name="account_deletion_unavailable">暫時無法確認帳號刪除結果。請檢查網路後再試。</string>
+    <string name="account_deletion_rejected">密碼驗證失敗，請檢查後再試。</string>
+    <string name="account_deletion_authenticator_required">請輸入身分驗證器驗證碼或復原碼以繼續。</string>
+    <string name="account_deletion_authenticator_rejected">驗證碼有誤，請檢查或換用新驗證碼。</string>
+    <string name="account_deletion_protected">此帳號受保護，無法自行刪除。</string>
+    <string name="account_deletion_administrator">管理員帳號無法自行刪除。</string>
+    <string name="account_deletion_rate_limited">嘗試次數過多，請稍後再試。</string>
+    <string name="account_deletion_done">帳號已刪除</string>
+</resources>

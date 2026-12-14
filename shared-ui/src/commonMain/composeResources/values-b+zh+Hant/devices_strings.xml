@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="devices_tab_native">裝置</string>
+    <string name="devices_tab_web">網頁</string>
+    <string name="devices_manage">裝置管理</string>
+    <string name="devices_manage_summary">查看及登出已登入的裝置</string>
+    <string name="devices_limit">同一帳號最多可同時登入 10 台裝置。超出裝置數量上限時，最早登入的裝置會自動登出。</string>
+    <string name="devices_loading">正在讀取裝置…</string>
+    <string name="devices_load_failed">暫時無法讀取裝置清單，請下拉重試。</string>
+    <string name="devices_empty">伺服器沒有回傳已登入的裝置。</string>
+    <string name="devices_unnamed">未命名裝置</string>
+    <string name="devices_unknown">未知</string>
+    <string name="devices_current">目前裝置</string>
+    <string name="devices_first_recorded">首部登入裝置</string>
+    <string name="devices_client">用戶端</string>
+    <string name="devices_admin_web">Rinlo 管理網頁</string>
+    <string name="devices_browser">瀏覽器</string>
+    <string name="devices_platform">系統（UA）</string>
+    <string name="devices_user_agent">使用者代理程式（UA）</string>
+    <string name="devices_login_time">登入時間</string>
+    <string name="devices_login_ip">登入 IP</string>
+    <string name="devices_login_region">IP 所在地</string>
+    <string name="devices_login_isp">網路歸屬</string>
+    <string name="devices_login_network">登入時裝置回報</string>
+    <string name="devices_login_network_vpn">使用 VPN</string>
+    <string name="devices_login_network_direct">未使用 VPN</string>
+    <string name="devices_login_vpn_suspected">登入 IP 疑似 VPN 出口</string>
+    <string name="devices_login_unknown">未知（沒有登入時間紀錄）</string>
+    <string name="devices_last_active">上次活動時間</string>
+    <string name="devices_sign_out">登出裝置</string>
+    <string name="devices_sign_out_title">確認登出裝置</string>
+    <string name="devices_password_prompt">輸入目前帳號的密碼，以登出「%1$s」。</string>
+    <string name="devices_signing_out">正在登出裝置…</string>
+    <string name="devices_password_wrong">密碼不正確，請再試一次。</string>
+    <string name="devices_revoke_failed">暫時無法登出裝置，請再試一次。</string>
+    <string name="devices_request_timeout">請求逾時，請重試。</string>
+    <string name="devices_change_timeout">請求逾時，登出結果尚未確認。請先重新整理裝置列表。</string>
+</resources>

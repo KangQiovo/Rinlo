@@ -1,0 +1,23 @@
+<resources>
+    <string name="chat_forward_pending">尚未发送 %1$d 条</string>
+    <string name="chat_forward_preview">[转发消息]</string>
+    <string name="chat_forward_progress">已确认 %1$d / %2$d 条</string>
+    <string name="chat_forward_split">每位接收者将收到至少 %2$d 份聊天记录，共 %1$d 条消息。</string>
+    <string name="chat_forward_title">转发消息</string>
+    <string name="chat_forward_individual">逐条转发选中的 %1$d 条消息。</string>
+    <string name="chat_forward_send">逐条发送</string>
+    <string name="chat_forward_retry">重试其余消息</string>
+    <string name="chat_forward_stop">停止转发</string>
+    <string name="chat_forward_done">完成</string>
+    <string name="chat_forward_confirmed">已转发</string>
+    <string name="chat_forward_unconfirmed">发送未确认</string>
+    <string name="chat_forward_summary">已确认 %1$d 条 | 未确认 %2$d 条 | 无法转发 %3$d 条</string>
+    <string name="chat_forward_mode">转发方式</string>
+    <string name="chat_forward_merge">合并转发</string>
+    <string name="chat_forward_merged_summary">将 %1$d 条消息合并为聊天记录，超出单份大小时自动分组。</string>
+    <string name="chat_forward_entry_limit">合并记录内的消息过多，请减少选择或逐条发送。</string>
+    <string name="chat_forward_byte_limit">合并记录超出大小上限，请减少选择或逐条发送。</string>
+    <plurals name="chat_forward_record_count">
+        <item quantity="other">%1$d 条消息</item>
+    </plurals>
+</resources>

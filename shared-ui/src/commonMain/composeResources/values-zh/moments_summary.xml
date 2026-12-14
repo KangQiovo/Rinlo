@@ -1,0 +1,9 @@
+<resources>
+    <string name="moments_publish_client_region">通过 %1$s 发布于%2$s</string>
+    <string name="moments_publish_region">发布于%1$s</string>
+    <string name="moments_draft_region">发布属地  %1$s</string>
+    <string name="moments_region_loading">正在查询…</string>
+    <string name="moments_region_unknown">未知归属地</string>
+    <string name="moments_read_full">全文</string>
+    <string name="moments_more_media">更多（共 %1$d 项）</string>
+</resources>

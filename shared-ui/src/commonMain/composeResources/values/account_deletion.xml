@@ -1,0 +1,19 @@
+<resources>
+    <string name="account_deletion_title">Delete account</string>
+    <string name="account_deletion_session_warning">This permanently deletes your Rinlo account and signs it out on every device.</string>
+    <string name="account_deletion_shared_warning">Other members keep the copies of chats and attachments they already have. Existing Moments posts may remain.</string>
+    <string name="account_deletion_uid">Confirm UID</string>
+    <string name="account_deletion_exact_uid">Enter %1$s exactly as shown.</string>
+    <string name="account_deletion_password">Current password</string>
+    <string name="account_deletion_authenticator">Authenticator or recovery code</string>
+    <string name="account_deletion_confirm">Permanently delete account</string>
+    <string name="account_deletion_deleting">Deleting account…</string>
+    <string name="account_deletion_unavailable">Could not confirm account deletion. Check your connection and try again.</string>
+    <string name="account_deletion_rejected">The password was rejected. Check it and try again.</string>
+    <string name="account_deletion_authenticator_required">Enter an authenticator code or a recovery code to continue.</string>
+    <string name="account_deletion_authenticator_rejected">The verification code was rejected. Check it or enter a new code.</string>
+    <string name="account_deletion_protected">This account is protected from self-service deletion.</string>
+    <string name="account_deletion_administrator">Self-service account deletion is unavailable for administrators.</string>
+    <string name="account_deletion_rate_limited">Too many attempts. Wait before trying again.</string>
+    <string name="account_deletion_done">Account deleted</string>
+</resources>

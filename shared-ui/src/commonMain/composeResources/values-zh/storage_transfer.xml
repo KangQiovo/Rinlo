@@ -1,0 +1,24 @@
+<resources>
+    <string name="mt_title">本地数据迁移</string>
+    <string name="mt_from">从 Debug 迁移到正式版</string>
+    <string name="mt_start_info">请先在同一台设备的两个版本中登录同一账号，并等待会话列表加载完成。</string>
+    <string name="mt_scope">迁移外观、语言、聊天与通知设置、好友和群备注、会话偏好及排序。已填写的备注会保留，隐私保护不会降低。</string>
+    <string name="mt_history">聊天记录由加密同步恢复。迁移后如有消息无法读取，请在正式版用旧设备或备份口令恢复。登录信息、密钥、草稿和下载缓存不会复制。</string>
+    <string name="mt_start">开始迁移</string>
+    <string name="mt_receive">从 Debug 接收</string>
+    <string name="mt_switch">请保留本页，切换到正式版，在「聊天设置 → 聊天存储 → 本地数据迁移」中接收。</string>
+    <string name="mt_cancel">停止迁移</string>
+    <string name="mt_confirm_source">仅同一账号的正式版可在 5 分钟内接收一次。离开本页会停止迁移。原数据会保留。</string>
+    <string name="mt_confirm_receive">导入将更新本机的应用偏好，保留已有备注和更严格的隐私选项。请先在 Debug 版开启迁移。</string>
+    <string name="mt_success">已迁移本地设置和会话偏好。</string>
+    <string name="mt_closed">迁移窗口已关闭。如未收到，请重新开始。</string>
+    <string name="mt_prepare_failed">无法准备数据，请确认会话列表已加载后重试。</string>
+    <string name="mt_receive_failed">未完成接收。请确认两个版本均已更新、登录同一账号，且 Debug 版的迁移页仍在等待接收。</string>
+    <string name="mt_remaining">剩余 %1$d 秒</string>
+    <string name="cs_usage">可计量的云端用量</string>
+    <string name="cs_media">动态媒体</string>
+    <string name="cs_auto_size">自动密钥备份</string>
+    <string name="cs_manual_size">手动密钥备份</string>
+    <string name="cs_usage_scope">仅统计本账号的动态媒体和加密密钥备份，不含聊天正文及附件。未能读取的项目不计入合计。</string>
+    <string name="cs_unknown">暂不可用</string>
+</resources>

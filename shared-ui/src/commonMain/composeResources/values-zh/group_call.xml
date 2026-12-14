@@ -1,0 +1,31 @@
+<resources>
+    <string name="group_record_live">正在通话</string>
+    <string name="group_record_unanswered">无人接听</string>
+    <string name="group_call_mic_on">已开麦</string>
+    <string name="group_call_mic_off">已闭麦</string>
+    <string name="group_call_mic_unknown">麦克风状态待确认</string>
+    <string name="group_call_video">群视频通话</string>
+    <string name="group_call_voice">群语音通话</string>
+    <string name="group_call_open">群成员可自由加入</string>
+    <string name="group_call_open_explain">全群都能看到通话。关闭后仅受邀成员可加入。</string>
+    <string name="group_call_allow_invites">允许其他成员邀请</string>
+    <string name="group_call_invite_explain">关闭后，通话中只有发起人可以邀请其他群成员。</string>
+    <string name="group_call_rules">发起人离开时通话结束。若只有一人，5 分钟后自动挂断。</string>
+    <string name="group_call_choose">选择成员</string>
+    <string name="group_call_choose_hint">请至少邀请一位群成员。</string>
+    <string name="group_call_optional">可选</string>
+    <string name="group_call_start">发起通话</string>
+    <string name="group_call_join">加入</string>
+    <string name="group_call_joining">正在加入…</string>
+    <string name="group_call_private">仅限受邀成员</string>
+    <string name="group_call_back">返回通话</string>
+    <string name="group_call_wait">等待其他人加入，%1$d 秒后挂断</string>
+    <string name="group_call_connecting">连接中…</string>
+    <string name="group_call_host">发起人</string>
+    <string name="group_call_invite">邀请成员</string>
+    <string name="group_call_invite_empty">暂无其他可邀请成员。</string>
+    <string name="group_call_end_title">结束所有人的通话？</string>
+    <string name="group_call_end">结束通话</string>
+    <string name="group_call_status">%1$s  |  %2$s</string>
+    <string name="group_call_elsewhere">其他设备已加入</string>
+</resources>

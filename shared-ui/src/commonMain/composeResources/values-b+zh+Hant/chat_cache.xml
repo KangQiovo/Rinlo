@@ -1,0 +1,20 @@
+<resources>
+    <string name="chat_cache_storage">聊天儲存空間</string>
+    <string name="chat_cache_range">清理範圍</string>
+    <string name="chat_cache_month">30 天未使用</string>
+    <string name="chat_cache_week">7 天未使用</string>
+    <string name="chat_cache_all">全部可清理快取</string>
+    <string name="chat_cache_received">已快取的加密附件</string>
+    <string name="chat_cache_queued">待傳送附件</string>
+    <string name="chat_cache_scope">只清理目前帳號的本機快取，保留使用中的附件。</string>
+    <string name="chat_cache_none">目前範圍內沒有可清理的附件。</string>
+    <string name="chat_cache_clear">清理附件快取</string>
+    <string name="chat_cache_loading">正在計算用量…</string>
+    <string name="chat_cache_clearing">正在清理…</string>
+    <string name="chat_cache_retry">重新查看用量</string>
+    <string name="chat_cache_failed">操作未完成，請重新查看本機儲存空間。</string>
+    <string name="chat_cache_result">已清理 %1$s</string>
+    <string name="chat_cache_skipped">有 %1$d 個檔案已變更、使用中或無法清理，已略過。</string>
+    <string name="chat_cache_confirm">清理 %1$s 的附件快取？</string>
+    <string name="chat_cache_warning">%1$s ｜ %2$d 個檔案。保留聊天記錄、待傳送附件、金鑰及已另存的檔案。清理後須連網重新下載，伺服器上已失效的附件可能無法再次開啟。</string>
+</resources>

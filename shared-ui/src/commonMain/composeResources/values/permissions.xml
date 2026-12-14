@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permissions_title">Permissions</string>
+    <string name="permissions_allowed">Allowed</string>
+    <string name="permissions_not_allowed">Not allowed</string>
+    <string name="permissions_microphone">Microphone</string>
+    <string name="permissions_microphone_purpose">For voice messages and calls.</string>
+    <string name="permissions_location">Location</string>
+    <string name="permissions_location_purpose">Only when you locate yourself in chats or posts. Tap to adjust accuracy.</string>
+    <string name="permissions_approximate_location">Approximate location</string>
+    <string name="permissions_precise_location">Precise location</string>
+    <string name="permissions_camera">Camera</string>
+    <string name="permissions_camera_purpose">For video calls and taking photos.</string>
+    <string name="permissions_photos_and_files">Photos and files</string>
+    <string name="permissions_photos_and_files_purpose">The system picker shares only the items you select.</string>
+    <string name="permissions_open_settings">Open Android app settings</string>
+    <string name="permissions_settings_unavailable">Couldn’t open Android app settings.</string>
+</resources>

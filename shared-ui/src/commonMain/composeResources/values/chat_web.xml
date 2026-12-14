@@ -1,0 +1,27 @@
+<resources>
+    <string name="chat_web_close">Close</string>
+    <string name="chat_web_upgraded">Trying HTTPS</string>
+    <string name="chat_web_sign_in">DeepSeek sign-in</string>
+    <string name="chat_web_missing_browser">No browser available. Check your default browser settings.</string>
+    <string name="chat_web_failed">Unable to open this page. Check the link or your browser.</string>
+    <string name="chat_web_menu">Browser menu</string>
+    <string name="chat_web_refresh">Refresh</string>
+    <string name="chat_web_use_compatibility">Use compatibility rendering</string>
+    <string name="chat_web_use_hardware">Use hardware rendering</string>
+    <string name="chat_web_address">Web address</string>
+    <string name="chat_web_go">Go</string>
+    <string name="chat_web_invalid_address">Enter a valid webpage address.</string>
+    <string name="chat_web_agent">User-Agent</string>
+    <string name="chat_web_agent_system">Default</string>
+    <string name="chat_web_agent_android_phone">Android (Phone)</string>
+    <string name="chat_web_agent_android_tablet">Android (Tablet)</string>
+    <string name="chat_web_agent_windows_chrome">Windows (Chrome)</string>
+    <string name="chat_web_agent_windows_ie">Windows (IE)</string>
+    <string name="chat_web_agent_macos">macOS</string>
+    <string name="chat_web_agent_iphone">iPhone</string>
+    <string name="chat_web_agent_ipad">iPad</string>
+    <string name="chat_web_agent_symbian">Symbian</string>
+    <string name="chat_web_agent_custom">Custom</string>
+    <string name="chat_web_agent_apply">Apply</string>
+    <string name="chat_web_agent_hint">Enter 1–512 printable ASCII characters on one line. Spaces alone are invalid.</string>
+</resources>

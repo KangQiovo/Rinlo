@@ -1,0 +1,10 @@
+<resources>
+    <string name="group_lifecycle_transfer">轉讓群主</string>
+    <string name="group_lifecycle_choose">選擇新群主</string>
+    <string name="group_lifecycle_handoff">轉讓後你將成為一般成員，仍可留在群組或自行退出。請核對接任人的暱稱和 UID。</string>
+    <string name="group_lifecycle_confirm">確認轉讓</string>
+    <string name="group_lifecycle_disband">解散群組</string>
+    <string name="group_lifecycle_close">解散後將移除所有成員，撤銷邀請和入群申請，群號停止搜尋。此操作無法復原，已儲存的聊天記錄不會從成員裝置上清除。</string>
+    <string name="group_lifecycle_final">確認解散</string>
+    <string name="group_lifecycle_failed">未能確認變更，請同步群組資料後再試。</string>
+</resources>

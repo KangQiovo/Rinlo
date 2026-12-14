@@ -1,0 +1,7 @@
+<resources>
+    <string name="friend_qr_title">好友 QR 碼</string>
+    <string name="friend_qr_image">UID %1$s 的好友 QR 碼</string>
+    <string name="friend_qr_save">長按 QR 碼儲存至相簿</string>
+    <string name="friend_qr_saved">已將 QR 碼儲存至相簿</string>
+    <string name="friend_qr_save_failed">無法儲存 QR 碼，請再試一次</string>
+</resources>

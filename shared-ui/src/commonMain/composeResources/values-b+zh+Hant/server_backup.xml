@@ -1,0 +1,22 @@
+<resources>
+    <string name="server_backup_local_risk">原始資料與備份共用磁碟，磁碟損壞會使兩者同時遺失。</string>
+    <string name="server_backup_local_recheck">暫時無法核實備份結果。同機備份期間服務會短暫中斷，請稍後下拉重新整理，請勿重複提交。</string>
+    <string name="server_backup_local">同機備份</string>
+    <string name="server_backup_local_ready">僅保存在本伺服器，備份時服務會短暫中斷</string>
+    <string name="server_backup_local_notice">備份期間服務會短暫中斷。新副本僅保存在這台伺服器上，不會外傳或覆蓋舊備份。原始資料與備份位於同一顆磁碟，磁碟損壞會導致兩者同時遺失。</string>
+    <string name="server_backup">立即備份</string>
+    <string name="server_backup_off">伺服器未啟用手動備份</string>
+    <string name="server_backup_ready">使用受保護的伺服器快照</string>
+    <string name="server_backup_queued">等待備份，進度將自動更新</string>
+    <string name="server_backup_running">正在備份，進度將自動更新</string>
+    <string name="server_backup_success">最近一次備份校驗通過</string>
+    <string name="server_backup_snapshot">未取得新的唯讀一致性快照</string>
+    <string name="server_backup_storage">請檢查備份儲存空間</string>
+    <string name="server_backup_invalid">快照驗證失敗，保留上次備份</string>
+    <string name="server_backup_error">上次備份未完成</string>
+    <string name="server_backup_notice">從一致性快照建立並驗證伺服器備份，保留舊副本。排隊後可離開頁面。不會下載資料或執行復原。</string>
+    <string name="server_backup_checking">暫時無法讀取進度，正在自動重試。請勿重複提交。</string>
+    <string name="server_backup_worker">備份服務異常，請檢查服務狀態</string>
+    <string name="server_backup_requested">提交時間 ｜ %1$s</string>
+    <string name="server_backup_completed">結束時間 ｜ %1$s</string>
+</resources>

@@ -1,0 +1,12 @@
+<resources>
+    <string name="chat_report_action">檢舉訊息</string>
+    <string name="chat_report_pick">請選擇檢舉原因。</string>
+    <string name="chat_report_privacy">管理員會看到雙方帳號、聊天室和訊息識別碼、相關時間及檢舉原因。不會上傳內文、附件或金鑰。</string>
+    <string name="chat_report_submit">確認檢舉</string>
+    <string name="chat_report_sending">正在送出…</string>
+    <string name="chat_report_sent">已送出檢舉，等待管理員處理。</string>
+    <string name="chat_report_duplicate">你已檢舉過這則訊息，無需重複送出。</string>
+    <string name="chat_report_unavailable">此訊息已無法檢舉。</string>
+    <string name="chat_report_rate">檢舉次數過多，請稍後再試。</string>
+    <string name="chat_report_failed">暫時無法確認是否送出成功。再次送出不會重複建立案件。</string>
+</resources>

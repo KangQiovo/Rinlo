@@ -1,0 +1,15 @@
+<resources>
+    <string name="admin_appeals">申诉审核</string>
+    <string name="admin_appeal_pending">待处理</string>
+    <string name="admin_appeal_accepted">已采纳</string>
+    <string name="admin_appeal_rejected">已驳回</string>
+    <string name="admin_appeal_count">%1$d 条待处理</string>
+    <string name="admin_appeal_help">审核只记录申诉结果。解除封禁需点开账号另行授权。永久停用的账号无法恢复。</string>
+    <string name="admin_appeal_reviewed">审核人 %1$s ｜ %2$s</string>
+    <string name="admin_appeal_evidence">查看证明图片</string>
+    <string name="admin_appeal_accept">采纳申诉</string>
+    <string name="admin_appeal_reject">驳回申诉</string>
+    <string name="admin_appeal_unavailable">图片暂时无法加载，请关闭后重新打开。</string>
+    <string name="admin_appeal_recorded_accept">已采纳申诉，账号状态保持不变。</string>
+    <string name="admin_appeal_recorded_reject">已驳回申诉，账号状态保持不变。</string>
+</resources>

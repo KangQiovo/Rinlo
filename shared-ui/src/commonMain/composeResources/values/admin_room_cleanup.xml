@@ -1,0 +1,33 @@
+<resources>
+    <string name="cleanup_room_title">Room message cleanup</string>
+    <string name="cleanup_room_age">Message age</string>
+    <string name="cleanup_room_days">Older than %1$d d</string>
+    <string name="cleanup_room_scope">The %1$d-day cutoff applies only to older encrypted messages from marked test accounts in this room. Your messages, attachments, accounts, rooms and backups are kept.</string>
+    <string name="cleanup_room_preview">Preview cleanup</string>
+    <string name="cleanup_room_empty">No messages meet these criteria.</string>
+    <string name="cleanup_room_not_joined">You are not a member of this room.</string>
+    <string name="cleanup_room_mixed">This room must have at least one other member. All other current, invited and former members must be marked as test accounts.</string>
+    <string name="cleanup_room_denied">You do not have permission to redact messages from other members in this room.</string>
+    <string name="cleanup_room_unverified">The cleanup scope could not be verified. Cleanup is blocked.</string>
+    <string name="cleanup_room_unsupported">Cleanup is unavailable for this room.</string>
+    <string name="cleanup_room_batch">Messages in this batch %1$d  |  Encrypted content %2$s</string>
+    <string name="cleanup_room_more">More messages remain to check. Preview and confirm each batch separately.</string>
+    <string name="cleanup_room_warning">This cannot be undone. Encrypted size does not predict how much space will be freed. Copies may remain on devices.</string>
+    <string name="cleanup_room_code">Confirmation code  %1$s</string>
+    <string name="cleanup_room_expires">Valid until %1$s</string>
+    <string name="cleanup_room_expired">Preview expired. Choose a range and preview again.</string>
+    <string name="cleanup_room_input">Enter the 6 digits above</string>
+    <string name="cleanup_room_mismatch">The code does not match. Check the digits above.</string>
+    <string name="cleanup_room_apply">Clean up this batch</string>
+    <string name="cleanup_room_receipt">Requested %1$d  |  Confirmed %2$d  |  Unconfirmed %3$d</string>
+    <string name="cleanup_room_unknown">Unconfirmed changes may have taken effect. Nothing will retry automatically. Preview again before continuing.</string>
+    <string name="cleanup_room_reset">Choose range again</string>
+    <string name="cleanup_room_changed">The plan expired or the room changed. Preview again.</string>
+    <string name="cleanup_room_test">Test messages only</string>
+    <string name="cleanup_room_all">Live messages, including test messages</string>
+    <string name="cleanup_room_history">All history</string>
+    <string name="cleanup_room_all_days">Remove encrypted messages older than the %1$d-day cutoff from everyone in this room, including you and test accounts. Keep newer messages, media files, accounts, rooms and backups.</string>
+    <string name="cleanup_room_all_history">All history up to the preview. This includes encrypted messages from every member, including you and test accounts. Media files, accounts, rooms and backups are kept.</string>
+    <string name="cleanup_room_acknowledge">I checked the room and scope and want to remove live messages, including my own.</string>
+    <string name="cleanup_room_apply_all">Remove live messages</string>
+</resources>

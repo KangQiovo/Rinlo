@@ -1,0 +1,22 @@
+<resources>
+    <string name="admin_approvals">审批请求</string>
+    <string name="admin_approval_explain">你的管理权限由 %1$s 授予。安全操作需要对方在自己的管理端输入密码确认。</string>
+    <string name="admin_approval_unavailable">暂时无法确认授权人，安全操作已暂停。请联系系统管理员。</string>
+    <string name="admin_approval_request">提交审批</string>
+    <string name="admin_approval_pending">等待审批</string>
+    <string name="admin_approval_waiting">等待 %1$s 确认 | %2$s 到期</string>
+    <string name="admin_approval_wait_hint">请提醒对方打开管理页的「审批请求」。保持账号登录，关闭此提示后仍会等待审批。</string>
+    <string name="admin_approval_role">变更管理员权限</string>
+    <string name="admin_approval_lock">变更账号封禁状态</string>
+    <string name="admin_approval_test">变更测试账号标记</string>
+    <string name="admin_approval_moment">删除动态</string>
+    <string name="admin_approval_details">申请人 %1$s | %2$s 到期</string>
+    <string name="admin_approval_empty">暂无待审批的请求</string>
+    <string name="admin_approval_review">请核对申请人和操作内容。输入你的管理员密码即可同意本次操作，拒绝无需密码。</string>
+    <string name="admin_approval_accept">同意本次操作</string>
+    <string name="admin_approval_decline">拒绝请求</string>
+    <string name="admin_approval_denied">授权人已拒绝本次操作。</string>
+    <string name="admin_approval_expired">审批请求已过期。</string>
+    <string name="admin_approval_accepted">已同意本次请求</string>
+    <string name="admin_approval_declined">已拒绝本次请求</string>
+</resources>

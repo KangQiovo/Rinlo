@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moments_mention">@ Mention</string>
+    <string name="moments_mention_search">Search by nickname or UID</string>
+    <string name="moments_mention_visibility">Only people who can see this post will be notified when you mention them.</string>
+    <string name="moments_mention_empty">No matching people</string>
+    <string name="moments_mention_multiple">Select</string>
+    <string name="moments_mention_insert">Insert mentions (%1$d)</string>
+    <string name="moments_mention_changed">The draft or list of people you can mention changed. Review your selection.</string>
+    <string name="moments_mention_too_long">These mentions would exceed the text limit. Select fewer people or shorten the text.</string>
+    <string name="moments_markdown_hint">Supports Markdown.</string>
+    <string name="moments_markdown_preview">Preview formatting</string>
+    <string name="moments_markdown_hide">Hide preview</string>
+    <string name="moments_location_optional">Location (optional)</string>
+    <string name="moments_location_remove">Remove location</string>
+    <string name="moments_location_audience">This location will be visible to the audience you select for the post.</string>
+</resources>

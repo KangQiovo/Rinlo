@@ -1,0 +1,23 @@
+<resources>
+    <string name="admin_account_filter">Account filter</string>
+    <string name="admin_account_all">All accounts</string>
+    <string name="admin_account_tests">Test accounts</string>
+    <string name="admin_account_review">Sign-in review</string>
+    <string name="admin_review_counts">%1$s accounts checked | %2$s need review, including %3$s administrators</string>
+    <string name="admin_review_guidance">Read only. Ask the owner to link an email on a signed-in device. Without one, verify ownership separately.</string>
+    <string name="admin_review_unbound">Legacy account without a linked email</string>
+    <string name="admin_review_unrecognized">Check the account format manually</string>
+    <string name="storage_admin_title">Storage management</string>
+    <string name="storage_admin_used">%1$s used</string>
+    <string name="storage_admin_test_accounts">Accounts marked for testing</string>
+    <string name="storage_admin_scope">Storage totals cover all accounts. They cannot show how much space test chats use or which files belong to test accounts.</string>
+    <string name="storage_admin_details">Show Matrix storage details</string>
+    <string name="storage_admin_files">Chat media files</string>
+    <string name="storage_admin_older">Unchanged for over 30 days</string>
+    <string name="storage_admin_older_hint">Included in chat attachments. File modification times are for inventory only. They cannot tell you which files are safe to delete.</string>
+    <string name="storage_admin_database">Matrix database</string>
+    <string name="storage_admin_database_hint">The database includes rooms, accounts, encrypted chat history and other service data.</string>
+    <string name="storage_chart_compare">Matrix storage comparison</string>
+    <string name="storage_live_update">Server reading %1$s | Updates every 5 seconds</string>
+    <string name="storage_live_unavailable">Server disk unavailable. Retrying automatically.</string>
+</resources>

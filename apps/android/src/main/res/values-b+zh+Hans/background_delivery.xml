@@ -1,0 +1,6 @@
+<resources>
+    <string name="delivery_channel">持续后台收信</string>
+    <string name="delivery_active">正在后台收信</string>
+    <string name="delivery_detail">停止后将恢复常规收信方式，减少耗电。</string>
+    <string name="delivery_stop">停止收信服务</string>
+</resources>

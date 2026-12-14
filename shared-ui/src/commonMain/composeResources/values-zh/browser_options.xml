@@ -1,0 +1,11 @@
+<resources>
+    <string name="web_other">其他</string>
+    <string name="web_destination">默认跳转浏览器</string>
+    <string name="web_ask">每次询问</string>
+    <string name="web_internal">应用内浏览器</string>
+    <string name="web_external">外部浏览器</string>
+    <string name="web_choose">打开网页</string>
+    <string name="web_choose_login">登录 DeepSeek</string>
+    <string name="web_cancel">取消</string>
+    <string name="web_scope">设置适用于网页链接和 DeepSeek 登录。</string>
+</resources>

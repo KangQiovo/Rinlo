@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_camera_title">Camera</string>
+    <string name="chat_camera_capture">Take photo</string>
+    <string name="chat_camera_retake">Retake</string>
+    <string name="chat_camera_preview">Captured photo</string>
+    <string name="chat_camera_destination">Send to %1$s</string>
+    <string name="chat_camera_confirmation">Confirm the photo in the camera app to send it directly.</string>
+    <string name="chat_camera_send">Retry sending</string>
+    <string name="chat_camera_unavailable">Couldn’t open a camera app.</string>
+    <string name="chat_camera_photo_unavailable">Couldn’t open the photo. Please retake it.</string>
+    <string name="chat_camera_photo_too_large">This photo exceeds 16 MiB. Please retake it at a lower resolution.</string>
+    <string name="chat_camera_send_failed">Couldn’t send the photo. You can try again.</string>
+</resources>

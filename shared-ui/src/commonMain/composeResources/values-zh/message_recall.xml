@@ -1,0 +1,10 @@
+<resources>
+    <string name="chat_recall_message">撤回消息</string>
+    <string name="chat_recall_confirm">撤回后，这条消息将从所有成员的会话中移除。</string>
+    <string name="chat_recall_expired">消息发出已超过两分钟，无法撤回。</string>
+    <string name="chat_recall_unavailable">这条消息目前无法撤回。</string>
+    <string name="chat_recalled_own">你撤回了一条消息</string>
+    <string name="chat_recalled_by">%1$s 撤回了一条消息</string>
+    <string name="chat_recalled_generic">一条消息已撤回</string>
+    <string name="chat_message_removed">一条消息已移除</string>
+</resources>

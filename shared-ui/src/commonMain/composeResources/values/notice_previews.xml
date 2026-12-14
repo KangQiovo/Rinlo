@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_preview_chat">%1$s: %2$s</string>
+    <string name="notice_preview_photo">Photo</string>
+    <string name="notice_preview_file">File</string>
+    <string name="notice_preview_audio">Audio</string>
+    <string name="notice_preview_record">[Forwarded messages] (%1$d)</string>
+    <string name="notice_preview_like">%1$s liked your post</string>
+    <string name="notice_preview_comment">%1$s commented on your post</string>
+    <string name="notice_preview_reply">%1$s replied to your comment</string>
+    <string name="notice_preview_repost">%1$s reposted your post</string>
+</resources>

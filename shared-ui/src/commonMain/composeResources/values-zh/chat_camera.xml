@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_camera_title">相机</string>
+    <string name="chat_camera_capture">拍照</string>
+    <string name="chat_camera_retake">重拍</string>
+    <string name="chat_camera_preview">拍摄的照片</string>
+    <string name="chat_camera_destination">发送到 %1$s</string>
+    <string name="chat_camera_confirmation">在相机中确认照片后直接发送。</string>
+    <string name="chat_camera_send">重试发送</string>
+    <string name="chat_camera_unavailable">无法打开相机应用。</string>
+    <string name="chat_camera_photo_unavailable">无法打开照片，请重拍。</string>
+    <string name="chat_camera_photo_too_large">照片超过 16 MiB，请用较低分辨率重拍。</string>
+    <string name="chat_camera_send_failed">照片发送失败，可以重试。</string>
+</resources>

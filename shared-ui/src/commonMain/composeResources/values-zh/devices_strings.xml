@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="devices_tab_native">设备</string>
+    <string name="devices_tab_web">网页</string>
+    <string name="devices_manage">设备管理</string>
+    <string name="devices_manage_summary">查看和退出已登录的设备</string>
+    <string name="devices_limit">同一账号最多可同时登录 10 台设备。超出设备数量上限时，最早登录的设备会自动退出。</string>
+    <string name="devices_loading">正在读取设备…</string>
+    <string name="devices_load_failed">暂时无法读取设备列表，请下拉重试。</string>
+    <string name="devices_empty">服务端没有返回已登录的设备。</string>
+    <string name="devices_unnamed">未命名设备</string>
+    <string name="devices_unknown">未知</string>
+    <string name="devices_current">当前设备</string>
+    <string name="devices_first_recorded">首台登录设备</string>
+    <string name="devices_client">客户端</string>
+    <string name="devices_admin_web">Rinlo 管理网页</string>
+    <string name="devices_browser">浏览器</string>
+    <string name="devices_platform">系统（UA）</string>
+    <string name="devices_user_agent">用户代理（UA）</string>
+    <string name="devices_login_time">登录时间</string>
+    <string name="devices_login_ip">登录 IP</string>
+    <string name="devices_login_region">IP 归属地</string>
+    <string name="devices_login_isp">网络归属</string>
+    <string name="devices_login_network">登录时设备报告</string>
+    <string name="devices_login_network_vpn">使用 VPN</string>
+    <string name="devices_login_network_direct">未使用 VPN</string>
+    <string name="devices_login_vpn_suspected">登录 IP 疑似 VPN 出口</string>
+    <string name="devices_login_unknown">未知（无登录时间记录）</string>
+    <string name="devices_last_active">最后活跃时间</string>
+    <string name="devices_sign_out">退出设备</string>
+    <string name="devices_sign_out_title">确认退出设备</string>
+    <string name="devices_password_prompt">输入当前账号的密码，退出「%1$s」。</string>
+    <string name="devices_signing_out">正在退出设备…</string>
+    <string name="devices_password_wrong">密码不正确，请重试。</string>
+    <string name="devices_revoke_failed">暂时无法退出设备，请重试。</string>
+    <string name="devices_request_timeout">请求超时，请重试。</string>
+    <string name="devices_change_timeout">请求超时，退出结果尚未确认。请先刷新设备列表。</string>
+</resources>

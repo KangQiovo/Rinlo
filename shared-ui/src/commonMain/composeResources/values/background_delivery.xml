@@ -1,0 +1,32 @@
+<resources>
+    <string name="delivery_title">Background delivery</string>
+    <string name="delivery_disabled">All notification types are off</string>
+    <string name="delivery_checking">Checking message delivery…</string>
+    <string name="delivery_fcm">Firebase push (FCM) registered</string>
+    <string name="delivery_fcm_detail">Network and system restrictions may still delay or block delivery.</string>
+    <string name="delivery_periodic">Periodic checks may be delayed</string>
+    <string name="delivery_periodic_detail">FCM registration is unconfirmed. Checks run about every 15 minutes, sometimes later when idle or offline.</string>
+    <string name="delivery_unavailable">Background delivery unavailable</string>
+    <string name="delivery_restrictions">Set Rinlo to Unrestricted in battery settings. Some devices also require auto-start and background activity.</string>
+    <string name="delivery_exempt">Battery optimization is off for Rinlo. Some devices still require auto-start and background activity.</string>
+    <string name="delivery_reopen">Reopen Rinlo after a force stop.</string>
+    <string name="delivery_connected">Continuous delivery</string>
+    <string name="delivery_running">Receiver running</string>
+    <string name="delivery_stopped">Receiver off</string>
+    <string name="delivery_power">Keeps a notification and continues after swiping away the app. Uses more battery. Android can still stop it.</string>
+    <string name="delivery_restore">Resume when I reopen Rinlo</string>
+    <string name="delivery_restore_detail">Only for this sign-in. Switching accounts, signing out, disabling notifications or stopping from the notification clears this choice.</string>
+    <string name="delivery_channel_off">Allow the ongoing notification first.</string>
+    <string name="delivery_needs_notices">Allow system notifications and enable chat or contact alerts.</string>
+    <string name="delivery_check">Check and refresh FCM</string>
+    <string name="delivery_check_summary">Checks Google Play services, push registration and server binding.</string>
+    <string name="delivery_confirmed">Registration and server binding verified. Message delivery was not tested.</string>
+    <string name="delivery_check_disabled">Allow notifications and enable at least one category first.</string>
+    <string name="delivery_not_configured">FCM is not configured in this build.</string>
+    <string name="delivery_no_services">Google Play services unavailable. Try continuous delivery.</string>
+    <string name="delivery_unconfirmed">FCM registration could not be confirmed. Check your connection and retry.</string>
+    <string name="delivery_battery">Battery settings</string>
+    <string name="delivery_warning">Private message alerts may be delayed</string>
+    <string name="delivery_denied">Notifications are off. Rinlo cannot alert you to private messages outside the app.</string>
+    <string name="delivery_missing">FCM is unconfirmed and continuous delivery is off. You may miss alerts outside Rinlo. Turn on continuous delivery and allow unrestricted battery use to reduce network interruptions while idle.</string>
+</resources>

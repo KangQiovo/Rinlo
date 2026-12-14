@@ -1,0 +1,7 @@
+<resources>
+    <string name="lock_duration_title">封鎖時長</string>
+    <string name="lock_duration_permanent">永久</string>
+    <string name="lock_duration_hour">1 小時</string>
+    <string name="lock_duration_day">1 天</string>
+    <string name="lock_duration_days">%1$d 天</string>
+</resources>

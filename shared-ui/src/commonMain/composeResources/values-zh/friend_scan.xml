@@ -1,0 +1,18 @@
+<resources>
+    <string name="friend_scan_title">扫一扫</string>
+    <string name="friend_scan_album">从相册识别</string>
+    <string name="friend_scan_mine">我的二维码</string>
+    <string name="friend_scan_flash">开灯</string>
+    <string name="friend_scan_flash_off">关灯</string>
+    <string name="friend_scan_aim">将 Rinlo 好友二维码放入框内</string>
+    <string name="friend_scan_open">打开相机</string>
+    <string name="friend_scan_grant">允许使用相机后即可扫码，也可以从相册选图。</string>
+    <string name="friend_scan_settings">前往设置</string>
+    <string name="friend_scan_again">重新扫描</string>
+    <string name="friend_scan_error">相机暂不可用</string>
+    <string name="friend_scan_reading">正在识别图片…</string>
+    <string name="friend_scan_found">Rinlo 好友二维码</string>
+    <string name="friend_scan_add">发送好友申请</string>
+    <string name="friend_scan_chat">发消息</string>
+    <string name="friend_scan_choose_error">无法打开相册，请重试</string>
+</resources>

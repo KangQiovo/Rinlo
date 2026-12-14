@@ -1,0 +1,22 @@
+<resources>
+    <string name="admin_approvals">審批請求</string>
+    <string name="admin_approval_explain">你的管理權限由 %1$s 授予。安全操作需要對方在自己的管理端輸入密碼確認。</string>
+    <string name="admin_approval_unavailable">暫時無法確認授權人，安全操作已暫停。請聯絡系統管理員。</string>
+    <string name="admin_approval_request">提交審批</string>
+    <string name="admin_approval_pending">等待審批</string>
+    <string name="admin_approval_waiting">等待 %1$s 確認 | %2$s 到期</string>
+    <string name="admin_approval_wait_hint">請提醒對方開啟管理頁的「審批請求」。保持帳號登入，關閉此提示後仍會等待審批。</string>
+    <string name="admin_approval_role">變更管理員權限</string>
+    <string name="admin_approval_lock">變更帳號封鎖狀態</string>
+    <string name="admin_approval_test">變更測試帳號標記</string>
+    <string name="admin_approval_moment">刪除動態</string>
+    <string name="admin_approval_details">申請人 %1$s | %2$s 到期</string>
+    <string name="admin_approval_empty">暫無待審批的請求</string>
+    <string name="admin_approval_review">請核對申請人和操作內容。輸入你的管理員密碼即可同意本次操作，拒絕無需密碼。</string>
+    <string name="admin_approval_accept">同意本次操作</string>
+    <string name="admin_approval_decline">拒絕請求</string>
+    <string name="admin_approval_denied">授權人已拒絕本次操作。</string>
+    <string name="admin_approval_expired">審批請求已過期。</string>
+    <string name="admin_approval_accepted">已同意本次請求</string>
+    <string name="admin_approval_declined">已拒絕本次請求</string>
+</resources>

@@ -1,0 +1,11 @@
+<resources>
+    <string name="contacts_sort">Sort by</string>
+    <string name="contacts_recent">Newest activity</string>
+    <string name="contacts_oldest">Oldest activity</string>
+    <string name="contacts_name_asc">Name A–Z</string>
+    <string name="contacts_name_desc">Name Z–A</string>
+    <string name="contacts_total">Contacts %1$d | Groups %2$d</string>
+    <string name="contacts_matches">Matches | Contacts %1$d | Groups %2$d</string>
+    <string name="contacts_remove">Remove friend</string>
+    <string name="contacts_remove_confirm">Remove %1$s from contacts? You will leave this chat and they will be notified. You will need a new request to reconnect.</string>
+</resources>

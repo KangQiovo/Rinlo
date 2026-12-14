@@ -1,0 +1,23 @@
+<resources>
+    <string name="admin_account_filter">账号范围</string>
+    <string name="admin_account_all">全部账号</string>
+    <string name="admin_account_tests">测试账号</string>
+    <string name="admin_account_review">待核对登录方式</string>
+    <string name="admin_review_counts">已核对 %1$s 个账号 | 待处理 %2$s 个，其中管理员 %3$s 个</string>
+    <string name="admin_review_guidance">此处仅供核对。有已登录设备时，请本人在原设备绑定邮箱。没有可用设备时需人工确认身份。</string>
+    <string name="admin_review_unbound">旧账号未绑定邮箱</string>
+    <string name="admin_review_unrecognized">账号格式需人工核对</string>
+    <string name="storage_admin_title">存储管理</string>
+    <string name="storage_admin_used">已用 %1$s</string>
+    <string name="storage_admin_test_accounts">已标记的测试账号</string>
+    <string name="storage_admin_scope">占用统计覆盖全部账号，无法单独计算测试聊天的占用，也无法据此识别测试账号的文件。</string>
+    <string name="storage_admin_details">显示 Matrix 占用详情</string>
+    <string name="storage_admin_files">聊天附件文件数</string>
+    <string name="storage_admin_older">超过 30 天未修改的附件</string>
+    <string name="storage_admin_older_hint">已计入聊天附件。文件最后修改时间仅供盘点，不能据此判断文件能否删除。</string>
+    <string name="storage_admin_database">Matrix 数据库</string>
+    <string name="storage_admin_database_hint">数据库包含房间、账号、加密聊天记录等服务数据。</string>
+    <string name="storage_chart_compare">Matrix 空间占用对比</string>
+    <string name="storage_live_update">服务器读数 %1$s ｜ 每 5 秒更新</string>
+    <string name="storage_live_unavailable">暂时无法读取服务器磁盘，正在自动重试。</string>
+</resources>

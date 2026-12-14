@@ -1,0 +1,7 @@
+<resources>
+    <string name="chat_share_retry_pending">Retry items not yet queued</string>
+    <string name="chat_share_stop">Stop sharing</string>
+    <string name="chat_share_stopped">Sharing stopped. Files already queued will still be sent. You can retry the rest.</string>
+    <string name="chat_share_check_chat">For unconfirmed files, check the conversation before sending again. This page will not resend them.</string>
+    <string name="chat_share_queued_count">%1$d of %2$d queued</string>
+</resources>

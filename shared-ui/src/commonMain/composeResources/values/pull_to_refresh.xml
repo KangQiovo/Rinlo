@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pull_refresh_action">Refresh</string>
+    <string name="pull_refresh_pull">Pull down to refresh</string>
+    <string name="pull_refresh_release">Release to refresh</string>
+    <string name="pull_refresh_running">Refreshing…</string>
+    <string name="diagnostics_no_results_pull">No results yet. Pull down to check again.</string>
+</resources>

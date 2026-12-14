@@ -1,0 +1,5 @@
+<resources>
+    <string name="group_stage_active">[正在通话]</string>
+    <string name="group_stage_focus">放大成员画面</string>
+    <string name="group_stage_restore">返回多人视图</string>
+</resources>

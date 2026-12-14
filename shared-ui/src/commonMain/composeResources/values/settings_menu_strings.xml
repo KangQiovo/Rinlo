@@ -1,0 +1,9 @@
+<resources>
+    <string name="profile_details">Profile details</string>
+    <string name="profile_account_security">Account and security</string>
+    <string name="profile_support">Support</string>
+    <string name="settings_display">Display</string>
+    <string name="settings_navigation">Navigation</string>
+    <string name="settings_general">General</string>
+    <string name="settings_reset_confirmation">Restore the default appearance? Your language will stay the same.</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="signup_human_title">完成人機驗證後傳送信箱驗證碼</string>
+    <string name="signup_human_cancel">取消驗證</string>
+    <string name="signup_human_failed">人機驗證未完成或已逾時，請重新取得驗證碼。</string>
+</resources>

@@ -1,0 +1,19 @@
+<resources>
+    <string name="chat_image_attach">图片</string>
+    <string name="chat_image_open">查看图片</string>
+    <string name="chat_image_preview">图片预览</string>
+    <string name="chat_image_share">发送图片给联系人</string>
+    <string name="chat_image_no_recipients">暂无可以接收图片的联系人。</string>
+    <string name="chat_image_loading">正在加载图片…</string>
+    <string name="chat_image_unavailable">无法查看图片</string>
+    <string name="chat_image_choose">选择图片</string>
+    <string name="chat_image_paste">粘贴剪贴板图片</string>
+    <string name="chat_image_caption">图片配文</string>
+    <string name="chat_image_attachment_ready">图片已添加</string>
+    <string name="chat_image_remove">移除</string>
+    <string name="chat_message_actions">消息操作</string>
+    <string name="chat_quote_reply">引用回复</string>
+    <string name="chat_quote_open">查看原消息</string>
+    <string name="chat_quote_unavailable">原消息暂不可见</string>
+    <string name="chat_copy_text">复制文字</string>
+</resources>

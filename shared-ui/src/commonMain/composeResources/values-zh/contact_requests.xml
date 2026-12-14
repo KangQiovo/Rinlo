@@ -1,0 +1,24 @@
+<resources>
+    <string name="contact_requests_title">新申请</string>
+    <string name="contact_requests_empty">暂无待处理请求</string>
+    <string name="contact_incoming_badge">%1$d 条待处理申请</string>
+    <string name="contact_sent_invitations">发出的邀请</string>
+    <string name="contact_friend_applications">好友申请</string>
+    <string name="contact_group_applications">群聊申请</string>
+    <string name="contact_updates_title">通知</string>
+    <string name="contact_friend_updates">好友通知</string>
+    <string name="contact_group_updates">群聊通知</string>
+    <string name="contact_updates_unread">%1$d 条未读通知</string>
+    <string name="contact_updates_empty">暂无通知</string>
+    <string name="contact_update_you_accepted">你通过了 %1$s 的好友申请</string>
+    <string name="contact_update_accepted">%1$s 通过了你的好友申请</string>
+    <string name="contact_update_you_declined">你拒绝了 %1$s 的好友申请</string>
+    <string name="contact_update_declined">%1$s 拒绝了你的好友申请</string>
+    <string name="contact_update_you_removed">你已删除好友 %1$s</string>
+    <string name="contact_update_removed">%1$s 已将你从好友中删除</string>
+    <string name="contact_update_you_left">你已退出群聊</string>
+    <string name="contact_update_left">%1$s 退出了群聊</string>
+    <string name="contact_update_kicked_you">%1$s 将你移出了群聊</string>
+    <string name="contact_update_you_kicked">你将 %1$s 移出了群聊</string>
+    <string name="contact_update_kicked">%1$s 将 %2$s 移出了群聊</string>
+</resources>

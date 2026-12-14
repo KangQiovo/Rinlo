@@ -1,0 +1,7 @@
+<resources>
+    <string name="devices_model_name">机型名称</string>
+    <string name="devices_trusted_badge">受信任设备</string>
+    <string name="devices_model_data">机型数据</string>
+    <string name="devices_default_trust">首台设备</string>
+    <string name="devices_default_trust_hint">首台登录设备，尚未启用登录审批。</string>
+</resources>

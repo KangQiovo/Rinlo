@@ -1,0 +1,9 @@
+<resources>
+    <string name="moments_publish_client_region">Posted from %2$s using %1$s</string>
+    <string name="moments_publish_region">Posted from %1$s</string>
+    <string name="moments_draft_region">Posting region  %1$s</string>
+    <string name="moments_region_loading">Checking…</string>
+    <string name="moments_region_unknown">Unknown region</string>
+    <string name="moments_read_full">Read more</string>
+    <string name="moments_more_media">View all %1$d items</string>
+</resources>

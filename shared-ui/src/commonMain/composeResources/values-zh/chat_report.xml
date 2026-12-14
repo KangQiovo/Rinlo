@@ -1,0 +1,12 @@
+<resources>
+    <string name="chat_report_action">举报消息</string>
+    <string name="chat_report_pick">请选择举报原因。</string>
+    <string name="chat_report_privacy">管理员会看到双方账号、房间和消息标识、相关时间及举报原因。不会上传正文、附件或密钥。</string>
+    <string name="chat_report_submit">确认举报</string>
+    <string name="chat_report_sending">正在提交…</string>
+    <string name="chat_report_sent">举报已提交，等待管理员处理。</string>
+    <string name="chat_report_duplicate">你已举报过这条消息，无需重复提交。</string>
+    <string name="chat_report_unavailable">该消息已不可举报。</string>
+    <string name="chat_report_rate">举报次数过多，请稍后再试。</string>
+    <string name="chat_report_failed">暂时无法确认是否提交成功。再次提交不会重复建单。</string>
+</resources>

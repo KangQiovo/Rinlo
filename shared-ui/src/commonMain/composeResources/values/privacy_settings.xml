@@ -1,0 +1,21 @@
+<resources>
+    <string name="privacy_settings_title">Privacy</string>
+    <string name="privacy_previews">Previews on this device</string>
+    <string name="privacy_hide_list">Hide message previews</string>
+    <string name="privacy_hide_list_summary">Keep chat names, times and unread counts visible in the chat list.</string>
+    <string name="privacy_preview_hidden">Preview hidden</string>
+    <string name="privacy_hide_notices">Hide notification details</string>
+    <string name="privacy_hide_notices_summary">Show only the type and count for chats, contact requests and activity. Existing previews will be dismissed.</string>
+    <string name="privacy_screen">Screen protection</string>
+    <string name="privacy_block_capture">Block screenshots and recording</string>
+    <string name="privacy_block_capture_summary">Protect Rinlo on this device. Screen sharing may show a blank window.</string>
+    <string name="privacy_hide_recents">Hide in recent apps</string>
+    <string name="privacy_hide_recents_summary">Hide the screen preview when you switch apps.</string>
+    <string name="privacy_recents_protected">Already hidden while screen capture is blocked.</string>
+    <plurals name="privacy_favorites_count">
+        <item quantity="one">%1$d contact</item>
+        <item quantity="other">%1$d contacts</item>
+    </plurals>
+    <string name="privacy_favorites_hint">Favorites appear first in Contacts and below pinned chats. Muted chats stay muted.</string>
+    <string name="privacy_favorites_search">Search by name or UID</string>
+</resources>

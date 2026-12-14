@@ -1,0 +1,8 @@
+<resources>
+    <string name="moment_upload_channel">Publishing post</string>
+    <string name="moment_upload_preparing">Preparing attachments</string>
+    <string name="moment_upload_sending">Uploading</string>
+    <string name="moment_upload_processing">Optimizing video</string>
+    <string name="moment_upload_submitting">Posting</string>
+    <string name="moment_upload_paused">Paused</string>
+</resources>

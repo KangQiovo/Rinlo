@@ -1,0 +1,24 @@
+<resources>
+    <string name="contact_requests_title">New Requests</string>
+    <string name="contact_requests_empty">No pending requests</string>
+    <string name="contact_incoming_badge">%1$d pending contact requests</string>
+    <string name="contact_sent_invitations">Sent invitations</string>
+    <string name="contact_friend_applications">Friends</string>
+    <string name="contact_group_applications">Groups</string>
+    <string name="contact_updates_title">Notifications</string>
+    <string name="contact_friend_updates">Friends</string>
+    <string name="contact_group_updates">Groups</string>
+    <string name="contact_updates_unread">%1$d unread notifications</string>
+    <string name="contact_updates_empty">No notifications yet</string>
+    <string name="contact_update_you_accepted">You accepted a request from %1$s</string>
+    <string name="contact_update_accepted">%1$s accepted your friend request</string>
+    <string name="contact_update_you_declined">You declined a request from %1$s</string>
+    <string name="contact_update_declined">%1$s declined your friend request</string>
+    <string name="contact_update_you_removed">You removed %1$s from your friends</string>
+    <string name="contact_update_removed">%1$s removed you from their friends</string>
+    <string name="contact_update_you_left">You left the group</string>
+    <string name="contact_update_left">%1$s left the group</string>
+    <string name="contact_update_kicked_you">%1$s removed you from the group</string>
+    <string name="contact_update_you_kicked">You removed %1$s from the group</string>
+    <string name="contact_update_kicked">%1$s removed %2$s from the group</string>
+</resources>

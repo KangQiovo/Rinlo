@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_location_title">Location</string>
+    <string name="chat_location_find">Get current location</string>
+    <string name="chat_location_manual">Or enter coordinates in decimal degrees.</string>
+    <string name="chat_location_latitude">Latitude (−90 to 90)</string>
+    <string name="chat_location_longitude">Longitude (−180 to 180)</string>
+    <string name="chat_location_destination">Send to %1$s</string>
+    <string name="chat_location_send">Send location</string>
+    <string name="chat_location_confirm">Confirm send</string>
+    <string name="chat_location_permission">Allow location in Permissions or choose a point manually.</string>
+    <string name="chat_location_unavailable">Check Android location settings or choose a point manually.</string>
+    <string name="chat_location_send_failed">Couldn’t send the location. You can try again.</string>
+    <string name="chat_location_approximate">Accuracy | ±%1$d m</string>
+    <string name="chat_location_open_map">Open map</string>
+</resources>

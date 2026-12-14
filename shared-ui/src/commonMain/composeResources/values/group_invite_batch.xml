@@ -1,0 +1,11 @@
+<resources>
+    <string name="group_invite_batch_review">Review invites (%1$d)</string>
+    <string name="group_invite_batch_confirm">Invite %1$d friends to “%2$s”? Friends can join automatically when they sync.</string>
+    <string name="group_invite_batch_sent">Invitation sent</string>
+    <string name="group_invite_batch_unknown">Check membership before trying again</string>
+    <string name="group_invite_batch_skipped">Skipped</string>
+    <string name="group_invite_batch_pending">Pending</string>
+    <string name="group_invite_batch_changed">The list or your permissions changed. Review your selection again.</string>
+    <string name="group_invite_batch_result">Sent %1$d | Unconfirmed %2$d | Skipped %3$d</string>
+    <string name="group_invite_batch_stop">Stop remaining invitations</string>
+</resources>

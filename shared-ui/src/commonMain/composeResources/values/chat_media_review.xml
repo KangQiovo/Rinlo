@@ -1,0 +1,12 @@
+<resources>
+    <string name="chat_media_review">Review selection</string>
+    <string name="chat_media_index">Preview %1$d/%2$d</string>
+    <string name="chat_media_confirm">Use %1$d</string>
+    <string name="chat_media_queued">%1$d of %2$d queued</string>
+    <string name="chat_media_unsent">%1$d unsent | Review or retry</string>
+    <string name="chat_media_quality">Keep original files for unedited items.</string>
+    <string name="chat_media_unavailable">Cannot open item %1$d. Check its size and access.</string>
+    <string name="chat_media_check">Check item %1$d</string>
+    <string name="chat_media_selected">%1$d selected</string>
+    <string name="chat_media_uncertain">Delivery uncertain. Check chat before selecting again.</string>
+</resources>

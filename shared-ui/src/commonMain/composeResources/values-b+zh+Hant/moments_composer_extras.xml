@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moments_mention">@ 提及</string>
+    <string name="moments_mention_search">搜尋暱稱或 UID</string>
+    <string name="moments_mention_visibility">只有能看到這則動態的人才會收到提及通知。</string>
+    <string name="moments_mention_empty">找不到符合的使用者</string>
+    <string name="moments_mention_multiple">多選</string>
+    <string name="moments_mention_insert">插入提及（%1$d）</string>
+    <string name="moments_mention_changed">草稿或可提及的名單已變更，請重新確認。</string>
+    <string name="moments_mention_too_long">提及後內文過長，請少選幾人或縮短內文。</string>
+    <string name="moments_markdown_hint">支援 Markdown 排版。</string>
+    <string name="moments_markdown_preview">預覽排版</string>
+    <string name="moments_markdown_hide">收起預覽</string>
+    <string name="moments_location_optional">位置（選填）</string>
+    <string name="moments_location_remove">移除位置</string>
+    <string name="moments_location_audience">看得見這則動態的人也能看見此位置。</string>
+</resources>

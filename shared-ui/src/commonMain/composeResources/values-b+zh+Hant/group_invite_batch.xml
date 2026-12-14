@@ -1,0 +1,11 @@
+<resources>
+    <string name="group_invite_batch_review">核對邀請名單（%1$d）</string>
+    <string name="group_invite_batch_confirm">邀請 %1$d 位好友加入「%2$s」？好友同步後可自動加入群組。</string>
+    <string name="group_invite_batch_sent">已傳送邀請</string>
+    <string name="group_invite_batch_unknown">結果未確認，請先核對群組成員</string>
+    <string name="group_invite_batch_skipped">已略過</string>
+    <string name="group_invite_batch_pending">待處理</string>
+    <string name="group_invite_batch_changed">名單或權限已變更，請重新核對。</string>
+    <string name="group_invite_batch_result">已邀請 %1$d | 未確認 %2$d | 已略過 %3$d</string>
+    <string name="group_invite_batch_stop">停止後續邀請</string>
+</resources>

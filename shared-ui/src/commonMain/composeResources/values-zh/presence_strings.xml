@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_device_count">%1$d 台设备</string>
+    <string name="presence_online">在线</string>
+    <string name="presence_offline">离线</string>
+    <string name="presence_last_seen">离线 | 最后在线 %1$s</string>
+    <string name="presence_ai_active">AI 帮聊中</string>
+    <string name="presence_idle">挂机中</string>
+    <string name="presence_status_title">在线状态</string>
+    <string name="client_android">安卓客户端</string>
+    <string name="client_web">网页客户端</string>
+    <string name="client_ios">iOS 客户端</string>
+    <string name="client_harmonyos">鸿蒙客户端</string>
+    <string name="client_windows">Windows 客户端</string>
+    <string name="client_linux">Linux 客户端</string>
+    <string name="client_macos">macOS 客户端</string>
+    <string name="client_release">安卓正式版客户端</string>
+    <string name="client_debug">安卓 Debug 客户端</string>
+    <string name="client_beta">安卓 Beta 客户端</string>
+    <string name="client_online">%1$s 在线</string>
+    <string name="client_activity">%1$s | %2$s</string>
+    <string name="client_expand">展开在线设备</string>
+    <string name="client_collapse">收起在线设备</string>
+    <string name="client_restriction">管理员给出的原因 | %1$s</string>
+    <string name="chat_cellular">蜂窝网络</string>
+    <string name="chat_ethernet">有线网络</string>
+    <string name="chat_carrier_network">%1$s%2$s</string>
+</resources>

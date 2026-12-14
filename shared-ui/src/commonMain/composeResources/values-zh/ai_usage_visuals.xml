@@ -1,0 +1,12 @@
+<resources>
+    <string name="ai_chart_selected">已选 %1$s，%2$s %3$s，%4$s %5$s</string>
+    <string name="ai_lifetime_activity">累计请求 %1$d 次，联网搜索 %2$d 次</string>
+    <string name="ai_usage_lifetime">累计用量</string>
+    <string name="ai_lifetime_cost">累计预估费用（美元）</string>
+    <string name="ai_week_empty">近七天没有请求。</string>
+    <string name="ai_chart_tokens">Token</string>
+    <string name="ai_chart_show_requests">显示请求次数</string>
+    <string name="ai_week_requests">近七天请求次数</string>
+    <string name="ai_request_day_value">%1$s，请求 %2$d 次</string>
+    <string name="ai_chart_missing">服务商未提供这些请求的 Token 用量。</string>
+</resources>

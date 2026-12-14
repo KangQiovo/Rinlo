@@ -1,0 +1,17 @@
+<resources>
+    <string name="tab_moments">动态</string>
+    <string name="notifications_title">通知</string>
+    <string name="notifications_chat">聊天消息</string>
+    <string name="notifications_likes">点赞</string>
+    <string name="notifications_comments">评论</string>
+    <string name="notifications_replies">回复</string>
+    <string name="notifications_reposts">转发</string>
+    <string name="notifications_chat_count">%1$d 条未读聊天消息</string>
+    <string name="notifications_likes_count">%1$d 个未读点赞</string>
+    <string name="notifications_comments_count">%1$d 条未读评论</string>
+    <string name="notifications_replies_count">%1$d 条未读回复</string>
+    <string name="notifications_reposts_count">%1$d 次未读转发</string>
+    <string name="notifications_system_manage">管理 Android 系统通知</string>
+    <string name="notifications_system_disabled">系统通知已关闭</string>
+    <string name="tab_with_unread_count">%1$s，%2$d 条未读</string>
+</resources>

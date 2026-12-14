@@ -1,0 +1,31 @@
+<resources>
+    <string name="group_record_live">Call in progress</string>
+    <string name="group_record_unanswered">No one answered</string>
+    <string name="group_call_mic_on">Mic on</string>
+    <string name="group_call_mic_off">Mic muted</string>
+    <string name="group_call_mic_unknown">Mic state unknown</string>
+    <string name="group_call_video">Group video call</string>
+    <string name="group_call_voice">Group voice call</string>
+    <string name="group_call_open">Anyone in the group can join</string>
+    <string name="group_call_open_explain">All members see the call. Turn this off to require an invitation.</string>
+    <string name="group_call_allow_invites">Let participants invite others</string>
+    <string name="group_call_invite_explain">When off, only the host can invite more people during the call.</string>
+    <string name="group_call_rules">The call ends when the host leaves or after 5 minutes with just one person.</string>
+    <string name="group_call_choose">Choose members</string>
+    <string name="group_call_choose_hint">Choose at least one member.</string>
+    <string name="group_call_optional">Optional</string>
+    <string name="group_call_start">Start call</string>
+    <string name="group_call_join">Join</string>
+    <string name="group_call_joining">Joining…</string>
+    <string name="group_call_private">Invite only</string>
+    <string name="group_call_back">Return</string>
+    <string name="group_call_wait">Waiting for others, %1$d s left</string>
+    <string name="group_call_connecting">Connecting…</string>
+    <string name="group_call_host">Host</string>
+    <string name="group_call_invite">Invite members</string>
+    <string name="group_call_invite_empty">No other members to invite.</string>
+    <string name="group_call_end_title">End the call for everyone?</string>
+    <string name="group_call_end">End for everyone</string>
+    <string name="group_call_status">%1$s   |   %2$s</string>
+    <string name="group_call_elsewhere">Joined on another device</string>
+</resources>

@@ -1,0 +1,12 @@
+<resources>
+    <string name="contact_alias">Friend note</string>
+    <string name="contact_alias_hint">Only you can see this name on this device and account. Clear it to remove the note.</string>
+    <string name="contact_alias_failed">Could not save the note. Please try again.</string>
+    <string name="group_cover_pick">Add group cover</string>
+    <string name="group_cover_change">Change group cover</string>
+    <string name="group_cover_remove">Remove group cover</string>
+    <string name="group_cover_remove_hint">Members and people who find the group by number will no longer see this cover.</string>
+    <string name="group_cover_visibility">If search is enabled, anyone who finds this group by number can see its cover.</string>
+    <string name="group_cover_invalid">Choose a photo or a GIF up to 1.5 MB. Videos are not supported.</string>
+    <string name="group_requests_refresh_failed">Could not refresh group requests. Pull down to retry.</string>
+</resources>

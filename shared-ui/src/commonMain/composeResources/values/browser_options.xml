@@ -1,0 +1,11 @@
+<resources>
+    <string name="web_other">Other</string>
+    <string name="web_destination">Default browser</string>
+    <string name="web_ask">Ask every time</string>
+    <string name="web_internal">In-app browser</string>
+    <string name="web_external">External browser</string>
+    <string name="web_choose">Open webpage</string>
+    <string name="web_choose_login">Sign in to DeepSeek</string>
+    <string name="web_cancel">Cancel</string>
+    <string name="web_scope">Applies to web links and DeepSeek sign-in.</string>
+</resources>

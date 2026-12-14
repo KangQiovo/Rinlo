@@ -1,0 +1,8 @@
+<resources>
+    <string name="chat_membership_joined">%1$s joined the group</string>
+    <string name="chat_membership_left">%1$s left the group</string>
+    <string name="chat_membership_removed">%1$s was removed from the group</string>
+    <string name="chat_membership_joined_self">You joined the group</string>
+    <string name="chat_membership_left_self">You left the group</string>
+    <string name="chat_membership_removed_self">You were removed from the group</string>
+</resources>

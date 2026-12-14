@@ -1,0 +1,22 @@
+<resources>
+    <string name="file_open_title">Open file</string>
+    <string name="file_download_preview">Download and preview</string>
+    <string name="file_online_preview">Preview without saving</string>
+    <string name="file_preview_save">Download</string>
+    <string name="media_preview_actions">Media options</string>
+    <string name="media_preview_save_original">Save received original</string>
+    <string name="media_preview_forward">Forward</string>
+    <string name="media_preview_system_share">Share to another app</string>
+    <string name="file_preview_external">Open with…</string>
+    <string name="file_preview_loading">Decrypting file…</string>
+    <string name="file_preview_failed">The file could not be verified or opened.</string>
+    <string name="file_preview_retry">Try again</string>
+    <string name="file_preview_previous">Previous</string>
+    <string name="file_preview_next">Next</string>
+    <string name="file_preview_page_index">%1$d / %2$d</string>
+    <string name="file_preview_excerpt">Showing an excerpt. Download for the full file.</string>
+    <string name="file_preview_use_viewer">Touch and hold to open this file in another app, save it or share it.</string>
+    <string name="file_preview_video_play">Play video</string>
+    <string name="file_preview_video_pause">Pause video</string>
+    <string name="file_preview_video_seek">Video position</string>
+</resources>

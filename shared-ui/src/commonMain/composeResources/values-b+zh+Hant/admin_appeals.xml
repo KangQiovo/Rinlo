@@ -1,0 +1,15 @@
+<resources>
+    <string name="admin_appeals">申訴審核</string>
+    <string name="admin_appeal_pending">待處理</string>
+    <string name="admin_appeal_accepted">已採納</string>
+    <string name="admin_appeal_rejected">已駁回</string>
+    <string name="admin_appeal_count">%1$d 則待處理</string>
+    <string name="admin_appeal_help">審核只記錄申訴結果。解除封禁需點開帳號另行授權。永久停用的帳號無法復原。</string>
+    <string name="admin_appeal_reviewed">審核人 %1$s ｜ %2$s</string>
+    <string name="admin_appeal_evidence">查看證明圖片</string>
+    <string name="admin_appeal_accept">採納申訴</string>
+    <string name="admin_appeal_reject">駁回申訴</string>
+    <string name="admin_appeal_unavailable">圖片暫時無法載入，請關閉後重新開啟。</string>
+    <string name="admin_appeal_recorded_accept">已採納申訴，帳號狀態保持不變。</string>
+    <string name="admin_appeal_recorded_reject">已駁回申訴，帳號狀態保持不變。</string>
+</resources>

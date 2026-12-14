@@ -1,0 +1,11 @@
+<resources>
+    <string name="archive_title">Chat archive</string>
+    <string name="archive_retention">Recent messages and attachments</string>
+    <string name="archive_off">Off</string>
+    <string name="archive_week">7 days</string>
+    <string name="archive_month">30 days</string>
+    <string name="archive_search">Search older messages online by default</string>
+    <string name="archive_scope">Chats open with recent messages. Scroll up or search to read older messages. Only downloadable attachments unused for this period are cleared. Encrypted history, keys, pending uploads and saved files stay on this device.</string>
+    <string name="archive_failed">Unable to read or save the setting. Tap to turn off.</string>
+    <string name="archive_older_hint">No recent messages. Tap here to see older messages.</string>
+</resources>

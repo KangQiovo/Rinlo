@@ -1,0 +1,11 @@
+<resources>
+    <string name="voice_stop_recognition">停止转文字</string>
+    <string name="voice_model_download">下载离线语音模型</string>
+    <string name="voice_model_download_info">下载语言模型会使用网络流量，录音只在本机识别。下载完成后，点「转文字」将结果放入草稿。</string>
+    <string name="voice_model_checking">正在检查本机转文字功能…</string>
+    <string name="voice_model_downloading">正在下载离线语音模型…</string>
+    <string name="voice_model_pending">语音模型下载中，点按检查进度</string>
+    <string name="voice_model_unavailable">当前设备或语言暂不支持离线转文字。</string>
+    <string name="voice_model_retry">语音模型暂不可用，点按重试</string>
+    <string name="voice_model_confirm">下载</string>
+</resources>

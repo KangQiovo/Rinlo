@@ -1,0 +1,54 @@
+<resources>
+    <string name="chat_shared_files">Shared files</string>
+    <string name="chat_share_title">Share to Rinlo</string>
+    <string name="chat_share_confirm">Send to selected recipients?</string>
+    <string name="chat_recent_contacts">Recent conversations</string>
+    <string name="chat_find_recipients">Search by name or account</string>
+    <string name="chat_no_available_contacts">No eligible conversations yet.</string>
+    <string name="chat_share_delivered">Queued</string>
+    <string name="chat_file_and_photo">Attach</string>
+    <string name="chat_choose_file">Choose a file</string>
+    <string name="chat_remove_file">Remove</string>
+    <string name="chat_open_file">Open file</string>
+    <string name="chat_save_file">Save a copy</string>
+    <string name="chat_document">File</string>
+    <string name="chat_file_bytes">%1$s B</string>
+    <string name="chat_file_kib">%1$s KiB</string>
+    <string name="chat_file_mib">%1$s MiB</string>
+    <string name="chat_file_gib">%1$s GiB</string>
+    <string name="chat_file_transferring">Transferring %1$s</string>
+    <string name="chat_file_transferred_bytes">Transferred %1$s</string>
+    <string name="chat_attachment_preparing">Preparing %1$s</string>
+    <string name="chat_attachment_uploading">Uploading %1$s</string>
+    <string name="chat_attachment_cancel">Cancel pending send</string>
+    <string name="chat_attachment_cancel_message">Rinlo will stop trying to send the attachment. The server may have already accepted it.</string>
+    <string name="chat_attachment_stop">Stop sending</string>
+    <string name="group_create">Create group</string>
+    <string name="group_name">Group name</string>
+    <string name="group_chats">Groups</string>
+    <string name="group_chat">Group chat</string>
+    <string name="group_members">Group members</string>
+    <string name="group_avatar">Group photo</string>
+    <string name="group_avatar_remove">Remove group photo</string>
+    <string name="group_avatar_remove_confirm">Remove the photo shown to everyone in this group?</string>
+    <string name="group_owner">Owner</string>
+    <string name="group_admin">Admin</string>
+    <string name="group_member">Member</string>
+    <string name="group_pending">Invited</string>
+    <string name="group_invite_title">Group invitation</string>
+    <string name="group_invite_summary">Accept the invitation to join this group.</string>
+    <string name="group_unknown_sender">Group member</string>
+    <string name="group_no_members">No members to show.</string>
+    <string name="contact_actions_title">Add</string>
+    <string name="chat_messages_empty_tip">Add a contact or create a group from Contacts.</string>
+    <plurals name="chat_share_selection">
+        <item quantity="one">Send to %1$d conversation</item>
+        <item quantity="other">Send to %1$d conversations</item>
+    </plurals>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <string name="chat_share_text">Shared text</string>
+    <string name="chat_share_inspecting">Reading file details %1$d / %2$d</string>
+</resources>

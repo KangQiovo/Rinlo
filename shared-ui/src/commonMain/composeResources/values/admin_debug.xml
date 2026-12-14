@@ -1,0 +1,16 @@
+<resources>
+    <string name="admin_debug_title">Debug builds</string>
+    <string name="admin_debug_switch">Pause Debug access</string>
+    <string name="admin_debug_offline">Paused for regular accounts. Admins still have access.</string>
+    <string name="admin_debug_online">Debug builds are allowed to connect.</string>
+    <string name="admin_debug_edit">Edit suspension notice</string>
+    <string name="admin_debug_default">Leave blank to use the default notice.</string>
+    <string name="admin_debug_scope">On Android Debug builds, regular accounts will only see the notice and app updates. Admins keep full access and can restore service here or in the web console. Release and Beta builds are unaffected.</string>
+    <string name="admin_debug_pause">Suspend Debug services</string>
+    <string name="admin_debug_restore">Restore Debug services</string>
+    <string name="admin_debug_resume_effect">Regular accounts can reconnect on Android Debug builds. The suspension notice will be removed.</string>
+    <string name="admin_debug_message">Public notice (optional)</string>
+    <string name="admin_debug_invalid">Use up to 500 characters. Line breaks are allowed. Remove control characters.</string>
+    <string name="admin_debug_web">I understand which accounts will lose access</string>
+    <string name="admin_debug_refresh">Pull down to verify the current setting.</string>
+</resources>

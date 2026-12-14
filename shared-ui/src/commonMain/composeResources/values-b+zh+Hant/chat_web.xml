@@ -1,0 +1,27 @@
+<resources>
+    <string name="chat_web_close">關閉</string>
+    <string name="chat_web_upgraded">嘗試使用 HTTPS 開啟</string>
+    <string name="chat_web_sign_in">登入 DeepSeek</string>
+    <string name="chat_web_missing_browser">沒有可用的瀏覽器，請檢查系統預設瀏覽器設定。</string>
+    <string name="chat_web_failed">無法開啟此網頁，請檢查連結或瀏覽器。</string>
+    <string name="chat_web_menu">瀏覽器選單</string>
+    <string name="chat_web_refresh">重新整理</string>
+    <string name="chat_web_use_compatibility">切換到相容繪製</string>
+    <string name="chat_web_use_hardware">恢復硬體繪製</string>
+    <string name="chat_web_address">網址</string>
+    <string name="chat_web_go">前往</string>
+    <string name="chat_web_invalid_address">請輸入有效的網址。</string>
+    <string name="chat_web_agent">User-Agent</string>
+    <string name="chat_web_agent_system">Default</string>
+    <string name="chat_web_agent_android_phone">Android (手機)</string>
+    <string name="chat_web_agent_android_tablet">Android (平板)</string>
+    <string name="chat_web_agent_windows_chrome">Windows (Chrome)</string>
+    <string name="chat_web_agent_windows_ie">Windows (IE)</string>
+    <string name="chat_web_agent_macos">macOS</string>
+    <string name="chat_web_agent_iphone">iPhone</string>
+    <string name="chat_web_agent_ipad">iPad</string>
+    <string name="chat_web_agent_symbian">Symbian</string>
+    <string name="chat_web_agent_custom">自訂</string>
+    <string name="chat_web_agent_apply">套用</string>
+    <string name="chat_web_agent_hint">請輸入 1–512 個可列印的 ASCII 字元，不能換行或只填空格。</string>
+</resources>

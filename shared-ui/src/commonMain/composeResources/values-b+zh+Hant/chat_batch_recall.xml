@@ -1,0 +1,22 @@
+<resources>
+    <string name="chat_select_messages">選取多則訊息</string>
+    <plurals name="chat_selected_count">
+        <item quantity="other">已選取 %1$d 則訊息</item>
+    </plurals>
+    <string name="chat_recall_batch_action">收回所選訊息</string>
+    <string name="chat_recall_batch_accept">確認收回</string>
+    <string name="chat_recall_batch_retry">重試未確認的收回</string>
+    <string name="chat_recall_batch_checking">正在檢查所選訊息</string>
+    <string name="chat_recall_batch_none">所選訊息中沒有可收回的訊息。</string>
+    <string name="chat_recall_batch_working">正在收回所選訊息</string>
+    <string name="chat_recall_batch_confirm">可收回 %1$d 則，略過 %2$d 則。收回的訊息會從所有成員的對話中移除。</string>
+    <string name="chat_recall_batch_results">收回結果</string>
+    <string name="chat_recall_batch_summary">已收回 %1$d 則 | 超時 %2$d 則 | 略過 %3$d 則 | 未確認 %4$d 則</string>
+    <string name="chat_recall_batch_item">所選第 %1$d 則</string>
+    <string name="chat_recall_batch_item_time">%1$s | %2$s</string>
+    <string name="chat_recall_result_recalled">已收回</string>
+    <string name="chat_recall_result_expired">已超過兩分鐘</string>
+    <string name="chat_recall_result_other">他人傳送的訊息，已略過</string>
+    <string name="chat_recall_result_unavailable">目前無法收回這則訊息，已略過</string>
+    <string name="chat_recall_result_failed">無法確認收回結果</string>
+</resources>

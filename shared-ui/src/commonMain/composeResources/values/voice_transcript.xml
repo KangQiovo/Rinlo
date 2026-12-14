@@ -1,0 +1,9 @@
+<resources>
+    <string name="voice_auto_transcribe">Automatically transcribe voice messages</string>
+    <string name="voice_auto_transcribe_summary">Show text below incoming voice messages while viewing a chat. Audio stays on this device during recognition.</string>
+    <string name="voice_transcript_copy">Copy transcript</string>
+    <string name="voice_transcript_hide">Hide transcript</string>
+    <string name="voice_transcript_retry">Could not transcribe. Tap to retry</string>
+    <string name="voice_transcript_queued">Waiting to transcribe…</string>
+    <string name="voice_transcript_download_info">Downloading the language model uses data. Transcription will start on this device when the download finishes. The recording will stay private.</string>
+</resources>

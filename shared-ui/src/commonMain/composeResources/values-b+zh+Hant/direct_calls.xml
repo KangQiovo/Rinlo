@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="direct_voice_call">語音通話</string>
+    <string name="direct_video_call">視訊通話</string>
+    <string name="direct_camera_permission">請允許相機權限後再拍照。</string>
+    <string name="direct_call_open">開啟 Rinlo 接聽</string>
+</resources>

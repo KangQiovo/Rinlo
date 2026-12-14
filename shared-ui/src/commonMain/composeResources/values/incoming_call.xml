@@ -1,0 +1,5 @@
+<resources>
+    <string name="permissions_incoming_call">Full-screen calls</string>
+    <string name="permissions_incoming_call_detail">Show incoming voice and video calls on the lock screen. Requires call notifications.</string>
+    <string name="permissions_incoming_require_chat">Turn on chat notifications to receive calls on the lock screen.</string>
+</resources>

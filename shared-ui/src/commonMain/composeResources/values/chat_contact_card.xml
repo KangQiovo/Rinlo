@@ -1,0 +1,16 @@
+<resources>
+    <string name="chat_contact_card">Contact card</string>
+    <string name="chat_card_preview">[Contact card] %1$s</string>
+    <string name="chat_card_list_preview">[Contact card]</string>
+    <string name="chat_card_select">Choose a contact card</string>
+    <string name="chat_card_share_profile">Share contact card</string>
+    <string name="chat_card_send">Send contact card</string>
+    <string name="chat_card_destination">Send to %1$s</string>
+    <string name="chat_card_other">Other accounts</string>
+    <string name="chat_card_banned">Banned accounts</string>
+    <string name="chat_card_unconfirmed">Could not confirm delivery. Check the conversation before trying again.</string>
+    <string name="chat_card_failed">Could not load contact cards.</string>
+    <string name="chat_card_empty">No contact cards available.</string>
+    <string name="chat_card_search">Search nickname or UID</string>
+    <string name="chat_card_no_match">No matching contact cards.</string>
+</resources>

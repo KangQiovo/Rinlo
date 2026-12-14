@@ -1,0 +1,5 @@
+<resources>
+    <string name="signup_human_title">Verify you’re human to receive a code</string>
+    <string name="signup_human_cancel">Cancel verification</string>
+    <string name="signup_human_failed">The check failed or expired. Request a new code to try again.</string>
+</resources>

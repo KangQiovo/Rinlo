@@ -1,0 +1,9 @@
+<resources>
+    <string name="chat_file_unavailable_native">This file is unavailable or exceeds the 32 MiB limit.</string>
+    <string name="chat_attachment_queue_changed_native">Could not update the pending message. Check its status in the chat.</string>
+    <string name="chat_file_downloaded_native">File downloaded.</string>
+    <string name="chat_file_download_failed_native">Unable to save this file.</string>
+    <string name="chat_file_download_cancelled_native">Download cancelled.</string>
+    <string name="chat_file_no_viewer_native">No compatible app was found.</string>
+    <string name="chat_file_too_many_native">Share up to 32 files in one operation.</string>
+</resources>

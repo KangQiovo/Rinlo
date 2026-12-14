@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="back">返回</string>
+    <string name="clear_search">清除搜尋</string>
+    <string name="tab_with_invites">%1$s，%2$s</string>
+    <string name="tab_messages">訊息</string>
+    <string name="tab_contacts">聯絡人</string>
+    <string name="tab_profile">我</string>
+    <string name="account">帳號</string>
+
+    <string name="auth_enter_account">請輸入 UID 或已驗證的電子郵件地址。</string>
+    <string name="auth_enter_password">請輸入密碼。</string>
+    <string name="auth_password_short">密碼至少需要 8 個字元。</string>
+    <string name="auth_private_messaging">更簡潔的聊天App</string>
+    <string name="auth_create_account">註冊帳號</string>
+    <string name="auth_sign_in">登入</string>
+    <string name="auth_registration_intro">註冊成功後，Rinlo 會為你分配唯一的 UID。</string>
+    <string name="auth_password">密碼</string>
+    <string name="auth_password_hint">至少 8 個字元</string>
+    <string name="auth_hide_password">隱藏密碼</string>
+    <string name="auth_show_password">顯示密碼</string>
+    <string name="auth_invite_optional">邀請碼（選填）</string>
+    <string name="auth_creating_account">正在建立帳號…</string>
+    <string name="auth_checking_account">正在驗證帳號…</string>
+    <string name="auth_registering">註冊中…</string>
+    <string name="auth_register">註冊</string>
+    <string name="auth_signing_in">登入中…</string>
+    <string name="auth_back_to_sign_in">返回登入</string>
+    <string name="auth_credentials_rejected">帳號或密碼錯誤。</string>
+    <string name="auth_account_locked">此帳號已被封鎖。如有疑問，請聯絡管理員。</string>
+    <string name="auth_account_deactivated">此帳號已停用。如需協助，請聯絡管理員。</string>
+    <string name="auth_account_login_disabled">此帳號已被禁止登入，請聯絡管理員。</string>
+    <string name="auth_new_device_paused">新裝置登入已暫緩。請在已登入的裝置上確認帳號安全後再試。</string>
+    <string name="auth_login_denied">登入要求遭拒。請稍後再試或聯絡管理員。</string>
+    <string name="auth_login_server_unavailable">登入服務暫時無法使用，請稍後再試。</string>
+    <string name="auth_login_timeout">登入要求逾時，請檢查網路後再試。</string>
+    <string name="auth_connection_failed">無法連線到 Rinlo。請檢查網路後重試。</string>
+    <string name="auth_certificate_rejected">無法驗證伺服器身分。請稍後重試或聯絡管理員。</string>
+    <string name="auth_rate_limited">嘗試次數過多，請稍後再試。</string>
+    <string name="auth_storage_failed">暫時無法安全儲存登入資訊。請檢查裝置儲存空間後再試。</string>
+    <string name="auth_registration_unavailable">目前無法註冊，請稍後再試或聯絡管理員。</string>
+    <string name="auth_invite_rejected">邀請碼無效、已過期或已使用，請聯絡管理員。</string>
+    <string name="auth_account_unavailable">暫時無法分配 UID，請稍後重試。</string>
+    <string name="auth_account_invalid">請輸入有效的 UID 或電子郵件地址。</string>
+    <string name="auth_account_saved">這個帳號已加入本機。請返回帳號清單切換。</string>
+    <string name="auth_password_rejected">伺服器不接受此密碼，請換一個。</string>
+    <string name="auth_registration_sign_in">註冊成功，請用 UID 或已驗證的電子郵件地址和剛設定的密碼登入。</string>
+    <string name="auth_unknown_error">操作未完成，請核對帳號和網路後再試。</string>
+
+    <string name="home_direct_chat">私人聊天</string>
+    <string name="home_add_contact">新增聯絡人</string>
+    <string name="home_appearance">外觀</string>
+    <string name="home_add">新增</string>
+    <string name="home_directory_unavailable">對話尚未同步，可繼續使用其他功能。</string>
+    <string name="home_loading_chat">正在載入對話…</string>
+    <string name="home_no_conversations">還沒有對話</string>
+    <string name="home_start_conversation">新增聯絡人，開始私人聊天。</string>
+    <string name="home_search_conversations">搜尋對話</string>
+    <string name="home_no_matching_conversations">找不到相符的對話</string>
+    <string name="home_search_contacts">搜尋聯絡人</string>
+    <string name="home_received_invitations">收到的邀請</string>
+    <string name="home_no_contacts">還沒有聯絡人</string>
+    <string name="home_no_matching_contacts">找不到相符的聯絡人</string>
+    <string name="home_invited_to_chat">邀請你開始私人聊天</string>
+    <string name="home_awaiting_invite_acceptance">等待對方接受邀請</string>
+    <string name="home_invitation_pending">待處理</string>
+    <string name="home_adding_contact">正在新增…</string>
+    <string name="home_invitation_help">用自己的 UID 或已驗證的電子郵件可傳訊息給自己。新增其他聯絡人需要對方接受邀請。</string>
+    <string name="home_current_account">UID</string>
+    <string name="home_copy_account">複製 UID</string>
+    <string name="home_settings">設定</string>
+    <string name="home_appearance_summary">主題、配色、字級與導覽</string>
+    <string name="home_device_diagnostics">裝置診斷</string>
+    <string name="home_device_diagnostics_summary">檢查加密程式庫與本機儲存空間</string>
+
+    <string name="chat_invalid_message">無法傳送訊息。請檢查內容及長度後再試。</string>
+    <string name="chat_invite_required">請等待對方接受邀請。</string>
+    <string name="chat_not_ready">對話尚未就緒，請稍後再試。</string>
+    <string name="chat_session_unavailable">對話目前無法使用，請檢查連線後再試。</string>
+    <string name="chat_encryption_unknown">無法確認此對話的加密設定。</string>
+    <string name="chat_generic_error">操作未完成，請檢查網路後再試。</string>
+    <string name="dismiss">關閉</string>
+
+    <string name="chat_invite_received">收到私人聊天邀請</string>
+    <string name="chat_invite_sent">邀請已傳送</string>
+    <string name="chat_invite_received_description">接受後即可與對方開始私人聊天。</string>
+    <string name="chat_invite_sent_description">等待對方接受邀請。</string>
+    <string name="chat_accept_invitation">接受邀請</string>
+    <string name="chat_ignore_invitation">忽略邀請</string>
+    <string name="chat_encrypted">端對端加密</string>
+    <string name="chat_first_message">寫下第一則訊息</string>
+    <string name="chat_older_failed">載入失敗</string>
+    <string name="chat_load_older">載入更早的訊息</string>
+    <string name="chat_load_newer">較新的訊息</string>
+    <string name="chat_return_to_top">回到頂部</string>
+    <string name="chat_return_to_latest">回到最新</string>
+    <string name="chat_history_page_failed">這部分訊息未能載入，請重試。</string>
+    <string name="chat_message">訊息</string>
+    <string name="chat_send">傳送</string>
+    <string name="chat_sending">傳送中</string>
+    <string name="chat_send_failed">傳送失敗</string>
+    <string name="chat_sender_stamp">%1$s | %2$s</string>
+    <plurals name="chat_encrypted_history">
+        <item quantity="other">此處有 %1$d 則加密訊息暫時無法在這部裝置讀取。</item>
+    </plurals>
+
+    <string name="diagnostics_intro">檢查本機加密程式庫與工作階段儲存。</string>
+    <string name="diagnostics_results">檢查結果</string>
+    <string name="diagnostics_waiting_for_results">檢查結果會顯示在這裡。</string>
+    <string name="diagnostics_empty">尚未收到檢查結果。你可以再檢查一次。</string>
+    <string name="diagnostics_checking">檢查中…</string>
+    <string name="diagnostics_retry">重新檢查</string>
+    <string name="diagnostics_scope">此頁僅顯示本次自我檢查結果。加密通訊與復原需要另外驗證。</string>
+    <string name="diagnostics_preparation">連線與本機準備</string>
+
+
+    <string name="auth_uid_or_email">UID 或電子郵件</string>
+    <string name="auth_nickname_reserved">此暱稱已保留，請換一個暱稱。</string>
+    <string name="auth_nickname_invalid">暱稱最多 24 個英文字元或 12 個中文字元，且不能使用 UID 格式。</string>
+    <string name="auth_nickname_unavailable">暫時無法設定暱稱，請稍後再試。</string>
+    <string name="auth_session_expired">此裝置的登入已失效，請使用原帳號重新登入。先前的加密記錄已保留在本機。</string>
+    <string name="nickname">暱稱</string>
+    <string name="nickname_hint">最多 24 個英文字元或 12 個中文字元。非 ASCII 字元以 2 個計算。</string>
+    <string name="nickname_edit">編輯暱稱</string>
+    <string name="nickname_loading">正在讀取暱稱…</string>
+    <string name="nickname_saving">正在儲存暱稱…</string>
+    <string name="nickname_not_set">未設定</string>
+    <string name="nickname_unknown">暫時無法讀取暱稱</string>
+    <string name="nickname_save">儲存暱稱</string>
+    <string name="nickname_save_failed">暱稱未儲存，請再試一次。你仍可使用 UID 登入。</string>
+    <string name="nickname_cancel">取消</string>
+
+    <plurals name="pending_invitation_count">
+        <item quantity="other">%1$d 個待處理邀請</item>
+    </plurals>
+    <string name="chat_peer_typing">正在輸入…</string>
+    <string name="chat_receipt_sent">已傳送</string>
+    <string name="chat_receipt_read">對方已讀</string>
+    <string name="chat_ignore_confirm">忽略這項邀請？</string>
+    <string name="auth_nickname_required">暱稱</string>
+    <string name="auth_enter_nickname">請輸入暱稱。</string>
+    <string name="auth_registration_complete">帳號已建立</string>
+    <string name="auth_registered_account">UID %1$s</string>
+    <string name="auth_registration_rank">你是 Rinlo 的第 %1$d 位註冊使用者。</string>
+    <string name="auth_keep_account_number">請記下 UID，方便下次登入。也可在個人資料中查看。</string>
+    <string name="auth_continue">繼續</string>
+</resources>

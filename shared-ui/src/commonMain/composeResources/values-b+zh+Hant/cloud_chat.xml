@@ -1,0 +1,31 @@
+<resources>
+    <string name="cs_keys">聊天金鑰備份</string>
+    <string name="cs_active">自動備份</string>
+    <string name="cs_manual">手動備份</string>
+    <string name="cs_scope">僅備份加密的工作階段金鑰。訊息和附件仍依原方式保存。</string>
+    <string name="cs_none">請先在裝置管理中啟用聊天記錄復原。</string>
+    <string name="cs_changed">兩份備份使用不同金鑰，已暫停操作以保護舊備份。</string>
+    <string name="cs_empty">尚未手動儲存</string>
+    <string name="cs_count">%1$d 個金鑰</string>
+    <string name="cs_left">還需補齊 %1$d 個金鑰</string>
+    <string name="cs_unavailable">讀取失敗，請檢查網路及服務狀態。</string>
+    <string name="cs_save">儲存目前備份</string>
+    <string name="cs_save_detail">複製目前自動備份，取代上次手動儲存的副本。如有缺少金鑰會停止取代。</string>
+    <string name="cs_restore">補齊自動備份</string>
+    <string name="cs_restore_detail">將手動備份中較完整及遺漏的金鑰補回自動備份。遇到衝突會保留兩份，中斷後可以繼續。</string>
+    <string name="cs_delete">刪除手動備份</string>
+    <string name="cs_delete_detail">只刪除此副本，自動備份和聊天記錄會保留。此操作無法復原。</string>
+    <string name="cs_config">個人設定</string>
+    <string name="cs_options">外觀、語言、聊天、隱私、通知與更新偏好</string>
+    <string name="cs_export">儲存設定到雲端</string>
+    <string name="cs_export_detail">取代此帳號的雲端設定。伺服器可讀取這些偏好，不含聊天、憑證或系統權限。</string>
+    <string name="cs_import">還原此設定</string>
+    <string name="cs_import_detail">將此帳號儲存的設定套用至本機。保留本機已開啟的截圖和預覽保護。</string>
+    <string name="cs_failed">操作未完成。請檢查網路、裝置驗證和備份狀態。若金鑰衝突，兩份備份都會保留。</string>
+    <string name="cs_success">變更已儲存。</string>
+    <string name="cs_recovered">已補齊雲端金鑰。裝置同步後，請開啟原對話檢查訊息能否解密。</string>
+    <string name="cs_ok">知道了</string>
+    <string name="cs_verify">請先在本頁恢復聊天記錄，解鎖這台裝置上的備份後再試。</string>
+    <string name="cs_outdated">雲端備份剛剛發生變更。請核對重新整理後的備份，再確認操作。</string>
+    <string name="cs_conflict">兩份備份各有無法替代的記錄，已保留兩份。請勿刪除舊裝置上的聊天資料。</string>
+</resources>

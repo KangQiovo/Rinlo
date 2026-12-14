@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_location_no_app">No map app can open this location.</string>
+</resources>

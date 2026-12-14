@@ -1,0 +1,6 @@
+<resources>
+    <string name="debug_paused_title">Debug service paused</string>
+    <string name="debug_paused_default">The administrator has temporarily suspended online access for Debug builds.</string>
+    <string name="debug_paused_guide">Your accounts and local chats are still on this device. You can check for updates now. Rinlo will reconnect when service resumes.</string>
+    <string name="debug_paused_update">Go to updates</string>
+</resources>

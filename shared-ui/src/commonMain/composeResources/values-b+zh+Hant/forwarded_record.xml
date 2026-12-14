@@ -1,0 +1,15 @@
+<resources>
+    <string name="forwarded_record_title">合併轉發記錄</string>
+    <string name="forwarded_record_loading">正在載入聊天記錄…</string>
+    <string name="forwarded_record_access_revoked">已無法存取這份聊天記錄。</string>
+    <string name="forwarded_record_unavailable">暫時無法載入這份聊天記錄。</string>
+    <string name="forwarded_record_retry">重試</string>
+    <string name="forwarded_record_source">來自 %1$s</string>
+    <string name="forwarded_record_location">位置</string>
+    <string name="forwarded_record_open_map">在地圖中開啟</string>
+    <string name="forwarded_record_photo">圖片</string>
+    <string name="forwarded_record_gif">GIF</string>
+    <string name="forwarded_record_video">影片</string>
+    <string name="forwarded_record_audio">音訊</string>
+    <string name="forwarded_record_file">檔案</string>
+</resources>

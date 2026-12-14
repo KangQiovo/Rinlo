@@ -1,0 +1,16 @@
+<resources>
+    <string name="appeal_account">Account appeal</string>
+    <string name="appeal_scope">Verify the email linked to the banned account. Administrators can see your explanation and image. Hide private details. Submitting an appeal does not automatically lift the ban.</string>
+    <string name="appeal_message">Explanation (up to 800 characters)</string>
+    <string name="appeal_photo">Add evidence image (optional)</string>
+    <string name="appeal_remove">One image attached. Tap to remove.</string>
+    <string name="appeal_submit">Submit appeal</string>
+    <string name="appeal_done">Appeal submitted for review. Please avoid duplicate requests.</string>
+    <string name="appeal_again">Resend in %1$d s</string>
+    <string name="appeal_code">Appeal code (valid for 5 minutes)</string>
+    <string name="appeal_bad_image">Could not process this image. Choose a still image.</string>
+    <string name="appeal_failed">No confirmation received. Try again later.</string>
+    <string name="appeal_slow">Too many requests. Please try again later.</string>
+    <string name="appeal_duplicate">An appeal is pending or was recently submitted.</string>
+    <string name="appeal_invalid">Check the email linked to the banned account, verification code and explanation.</string>
+</resources>

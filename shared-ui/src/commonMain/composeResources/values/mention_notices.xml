@@ -1,0 +1,9 @@
+<resources>
+    <string name="permissions_notification_types">Chats, requests, interactions and mentions</string>
+    <string name="notifications_mentions">Mentions</string>
+    <string name="notifications_mentions_count">%1$d unread mentions</string>
+    <string name="moments_activity_mention_post">Mentioned you in a post</string>
+    <string name="moments_activity_mention_comment">Mentioned you in a comment</string>
+    <string name="notice_preview_mention_post">%1$s mentioned you in a post</string>
+    <string name="notice_preview_mention_comment">%1$s mentioned you in a comment</string>
+</resources>

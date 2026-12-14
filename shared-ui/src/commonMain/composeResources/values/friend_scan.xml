@@ -1,0 +1,18 @@
+<resources>
+    <string name="friend_scan_title">Scan</string>
+    <string name="friend_scan_album">From photos</string>
+    <string name="friend_scan_mine">My QR code</string>
+    <string name="friend_scan_flash">Flashlight</string>
+    <string name="friend_scan_flash_off">Light off</string>
+    <string name="friend_scan_aim">Center a Rinlo friend code in the frame</string>
+    <string name="friend_scan_open">Open camera</string>
+    <string name="friend_scan_grant">Allow camera access to scan, or choose a photo.</string>
+    <string name="friend_scan_settings">Open settings</string>
+    <string name="friend_scan_again">Scan again</string>
+    <string name="friend_scan_error">Camera unavailable</string>
+    <string name="friend_scan_reading">Reading photo…</string>
+    <string name="friend_scan_found">Rinlo friend code</string>
+    <string name="friend_scan_add">Send friend request</string>
+    <string name="friend_scan_chat">Open chat</string>
+    <string name="friend_scan_choose_error">Could not open photos. Try again.</string>
+</resources>

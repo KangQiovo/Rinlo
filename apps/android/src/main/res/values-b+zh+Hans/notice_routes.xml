@@ -1,0 +1,14 @@
+<resources>
+    <string name="push_dm">私聊消息</string>
+    <string name="push_group">群聊消息</string>
+    <string name="push_invite">好友申请</string>
+    <string name="push_group_invite">群聊邀请</string>
+    <string name="push_decision">好友申请结果</string>
+    <string name="push_missed">未接来电</string>
+    <string name="push_voice_missed">未接语音通话</string>
+    <string name="push_video_missed">未接视频通话</string>
+    <string name="push_voice_ring">语音来电</string>
+    <string name="push_video_ring">视频来电</string>
+    <string name="push_contact_change">联系人通知</string>
+    <string name="push_group_change">群聊通知</string>
+</resources>

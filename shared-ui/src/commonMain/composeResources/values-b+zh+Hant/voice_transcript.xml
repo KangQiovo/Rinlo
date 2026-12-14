@@ -1,0 +1,9 @@
+<resources>
+    <string name="voice_auto_transcribe">自動轉文字</string>
+    <string name="voice_auto_transcribe_summary">檢視聊天時，在收到的語音下方顯示文字。僅在本機辨識，不上傳語音。</string>
+    <string name="voice_transcript_copy">複製轉寫文字</string>
+    <string name="voice_transcript_hide">收合轉寫文字</string>
+    <string name="voice_transcript_retry">未能辨識，點按重試</string>
+    <string name="voice_transcript_queued">等待轉文字…</string>
+    <string name="voice_transcript_download_info">下載語言模型會使用流量。下載完成後將在本機辨識這則語音，不會上傳錄音。</string>
+</resources>

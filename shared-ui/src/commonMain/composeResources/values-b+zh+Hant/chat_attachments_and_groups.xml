@@ -1,0 +1,52 @@
+<resources>
+    <string name="chat_shared_files">分享的檔案</string>
+    <string name="chat_share_title">分享到 Rinlo</string>
+    <string name="chat_share_confirm">傳送給所選對話？</string>
+    <string name="chat_recent_contacts">最近對話</string>
+    <string name="chat_find_recipients">搜尋暱稱或帳號</string>
+    <string name="chat_no_available_contacts">暫無可選對話。</string>
+    <string name="chat_share_delivered">已加入傳送佇列</string>
+    <string name="chat_file_and_photo">加入附件</string>
+    <string name="chat_choose_file">選擇檔案</string>
+    <string name="chat_remove_file">移除</string>
+    <string name="chat_open_file">開啟檔案</string>
+    <string name="chat_save_file">另存副本</string>
+    <string name="chat_document">檔案</string>
+    <string name="chat_file_bytes">%1$s B</string>
+    <string name="chat_file_kib">%1$s KiB</string>
+    <string name="chat_file_mib">%1$s MiB</string>
+    <string name="chat_file_gib">%1$s GiB</string>
+    <string name="chat_file_transferring">正在傳輸 %1$s</string>
+    <string name="chat_file_transferred_bytes">已傳輸 %1$s</string>
+    <string name="chat_attachment_preparing">正在準備 %1$s</string>
+    <string name="chat_attachment_uploading">正在上傳 %1$s</string>
+    <string name="chat_attachment_cancel">取消待傳送</string>
+    <string name="chat_attachment_cancel_message">Rinlo 會停止嘗試傳送此附件，伺服器可能已經接收。</string>
+    <string name="chat_attachment_stop">停止傳送</string>
+    <string name="group_create">建立群聊</string>
+    <string name="group_name">群組名稱</string>
+    <string name="group_chats">群聊</string>
+    <string name="group_chat">群聊</string>
+    <string name="group_members">群組成員</string>
+    <string name="group_avatar">群組頭像</string>
+    <string name="group_avatar_remove">移除群組頭像</string>
+    <string name="group_avatar_remove_confirm">要移除所有群組成員看到的頭像嗎？</string>
+    <string name="group_owner">群主</string>
+    <string name="group_admin">管理員</string>
+    <string name="group_member">成員</string>
+    <string name="group_pending">已邀請</string>
+    <string name="group_invite_title">群聊邀請</string>
+    <string name="group_invite_summary">接受邀請後即可加入群聊。</string>
+    <string name="group_unknown_sender">群組成員</string>
+    <string name="group_no_members">暫無可顯示的成員。</string>
+    <string name="contact_actions_title">添加</string>
+    <string name="chat_messages_empty_tip">可在聯絡人頁面加入好友或建立群聊。</string>
+    <plurals name="chat_share_selection">
+        <item quantity="other">傳送到 %1$d 個對話</item>
+    </plurals>
+    <plurals name="group_member_count">
+        <item quantity="other">%1$d 位成員</item>
+    </plurals>
+    <string name="chat_share_text">分享文字</string>
+    <string name="chat_share_inspecting">正在讀取檔案資訊 %1$d / %2$d</string>
+</resources>

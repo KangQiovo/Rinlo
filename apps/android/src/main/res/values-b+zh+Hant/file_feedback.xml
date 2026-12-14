@@ -1,0 +1,9 @@
+<resources>
+    <string name="chat_file_unavailable_native">無法讀取檔案，或檔案超過 32 MiB。</string>
+    <string name="chat_attachment_queue_changed_native">未能更新待傳送的訊息，請查看對話中的傳送狀態。</string>
+    <string name="chat_file_downloaded_native">檔案已下載。</string>
+    <string name="chat_file_download_failed_native">無法儲存檔案。</string>
+    <string name="chat_file_download_cancelled_native">已取消下載。</string>
+    <string name="chat_file_no_viewer_native">找不到支援此檔案的應用程式。</string>
+    <string name="chat_file_too_many_native">一次最多分享 32 個檔案。</string>
+</resources>

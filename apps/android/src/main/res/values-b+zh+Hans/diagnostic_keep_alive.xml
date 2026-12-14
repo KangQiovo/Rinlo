@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostic_channel">网络诊断</string>
+    <string name="diagnostic_running">正在进行网络诊断</string>
+    <string name="diagnostic_stop">停止诊断</string>
+</resources>

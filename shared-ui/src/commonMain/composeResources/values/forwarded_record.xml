@@ -1,0 +1,15 @@
+<resources>
+    <string name="forwarded_record_title">Forwarded chat record</string>
+    <string name="forwarded_record_loading">Loading chat record…</string>
+    <string name="forwarded_record_access_revoked">This chat record is no longer accessible.</string>
+    <string name="forwarded_record_unavailable">This chat record could not be loaded.</string>
+    <string name="forwarded_record_retry">Try again</string>
+    <string name="forwarded_record_source">From %1$s</string>
+    <string name="forwarded_record_location">Location</string>
+    <string name="forwarded_record_open_map">Open in map</string>
+    <string name="forwarded_record_photo">Photo</string>
+    <string name="forwarded_record_gif">GIF</string>
+    <string name="forwarded_record_video">Video</string>
+    <string name="forwarded_record_audio">Audio</string>
+    <string name="forwarded_record_file">File</string>
+</resources>

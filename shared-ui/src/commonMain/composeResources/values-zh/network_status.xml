@@ -1,0 +1,4 @@
+<resources>
+    <string name="network_offline">网络已断开，请检查网络连接</string>
+    <string name="network_weak">网络较弱，消息和内容可能延迟</string>
+</resources>

@@ -1,0 +1,12 @@
+<resources>
+    <string name="contact_alias">好友備註</string>
+    <string name="contact_alias_hint">僅本機目前帳號可見，對方看不到。清空可移除備註。</string>
+    <string name="contact_alias_failed">好友備註儲存失敗，請重試。</string>
+    <string name="group_cover_pick">設定群組封面</string>
+    <string name="group_cover_change">更換群組封面</string>
+    <string name="group_cover_remove">移除群組封面</string>
+    <string name="group_cover_remove_hint">移除後，群組成員與搜尋到此群組的人將不再看到封面。</string>
+    <string name="group_cover_visibility">開啟群號搜尋後，搜尋到本群的人也能看到封面。</string>
+    <string name="group_cover_invalid">請選取圖片或不超過 1.5 MB 的 GIF，不支援影片。</string>
+    <string name="group_requests_refresh_failed">暫時無法更新入群申請，下拉重試。</string>
+</resources>

@@ -1,0 +1,18 @@
+<resources>
+    <string name="contact_event_you">你</string>
+    <string name="contact_event_target_you">你</string>
+    <string name="contact_event_admin">管理员</string>
+    <string name="contact_event_joined">%1$s 加入了群聊</string>
+    <string name="contact_event_invited">%1$s 邀请 %2$s 加入群聊</string>
+    <string name="contact_event_promoted">%1$s 将 %2$s 设为群管理员</string>
+    <string name="contact_event_demoted">%1$s 撤销了 %2$s 的群管理员权限</string>
+    <string name="contact_event_muted">%1$s 禁言了 %2$s</string>
+    <string name="contact_event_unmuted">%1$s 解除了 %2$s 的禁言</string>
+    <string name="contact_event_group_muted">%1$s 开启了全员禁言</string>
+    <string name="contact_event_group_unmuted">%1$s 关闭了全员禁言</string>
+    <string name="contact_event_renamed">%1$s 修改了群名称</string>
+    <string name="contact_event_avatar">%1$s 修改了群头像</string>
+    <string name="contact_event_topic">%1$s 修改了群公告</string>
+    <string name="contact_event_site_granted">%1$s 已授予你 Rinlo 管理员权限</string>
+    <string name="contact_event_site_revoked">%1$s 已撤销你的 Rinlo 管理员权限</string>
+</resources>

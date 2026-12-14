@@ -1,0 +1,14 @@
+<resources>
+    <string name="history_filter_summary">圖片、GIF、影片、檔案、語音和連結</string>
+    <string name="history_filter_title">訊息類型</string>
+    <string name="history_filter_all">全部</string>
+    <string name="history_filter_image">圖片與 GIF</string>
+    <string name="history_filter_file">檔案</string>
+    <string name="history_filter_voice">語音</string>
+    <string name="history_filter_link">連結</string>
+    <string name="history_filter_include_older">連網查找更早記錄</string>
+    <string name="history_filter_scope">選擇類型或輸入關鍵字。更早的記錄會按需同步，搜尋只在本機進行。</string>
+    <string name="history_filter_scanning">正在查找聊天記錄，已檢查 %1$s 則…</string>
+    <string name="history_filter_empty">此裝置可讀取的記錄中沒有符合的訊息。</string>
+    <string name="history_filter_failed">暫時無法載入更早的記錄。請重試或關閉連網查找。</string>
+</resources>

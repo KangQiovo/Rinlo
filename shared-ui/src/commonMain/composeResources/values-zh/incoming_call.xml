@@ -1,0 +1,5 @@
+<resources>
+    <string name="permissions_incoming_call">锁屏来电</string>
+    <string name="permissions_incoming_call_detail">锁屏时可全屏显示语音和视频来电。需要开启来电通知。</string>
+    <string name="permissions_incoming_require_chat">请先开启聊天消息通知，才能在锁屏时收到来电提醒。</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="chat_archived_title">唯讀記錄</string>
+    <string name="chat_archived_detail">這段對話已結束，仍可查看此裝置已儲存的訊息。</string>
+    <string name="chat_archived_empty">這段對話沒有已儲存的訊息。</string>
+</resources>

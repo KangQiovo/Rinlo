@@ -1,0 +1,22 @@
+<resources>
+    <string name="chat_tools_expand">Show chat tools</string>
+    <string name="chat_tools_collapse">Hide chat tools</string>
+    <string name="chat_tool_media">Photos &amp; videos</string>
+    <string name="chat_tool_photos">Photos</string>
+    <string name="chat_tool_video">Video</string>
+    <string name="chat_tool_calls">Calls</string>
+    <string name="chat_overlay_title">Display over other apps</string>
+    <string name="chat_overlay_detail">Keep calls visible while using other apps. Select Rinlo in system settings.</string>
+    <string name="chat_tool_files">Files</string>
+    <string name="chat_tool_paste_image">Paste image</string>
+    <string name="chat_call_ringing">Ringing</string>
+    <string name="chat_call_answered">Answered</string>
+    <string name="chat_call_declined">Declined by recipient</string>
+    <string name="chat_call_rejected">Declined</string>
+    <string name="chat_call_no_answer">No answer</string>
+    <string name="chat_call_missed">Missed call</string>
+    <string name="chat_call_busy">Line busy</string>
+    <string name="chat_call_completed">Duration</string>
+    <string name="chat_call_interrupted">Disconnected</string>
+    <string name="chat_call_cancelled">Cancelled</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_preview_chat">%1$s：%2$s</string>
+    <string name="notice_preview_photo">圖片</string>
+    <string name="notice_preview_file">檔案</string>
+    <string name="notice_preview_audio">音訊</string>
+    <string name="notice_preview_record">[轉發訊息]（%1$d 則）</string>
+    <string name="notice_preview_like">%1$s 讚了你的動態</string>
+    <string name="notice_preview_comment">%1$s 留言給你的動態</string>
+    <string name="notice_preview_reply">%1$s 回覆了你的留言</string>
+    <string name="notice_preview_repost">%1$s 轉發了你的動態</string>
+</resources>

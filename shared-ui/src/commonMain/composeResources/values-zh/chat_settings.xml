@@ -1,0 +1,18 @@
+<resources>
+    <string name="chat_settings_title">聊天设置</string>
+    <string name="chat_settings_input">输入与发送</string>
+    <string name="chat_settings_enter_to_send">回车发送消息</string>
+    <string name="chat_settings_enter_to_send_summary">隐藏发送按钮，按回车发送消息或附件。按 Shift + Enter 换行。</string>
+    <string name="chat_settings_ctrl_enter_to_send">Ctrl + Enter 发送</string>
+    <string name="chat_settings_ctrl_enter_to_send_summary">使用实体键盘时，可单独开启此快捷键。</string>
+    <string name="chat_settings_share_typing">分享输入状态</string>
+    <string name="chat_settings_share_typing_summary">让对方看到你正在输入。</string>
+    <string name="chat_settings_media">图片与视频</string>
+    <string name="chat_settings_original_media">默认发送原图和原视频</string>
+    <string name="chat_settings_original_media_summary">原件可能包含拍摄位置等信息。每次发送前都可以更改。</string>
+    <string name="chat_settings_display">消息显示</string>
+    <string name="chat_settings_show_message_time">显示消息时间</string>
+    <string name="chat_settings_show_message_time_summary">在聊天中显示每条消息的发送时间。</string>
+    <string name="chat_settings_show_read_time">显示已读时间</string>
+    <string name="chat_settings_show_read_time_summary">仅影响本机显示，关闭后仍会发送已读回执。</string>
+</resources>

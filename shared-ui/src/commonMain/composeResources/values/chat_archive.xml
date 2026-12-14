@@ -1,0 +1,5 @@
+<resources>
+    <string name="chat_archived_title">Read-only history</string>
+    <string name="chat_archived_detail">This chat has ended. Messages already saved on this device remain visible here.</string>
+    <string name="chat_archived_empty">No saved messages in this part of the conversation.</string>
+</resources>

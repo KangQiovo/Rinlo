@@ -1,0 +1,7 @@
+<resources>
+    <string name="devices_model_name">Model name</string>
+    <string name="devices_trusted_badge">Trusted device</string>
+    <string name="devices_model_data">Device model data</string>
+    <string name="devices_default_trust">First device</string>
+    <string name="devices_default_trust_hint">First signed-in device. Sign-in approvals have not been set up.</string>
+</resources>

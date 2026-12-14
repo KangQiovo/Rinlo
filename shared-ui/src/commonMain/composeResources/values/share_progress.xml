@@ -1,0 +1,4 @@
+<resources>
+    <string name="share_recipients_progress">Processed %1$d of %2$d recipients</string>
+    <string name="share_recipients_stopped">Sharing stopped. Already queued items will still be sent.</string>
+</resources>

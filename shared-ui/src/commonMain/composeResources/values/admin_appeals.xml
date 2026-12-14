@@ -1,0 +1,15 @@
+<resources>
+    <string name="admin_appeals">Appeal review</string>
+    <string name="admin_appeal_pending">Pending</string>
+    <string name="admin_appeal_accepted">Accepted</string>
+    <string name="admin_appeal_rejected">Rejected</string>
+    <string name="admin_appeal_count">%1$d pending</string>
+    <string name="admin_appeal_help">Review records a decision only. To lift a suspension, open the account and follow the authorization steps. Permanent deactivation cannot be reversed.</string>
+    <string name="admin_appeal_reviewed">Reviewed by %1$s ｜ %2$s</string>
+    <string name="admin_appeal_evidence">View supporting image</string>
+    <string name="admin_appeal_accept">Accept appeal</string>
+    <string name="admin_appeal_reject">Reject appeal</string>
+    <string name="admin_appeal_unavailable">Unable to load the image. Close and reopen to retry.</string>
+    <string name="admin_appeal_recorded_accept">Appeal accepted. The account status has not changed.</string>
+    <string name="admin_appeal_recorded_reject">Appeal rejected. The account status has not changed.</string>
+</resources>

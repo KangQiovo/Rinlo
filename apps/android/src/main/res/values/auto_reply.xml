@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_reply_channel">AI auto-reply</string>
+    <string name="auto_reply_waiting">Waiting for new messages</string>
+    <string name="auto_reply_working">Preparing an encrypted reply</string>
+    <string name="auto_reply_stop">Stop</string>
+</resources>

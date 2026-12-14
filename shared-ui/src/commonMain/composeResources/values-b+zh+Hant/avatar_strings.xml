@@ -1,0 +1,16 @@
+<resources>
+    <string name="avatar_title">頭像</string>
+    <string name="avatar_preview">檢視頭像</string>
+    <string name="avatar_edit">更換頭像</string>
+    <string name="avatar_choose">從相簿選照片</string>
+    <string name="avatar_visibility">頭像會儲存到伺服器，並顯示在聯絡人和聊天室。</string>
+    <string name="avatar_remove">移除頭像</string>
+    <string name="avatar_remove_confirm">要移除目前的頭像嗎？</string>
+    <string name="avatar_loading">正在載入頭像…</string>
+    <string name="avatar_saving">正在儲存頭像…</string>
+    <string name="avatar_load_failed">頭像載入失敗。</string>
+    <string name="avatar_save_failed">頭像儲存失敗。請檢查網路或換一張照片。</string>
+    <string name="avatar_retry">再試一次</string>
+    <string name="avatar_saved_to_gallery">已儲存至相簿</string>
+    <string name="avatar_export_failed">儲存或分享頭像失敗，請重試。</string>
+</resources>

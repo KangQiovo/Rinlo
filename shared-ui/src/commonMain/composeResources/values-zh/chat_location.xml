@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_location_title">位置</string>
+    <string name="chat_location_find">获取当前位置</string>
+    <string name="chat_location_manual">也可以手动输入十进制度数。</string>
+    <string name="chat_location_latitude">纬度（−90 至 90）</string>
+    <string name="chat_location_longitude">经度（−180 至 180）</string>
+    <string name="chat_location_destination">发送到 %1$s</string>
+    <string name="chat_location_send">发送位置</string>
+    <string name="chat_location_confirm">确认发送</string>
+    <string name="chat_location_permission">未授权定位。可在权限管理中开启，也可自行选点。</string>
+    <string name="chat_location_unavailable">当前无法定位。请检查系统定位开关，或自行选点。</string>
+    <string name="chat_location_send_failed">位置发送失败，可以重试。</string>
+    <string name="chat_location_approximate">定位精度 | ±%1$d 米</string>
+    <string name="chat_location_open_map">打开地图</string>
+</resources>

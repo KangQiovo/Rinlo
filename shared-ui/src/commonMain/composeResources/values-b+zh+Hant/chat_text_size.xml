@@ -1,0 +1,11 @@
+<resources>
+    <string name="chat_text_heading">聊天文字</string>
+    <string name="chat_text_size">字級</string>
+    <string name="chat_text_small">小</string>
+    <string name="chat_text_standard">標準</string>
+    <string name="chat_text_large">大</string>
+    <string name="chat_text_extra_large">特大</string>
+    <string name="chat_text_scope">只調整這部裝置上私聊和群聊的訊息、引用和輸入文字。</string>
+    <string name="chat_text_sample_quote">我們在哪裡碰面？</string>
+    <string name="chat_text_sample_reply">六點在河邊見吧。</string>
+</resources>

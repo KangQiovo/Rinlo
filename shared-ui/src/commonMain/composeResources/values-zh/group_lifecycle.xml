@@ -1,0 +1,10 @@
+<resources>
+    <string name="group_lifecycle_transfer">转让群主</string>
+    <string name="group_lifecycle_choose">选择新群主</string>
+    <string name="group_lifecycle_handoff">转让后你将成为普通成员，仍可留在群内或自行退出。请核对接任人的昵称和 UID。</string>
+    <string name="group_lifecycle_confirm">确认转让</string>
+    <string name="group_lifecycle_disband">解散群聊</string>
+    <string name="group_lifecycle_close">解散后将移除所有成员，撤销邀请和入群申请，群号停止搜索。此操作无法撤销，已保存的聊天记录不会从成员设备上抹除。</string>
+    <string name="group_lifecycle_final">确认解散</string>
+    <string name="group_lifecycle_failed">未能确认变更，请同步群资料后再试。</string>
+</resources>

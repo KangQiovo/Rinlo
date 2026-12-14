@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_preview_chat">%1$s：%2$s</string>
+    <string name="notice_preview_photo">图片</string>
+    <string name="notice_preview_file">文件</string>
+    <string name="notice_preview_audio">音频</string>
+    <string name="notice_preview_record">[转发消息]（%1$d 条）</string>
+    <string name="notice_preview_like">%1$s 赞了你的动态</string>
+    <string name="notice_preview_comment">%1$s 评论了你的动态</string>
+    <string name="notice_preview_reply">%1$s 回复了你的评论</string>
+    <string name="notice_preview_repost">%1$s 转发了你的动态</string>
+</resources>

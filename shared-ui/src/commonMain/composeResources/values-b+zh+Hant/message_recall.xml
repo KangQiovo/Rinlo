@@ -1,0 +1,10 @@
+<resources>
+    <string name="chat_recall_message">收回訊息</string>
+    <string name="chat_recall_confirm">收回後，這則訊息會從所有成員的對話中移除。</string>
+    <string name="chat_recall_expired">訊息已送出超過兩分鐘，無法收回。</string>
+    <string name="chat_recall_unavailable">目前無法收回這則訊息。</string>
+    <string name="chat_recalled_own">你收回了一則訊息</string>
+    <string name="chat_recalled_by">%1$s 收回了一則訊息</string>
+    <string name="chat_recalled_generic">一則訊息已收回</string>
+    <string name="chat_message_removed">一則訊息已移除</string>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="mt_title">本機資料移轉</string>
+    <string name="mt_from">從 Debug 移轉到正式版</string>
+    <string name="mt_start_info">請先在同一台裝置的兩個版本登入相同帳號，等待對話清單載入完成。</string>
+    <string name="mt_scope">移轉外觀、語言、聊天與通知設定、好友和群組備註、對話偏好及排序。已填寫的備註會保留，隱私保護不會降低。</string>
+    <string name="mt_history">聊天記錄由加密同步恢復。移轉後若有訊息無法讀取，請在正式版用舊裝置或備份密語恢復。登入資訊、金鑰、草稿和下載快取不會複製。</string>
+    <string name="mt_start">開始移轉</string>
+    <string name="mt_receive">從 Debug 接收</string>
+    <string name="mt_switch">請保留此頁，切換到正式版，在「聊天設定 → 聊天儲存空間 → 本機資料移轉」中接收。</string>
+    <string name="mt_cancel">停止移轉</string>
+    <string name="mt_confirm_source">僅相同帳號的正式版可在 5 分鐘內接收一次。離開此頁會停止移轉。原資料會保留。</string>
+    <string name="mt_confirm_receive">匯入將更新本機的應用程式偏好，保留已有備註和更嚴格的隱私選項。請先在 Debug 版開啟移轉。</string>
+    <string name="mt_success">已移轉本機設定和對話偏好。</string>
+    <string name="mt_closed">移轉視窗已關閉。若未收到，請重新開始。</string>
+    <string name="mt_prepare_failed">無法準備資料，請確認對話清單已載入後重試。</string>
+    <string name="mt_receive_failed">未完成接收。請確認兩個版本均已更新、登入相同帳號，且 Debug 版的移轉頁仍在等待接收。</string>
+    <string name="mt_remaining">剩餘 %1$d 秒</string>
+    <string name="cs_usage">可計量的雲端用量</string>
+    <string name="cs_media">動態媒體</string>
+    <string name="cs_auto_size">自動金鑰備份</string>
+    <string name="cs_manual_size">手動金鑰備份</string>
+    <string name="cs_usage_scope">僅統計此帳號的動態媒體和加密金鑰備份，不含聊天內文及附件。未能讀取的項目不計入合計。</string>
+    <string name="cs_unknown">暫時無法使用</string>
+</resources>

@@ -1,0 +1,31 @@
+<resources>
+    <string name="cs_keys">Chat key backups</string>
+    <string name="cs_active">Automatic backup</string>
+    <string name="cs_manual">Manual backup</string>
+    <string name="cs_scope">Only encrypted session keys are backed up. Messages and attachments stay in their original storage.</string>
+    <string name="cs_none">Set up history recovery in Devices first.</string>
+    <string name="cs_changed">These backups use different keys. Changes are paused to protect the older copy.</string>
+    <string name="cs_empty">No manual copy yet</string>
+    <string name="cs_count">Keys %1$d</string>
+    <string name="cs_left">%1$d keys remaining</string>
+    <string name="cs_unavailable">Could not load this section. Check the connection and service.</string>
+    <string name="cs_save">Save a snapshot</string>
+    <string name="cs_save_detail">Copy the automatic backup over the manual one. If keys are missing, the previous copy is kept.</string>
+    <string name="cs_restore">Restore missing keys</string>
+    <string name="cs_restore_detail">Restore missing keys and replace incomplete records with more complete copies. Conflicts keep both backups. You can resume after an interruption.</string>
+    <string name="cs_delete">Delete manual backup</string>
+    <string name="cs_delete_detail">Permanently remove the snapshot. The automatic backup and chats are kept.</string>
+    <string name="cs_config">Preferences</string>
+    <string name="cs_options">Appearance, language, chat, privacy, notifications and updates</string>
+    <string name="cs_export">Save preferences</string>
+    <string name="cs_export_detail">Replace the saved settings for this account. The server can read these preferences. They exclude chats, credentials and device permissions.</string>
+    <string name="cs_import">Restore preferences</string>
+    <string name="cs_import_detail">Apply this snapshot to this device. Existing screen capture and preview protections stay on.</string>
+    <string name="cs_failed">Could not finish. Check the connection, device verification and backup status. Conflicting keys are kept in their respective backups.</string>
+    <string name="cs_success">Changes saved.</string>
+    <string name="cs_recovered">Cloud keys are in sync. Open the conversation after device sync to check that messages decrypt.</string>
+    <string name="cs_ok">OK</string>
+    <string name="cs_verify">Restore chat history on this device to unlock the backup, then try again.</string>
+    <string name="cs_outdated">The cloud backup changed. Review the refreshed copy and confirm the operation again.</string>
+    <string name="cs_conflict">Each backup has unique history. Both copies were kept. Keep the chat data on your old device.</string>
+</resources>

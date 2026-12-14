@@ -1,0 +1,13 @@
+<resources>
+    <string name="group_file_policy_failed">Upload permissions unavailable. You can still view files.</string>
+    <string name="group_file_members">Allow members to upload</string>
+    <string name="group_file_managers">When off, only the owner and admins can upload.</string>
+    <string name="group_file_read_only">You can view and download files. Uploads are restricted.</string>
+    <string name="group_file_media">Send photos, videos and voice messages from the chat.</string>
+    <string name="group_file_existing_photo">Send or remove the photo in your draft first.</string>
+    <string name="group_file_scope">Files are sent encrypted to current group members.</string>
+    <string name="group_file_choose">Choose file</string>
+    <string name="group_file_send">Upload to group</string>
+    <string name="group_file_failed">Check your connection and group permissions, then try again.</string>
+    <string name="group_file_by">Uploaded by %1$s  |  %2$s</string>
+</resources>

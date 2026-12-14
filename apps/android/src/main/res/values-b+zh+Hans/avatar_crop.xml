@@ -1,0 +1,4 @@
+<resources>
+    <string name="avatar_crop_unavailable">无法处理这张照片，请选择其他图片。</string>
+    <string name="avatar_crop_still_required">请选择静态图片作为头像。</string>
+</resources>

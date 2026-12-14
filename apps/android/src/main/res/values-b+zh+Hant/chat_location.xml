@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_location_no_app">沒有應用程式可以開啟此位置。</string>
+</resources>

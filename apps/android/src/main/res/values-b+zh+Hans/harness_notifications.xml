@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="harness_notification_channel">下载 Agent 运行环境</string>
+    <string name="harness_notification_preparing">正在准备下载</string>
+    <string name="harness_notification_verifying">正在校验下载文件</string>
+</resources>

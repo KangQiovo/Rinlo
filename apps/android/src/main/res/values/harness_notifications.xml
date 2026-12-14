@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="harness_notification_channel">Agent runtime download</string>
+    <string name="harness_notification_preparing">Preparing download</string>
+    <string name="harness_notification_verifying">Verifying download</string>
+</resources>

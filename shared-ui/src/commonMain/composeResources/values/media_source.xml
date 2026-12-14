@@ -1,0 +1,21 @@
+<resources>
+    <string name="media_source_title">Source information</string>
+    <string name="media_source_camera">Camera</string>
+    <string name="media_source_time">Captured</string>
+    <string name="media_source_resolution">Resolution</string>
+    <string name="media_source_focal">Focal length</string>
+    <string name="media_source_equivalent">35 mm equivalent</string>
+    <string name="media_source_aperture">Aperture</string>
+    <string name="media_source_exposure">Exposure time</string>
+    <string name="media_source_iso">ISO sensitivity</string>
+    <string name="media_source_created">Creation time</string>
+    <string name="media_source_codec">Video codec</string>
+    <string name="media_source_fps">Frame rate</string>
+    <string name="media_source_bitrate">Bit rate</string>
+    <string name="media_source_duration">Duration</string>
+    <string name="media_source_loading">Reading media details…</string>
+    <string name="media_source_failed">Couldn’t read the file’s metadata.</string>
+    <string name="media_source_no_tags">No camera details in this image.</string>
+    <string name="media_source_empty">No additional details in this file.</string>
+    <string name="media_source_frames">Frames</string>
+</resources>

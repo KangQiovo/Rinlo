@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_device_count">%1$d 部裝置</string>
+    <string name="presence_online">上線</string>
+    <string name="presence_offline">離線</string>
+    <string name="presence_last_seen">離線 | 最後上線 %1$s</string>
+    <string name="presence_ai_active">AI 幫聊中</string>
+    <string name="presence_idle">掛機中</string>
+    <string name="presence_status_title">上線狀態</string>
+    <string name="client_android">安卓用戶端</string>
+    <string name="client_web">網頁用戶端</string>
+    <string name="client_ios">iOS 用戶端</string>
+    <string name="client_harmonyos">鴻蒙用戶端</string>
+    <string name="client_windows">Windows 用戶端</string>
+    <string name="client_linux">Linux 用戶端</string>
+    <string name="client_macos">macOS 用戶端</string>
+    <string name="client_release">安卓正式版用戶端</string>
+    <string name="client_debug">安卓 Debug 用戶端</string>
+    <string name="client_beta">安卓 Beta 用戶端</string>
+    <string name="client_online">%1$s 上線中</string>
+    <string name="client_activity">%1$s | %2$s</string>
+    <string name="client_expand">展開上線裝置</string>
+    <string name="client_collapse">收起上線裝置</string>
+    <string name="client_restriction">管理員提供的原因 | %1$s</string>
+    <string name="chat_cellular">行動網路</string>
+    <string name="chat_ethernet">有線網路</string>
+    <string name="chat_carrier_network">%1$s%2$s</string>
+</resources>

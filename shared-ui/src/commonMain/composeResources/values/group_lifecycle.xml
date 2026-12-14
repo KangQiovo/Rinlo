@@ -1,0 +1,10 @@
+<resources>
+    <string name="group_lifecycle_transfer">Transfer ownership</string>
+    <string name="group_lifecycle_choose">Choose a new owner</string>
+    <string name="group_lifecycle_handoff">You will become a regular member and can stay or leave. Check the new owner’s name and UID before you continue.</string>
+    <string name="group_lifecycle_confirm">Confirm transfer</string>
+    <string name="group_lifecycle_disband">Disband group</string>
+    <string name="group_lifecycle_close">This removes all members, cancels invitations and requests, and takes the group out of search. This cannot be undone. Copies of messages already saved on members’ devices will remain.</string>
+    <string name="group_lifecycle_final">Confirm disbanding</string>
+    <string name="group_lifecycle_failed">Could not confirm the change. Sync the group details before trying again.</string>
+</resources>

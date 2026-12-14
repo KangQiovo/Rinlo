@@ -1,0 +1,11 @@
+<resources>
+    <string name="voice_stop_recognition">Stop transcribing</string>
+    <string name="voice_model_download">Download offline speech recognition</string>
+    <string name="voice_model_download_info">The device will download a speech model using your connection. The recording stays on this device. When ready, tap Transcribe to add the text to your draft.</string>
+    <string name="voice_model_checking">Checking on-device speech recognition…</string>
+    <string name="voice_model_downloading">Downloading speech model…</string>
+    <string name="voice_model_pending">Model download in progress. Tap to check again.</string>
+    <string name="voice_model_unavailable">Offline speech recognition is unavailable for this device or language.</string>
+    <string name="voice_model_retry">Speech model unavailable. Tap to retry.</string>
+    <string name="voice_model_confirm">Download</string>
+</resources>

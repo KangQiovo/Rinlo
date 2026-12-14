@@ -1,0 +1,22 @@
+<resources>
+    <string name="appearance_palette_neutral">Neutral</string>
+    <string name="appearance_palette_expressive">Expressive</string>
+    <string name="appearance_palette_rainbow">Rainbow</string>
+    <string name="appearance_palette_fruit_salad">Fruit salad</string>
+    <string name="appearance_palette_fidelity">Faithful to seed</string>
+    <string name="appearance_palette_content">Content</string>
+    <string name="appearance_palette_cmf">CMF (2026)</string>
+    <string name="appearance_palette_generation">Palette generation</string>
+    <string name="appearance_palette_original">2021</string>
+    <string name="appearance_palette_modern">2025</string>
+    <string name="appearance_material_title">Glass material</string>
+    <string name="appearance_material_tint">Tint opacity</string>
+    <string name="appearance_material_tint_summary">Uses the theme background color. At 0%, each surface uses its default tint.</string>
+    <string name="appearance_material_blur">Backdrop blur strength</string>
+    <string name="appearance_material_edge">Rim highlight strength</string>
+    <string name="appearance_material_header">Top bar background opacity</string>
+    <string name="appearance_material_reset">Reset glass material</string>
+    <string name="appearance_material_percentage">Percentage</string>
+    <string name="appearance_material_range">Enter a whole number from %1$d to %2$d.</string>
+    <string name="appearance_material_apply">Apply</string>
+</resources>

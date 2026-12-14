@@ -1,0 +1,11 @@
+<resources>
+    <string name="notifications_contacts">好友申請和群組邀請</string>
+    <string name="notifications_contacts_count">%1$d 則聯絡人通知</string>
+    <string name="notice_contact_requested_by">%1$s 請求加你為好友</string>
+    <string name="notice_contact_requested">收到新的好友申請</string>
+    <string name="notice_group_invitation">收到新的群組邀請</string>
+    <string name="notice_contact_accepted_by">%1$s 已接受你的好友邀請</string>
+    <string name="notice_contact_declined_by">%1$s 已拒絕你的好友邀請</string>
+    <string name="notice_contact_accepted">你的好友邀請已被接受</string>
+    <string name="notice_contact_declined">你的好友邀請已被拒絕</string>
+</resources>

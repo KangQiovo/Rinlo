@@ -1,0 +1,13 @@
+<resources>
+    <string name="account_switch_title">切换账号</string>
+    <string name="account_switch_add">添加账号</string>
+    <string name="account_switch_register">注册新账号</string>
+    <string name="account_switch_registration_intro">注册成功后，会分配新的 UID 并切换到新账号。原账号仍保留在账号列表中。</string>
+    <string name="account_switch_current">当前账号</string>
+    <string name="account_switch_reauth">需要重新登录</string>
+    <string name="account_switch_limit">此设备最多可添加 %1$d 个账号。</string>
+    <string name="account_switch_admin">admin</string>
+    <string name="account_switch_retry">未能切换账号，请重试。</string>
+    <string name="account_switch_cancel_add">返回账号列表</string>
+    <string name="account_switch_working">正在切换账号…</string>
+</resources>

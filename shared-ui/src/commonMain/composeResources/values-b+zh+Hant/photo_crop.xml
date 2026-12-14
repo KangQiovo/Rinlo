@@ -1,0 +1,23 @@
+<resources>
+    <string name="photo_crop_title">編輯圖片</string>
+    <string name="photo_crop_instructions">可拖曳選框或四角，也可用雙指縮放。</string>
+    <string name="photo_crop_zoom_out">縮小</string>
+    <string name="photo_crop_zoom_in">放大</string>
+    <string name="photo_crop_reset">重設</string>
+    <string name="photo_crop_use">使用圖片</string>
+    <string name="photo_crop_skip">直接使用</string>
+    <string name="photo_crop_loading">正在載入圖片…</string>
+    <string name="photo_preview_title">預覽圖片</string>
+    <string name="photo_preview_edit">編輯</string>
+    <string name="photo_edit_rotate">向右旋轉</string>
+    <string name="photo_edit_mirror">鏡像</string>
+    <string name="photo_edit_brightness">亮度</string>
+    <string name="photo_edit_contrast">對比度</string>
+    <string name="photo_edit_saturation">飽和度</string>
+    <string name="photo_edit_warmth">色溫</string>
+    <string name="photo_edit_discard_title">放棄這次編輯？</string>
+    <string name="photo_edit_discard">放棄變更</string>
+    <string name="photo_edit_continue">繼續編輯</string>
+    <string name="photo_preview_animated">保留動畫，使用原始檔案</string>
+    <string name="photo_preview_failed">無法預覽這張圖片</string>
+</resources>

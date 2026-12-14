@@ -1,0 +1,18 @@
+<resources>
+    <string name="chat_settings_title">Chat settings</string>
+    <string name="chat_settings_input">Typing and sending</string>
+    <string name="chat_settings_enter_to_send">Enter to send</string>
+    <string name="chat_settings_enter_to_send_summary">Hide the Send button. Press Enter to send messages or attachments and Shift + Enter for a new line.</string>
+    <string name="chat_settings_ctrl_enter_to_send">Ctrl + Enter to send</string>
+    <string name="chat_settings_ctrl_enter_to_send_summary">Use this shortcut independently on a physical keyboard.</string>
+    <string name="chat_settings_share_typing">Share typing status</string>
+    <string name="chat_settings_share_typing_summary">Let others see when you’re typing.</string>
+    <string name="chat_settings_media">Photos and videos</string>
+    <string name="chat_settings_original_media">Send originals by default</string>
+    <string name="chat_settings_original_media_summary">Originals may include location data. You can change this before each send.</string>
+    <string name="chat_settings_display">Message display</string>
+    <string name="chat_settings_show_message_time">Show message times</string>
+    <string name="chat_settings_show_message_time_summary">Show when each message was sent in a chat.</string>
+    <string name="chat_settings_show_read_time">Show read times</string>
+    <string name="chat_settings_show_read_time_summary">Only affects this device. Read receipts are still sent when this is off.</string>
+</resources>

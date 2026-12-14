@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permissions_title">权限管理</string>
+    <string name="permissions_allowed">已授权</string>
+    <string name="permissions_not_allowed">未授权</string>
+    <string name="permissions_microphone">麦克风</string>
+    <string name="permissions_microphone_purpose">用于录制语音消息和通话。</string>
+    <string name="permissions_location">位置</string>
+    <string name="permissions_location_purpose">仅在聊天或发动态时主动定位。点按可调整精度。</string>
+    <string name="permissions_approximate_location">大致位置</string>
+    <string name="permissions_precise_location">精确位置</string>
+    <string name="permissions_camera">相机</string>
+    <string name="permissions_camera_purpose">用于视频通话和拍照。</string>
+    <string name="permissions_photos_and_files">照片与文件</string>
+    <string name="permissions_photos_and_files_purpose">系统选择器只共享你选中的项目。</string>
+    <string name="permissions_open_settings">打开 Android 应用设置</string>
+    <string name="permissions_settings_unavailable">暂时无法打开 Android 应用设置。</string>
+</resources>

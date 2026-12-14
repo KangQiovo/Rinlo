@@ -1,0 +1,16 @@
+<resources>
+    <string name="appeal_account">帳號申訴</string>
+    <string name="appeal_scope">請用被封禁帳號的綁定信箱驗證。管理員可查看申訴說明和所選圖片，請遮住無關隱私。提交申訴不會自動解封。</string>
+    <string name="appeal_message">申訴說明（最多 800 字）</string>
+    <string name="appeal_photo">新增證明圖片（選填）</string>
+    <string name="appeal_remove">已附一張圖片，點按移除</string>
+    <string name="appeal_submit">提交申訴</string>
+    <string name="appeal_done">申訴已提交，等待管理員審核。請勿重複提交。</string>
+    <string name="appeal_again">%1$d 秒後可重傳</string>
+    <string name="appeal_code">申訴驗證碼（5 分鐘有效）</string>
+    <string name="appeal_bad_image">無法處理圖片，請換一張靜態圖片。</string>
+    <string name="appeal_failed">未確認操作結果，請稍後再試。</string>
+    <string name="appeal_slow">操作頻繁，請稍後再試。</string>
+    <string name="appeal_duplicate">已有待審或近期提交的申訴。</string>
+    <string name="appeal_invalid">請核對被封禁帳號的綁定信箱、驗證碼及說明。</string>
+</resources>

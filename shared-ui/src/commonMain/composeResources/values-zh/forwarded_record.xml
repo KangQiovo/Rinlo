@@ -1,0 +1,15 @@
+<resources>
+    <string name="forwarded_record_title">合并转发记录</string>
+    <string name="forwarded_record_loading">正在加载聊天记录…</string>
+    <string name="forwarded_record_access_revoked">已无法访问这份聊天记录。</string>
+    <string name="forwarded_record_unavailable">暂时无法加载这份聊天记录。</string>
+    <string name="forwarded_record_retry">重试</string>
+    <string name="forwarded_record_source">来自 %1$s</string>
+    <string name="forwarded_record_location">位置</string>
+    <string name="forwarded_record_open_map">在地图中打开</string>
+    <string name="forwarded_record_photo">图片</string>
+    <string name="forwarded_record_gif">GIF</string>
+    <string name="forwarded_record_video">视频</string>
+    <string name="forwarded_record_audio">音频</string>
+    <string name="forwarded_record_file">文件</string>
+</resources>

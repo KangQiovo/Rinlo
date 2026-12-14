@@ -1,0 +1,24 @@
+<resources>
+    <string name="direct_settings_title">Direct chat settings</string>
+    <string name="group_settings_title">Group settings</string>
+    <string name="room_local_options">On this device</string>
+    <string name="room_hide">Hide conversation</string>
+    <string name="room_hide_summary">Move to Hidden chats in Messages. Messages and notifications still arrive.</string>
+    <string name="room_hidden_folder">Hidden chats</string>
+    <string name="room_hidden_close">Collapse hidden chats</string>
+    <string name="room_hidden_unread">%1$d unread</string>
+    <string name="room_background">Chat background</string>
+    <string name="room_background_default">Default</string>
+    <string name="room_background_accent">Use accent color</string>
+    <string name="room_background_mint">Mint</string>
+    <string name="room_background_apricot">Apricot</string>
+    <string name="room_background_lilac">Lilac</string>
+    <string name="room_favorite">Favorites</string>
+    <string name="room_favorite_detail">Group this contact under Favorites and show the chat below pinned chats. Muted chats stay muted.</string>
+    <string name="room_private_preview">Hide previews for this chat</string>
+    <string name="room_private_preview_detail">Hide text in the chat list and show only counts in notifications. Your global privacy settings still apply.</string>
+    <string name="room_cache_files">Cache small files</string>
+    <string name="room_cache_files_detail">Cache recent incoming files up to 5 MiB in encrypted storage while viewing the latest messages on unmetered Wi-Fi. Excludes images, video and audio.</string>
+    <string name="chat_playback">Voice messages</string>
+    <string name="chat_voice_speed">Playback speed</string>
+</resources>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rtc_voice">Voice call</string>
+    <string name="rtc_video">Video call</string>
+    <string name="rtc_incoming_channel">Incoming calls</string>
+    <string name="rtc_active_channel">Ongoing calls</string>
+    <string name="rtc_permission">Waiting for permission</string>
+    <string name="rtc_video_permission">Allow microphone and camera access in Settings to start video calls.</string>
+    <string name="rtc_voice_permission">Allow microphone access in Settings to start voice calls.</string>
+    <string name="rtc_media_failed">Audio unavailable. Check microphone access and try again.</string>
+    <string name="rtc_camera_failed">Camera unavailable. Check camera access and try again.</string>
+    <string name="rtc_connection_failed">Call could not connect. Check your network and retry.</string>
+    <string name="rtc_signal_failed">Call invitation unavailable. Check the network and encrypted chat.</string>
+    <string name="rtc_ringing_short">Ringing</string>
+    <string name="rtc_ringing_voice">Incoming voice call</string>
+    <string name="rtc_ringing_video">Incoming video call</string>
+    <string name="rtc_dialing">Waiting for an answer…</string>
+    <string name="rtc_connecting">Connecting…</string>
+    <string name="rtc_preparing">Preparing call…</string>
+    <string name="rtc_reconnecting">Reconnecting…</string>
+    <string name="rtc_other_device">Handled on another device</string>
+    <string name="rtc_no_answer">No answer</string>
+    <string name="rtc_missed">Missed call</string>
+    <string name="rtc_rejected">Call declined</string>
+    <string name="rtc_busy">Line busy</string>
+    <string name="rtc_end">Call ended</string>
+    <string name="rtc_interrupted">Call disconnected</string>
+    <string name="rtc_notify_answer">Answer</string>
+    <string name="rtc_notify_decline">Decline</string>
+    <string name="rtc_move">Move call</string>
+    <string name="rtc_move_ask">Open Rinlo on your other device using the same account. The call continues here until the other device connects.</string>
+    <string name="rtc_move_wait">On the other device, choose Continue here within 40 seconds.</string>
+    <string name="rtc_move_invited">Continue the %2$s with %1$s on this device? Your other device will disconnect once connected.</string>
+    <string name="rtc_move_joining">Connecting to the call…</string>
+    <string name="rtc_move_failed">Transfer unavailable. Make sure everyone is connected and has an up-to-date version of Rinlo.</string>
+    <string name="rtc_move_send">Request transfer</string>
+    <string name="rtc_move_accept">Continue here</string>
+    <string name="rtc_move_cancel">Cancel</string>
+    <string name="rtc_move_close">Close</string>
+</resources>

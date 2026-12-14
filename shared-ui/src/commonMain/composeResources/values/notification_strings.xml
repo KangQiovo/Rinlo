@@ -1,0 +1,17 @@
+<resources>
+    <string name="tab_moments">Moments</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_chat">Chat messages</string>
+    <string name="notifications_likes">Likes</string>
+    <string name="notifications_comments">Comments</string>
+    <string name="notifications_replies">Replies</string>
+    <string name="notifications_reposts">Reposts</string>
+    <string name="notifications_chat_count">%1$d unread chat messages</string>
+    <string name="notifications_likes_count">%1$d unread likes</string>
+    <string name="notifications_comments_count">%1$d unread comments</string>
+    <string name="notifications_replies_count">%1$d unread replies</string>
+    <string name="notifications_reposts_count">%1$d unread reposts</string>
+    <string name="notifications_system_manage">Manage Android notifications</string>
+    <string name="notifications_system_disabled">System notifications are off</string>
+    <string name="tab_with_unread_count">%1$s, %2$d unread</string>
+</resources>

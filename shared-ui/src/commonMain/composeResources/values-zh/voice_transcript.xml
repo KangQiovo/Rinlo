@@ -1,0 +1,9 @@
+<resources>
+    <string name="voice_auto_transcribe">自动转文字</string>
+    <string name="voice_auto_transcribe_summary">查看聊天时，在收到的语音下方显示文字。仅在本机识别，不上传语音。</string>
+    <string name="voice_transcript_copy">复制转写文字</string>
+    <string name="voice_transcript_hide">收起转写文字</string>
+    <string name="voice_transcript_retry">未能识别，点按重试</string>
+    <string name="voice_transcript_queued">等待转文字…</string>
+    <string name="voice_transcript_download_info">下载语言模型会使用流量。下载完成后将在本机识别这条语音，不会上传录音。</string>
+</resources>

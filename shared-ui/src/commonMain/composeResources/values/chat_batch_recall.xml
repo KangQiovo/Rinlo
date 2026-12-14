@@ -1,0 +1,23 @@
+<resources>
+    <string name="chat_select_messages">Select messages</string>
+    <plurals name="chat_selected_count">
+        <item quantity="one">%1$d message selected</item>
+        <item quantity="other">%1$d messages selected</item>
+    </plurals>
+    <string name="chat_recall_batch_action">Recall selected messages</string>
+    <string name="chat_recall_batch_accept">Confirm recall</string>
+    <string name="chat_recall_batch_retry">Retry unconfirmed recalls</string>
+    <string name="chat_recall_batch_checking">Checking selected messages</string>
+    <string name="chat_recall_batch_none">This selection has no messages you can recall.</string>
+    <string name="chat_recall_batch_working">Recalling selected messages</string>
+    <string name="chat_recall_batch_confirm">Ready to recall (%1$d). Skipped (%2$d). Recalled messages disappear from the conversation for everyone.</string>
+    <string name="chat_recall_batch_results">Recall results</string>
+    <string name="chat_recall_batch_summary">Recalled %1$d | Expired %2$d | Skipped %3$d | Unconfirmed %4$d</string>
+    <string name="chat_recall_batch_item">Selection %1$d</string>
+    <string name="chat_recall_batch_item_time">%1$s | %2$s</string>
+    <string name="chat_recall_result_recalled">Recalled</string>
+    <string name="chat_recall_result_expired">Two-minute limit passed</string>
+    <string name="chat_recall_result_other">Someone else sent this message</string>
+    <string name="chat_recall_result_unavailable">Message unavailable for recall</string>
+    <string name="chat_recall_result_failed">Recall could not be confirmed</string>
+</resources>

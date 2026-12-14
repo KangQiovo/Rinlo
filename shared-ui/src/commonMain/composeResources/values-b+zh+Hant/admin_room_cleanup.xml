@@ -1,0 +1,33 @@
+<resources>
+    <string name="cleanup_room_title">清理房間訊息</string>
+    <string name="cleanup_room_age">訊息時間</string>
+    <string name="cleanup_room_days">早於 %1$d 天</string>
+    <string name="cleanup_room_scope">僅清理本房間中由已標記的測試帳號傳送，且早於 %1$d 天的加密訊息。你的訊息、附件、帳號、房間和備份都會保留。</string>
+    <string name="cleanup_room_preview">預覽清理範圍</string>
+    <string name="cleanup_room_empty">沒有符合條件的訊息。</string>
+    <string name="cleanup_room_not_joined">你尚未加入此房間，無法清理。</string>
+    <string name="cleanup_room_mixed">除你以外，目前和歷史成員皆須標記為測試帳號，且至少有一人符合條件。</string>
+    <string name="cleanup_room_denied">你沒有收回此房間其他成員訊息的權限。</string>
+    <string name="cleanup_room_unverified">無法核實清理範圍，已停止操作。</string>
+    <string name="cleanup_room_unsupported">此房間暫不支援清理訊息。</string>
+    <string name="cleanup_room_batch">本批 %1$d 則訊息，密文內容共 %2$s</string>
+    <string name="cleanup_room_more">還有其他訊息待檢查。每批都需重新預覽並確認。</string>
+    <string name="cleanup_room_warning">清理後無法復原。密文大小不代表實際可釋放的空間，也無法保證清除各裝置已儲存的歷史記錄。</string>
+    <string name="cleanup_room_code">本批確認碼 %1$s</string>
+    <string name="cleanup_room_expires">%1$s 前有效</string>
+    <string name="cleanup_room_expired">預覽已過期。請重新選擇範圍並預覽。</string>
+    <string name="cleanup_room_input">手動輸入上方 6 位確認碼</string>
+    <string name="cleanup_room_mismatch">確認碼不符，請核對上方數字。</string>
+    <string name="cleanup_room_apply">確認清理本批</string>
+    <string name="cleanup_room_receipt">本批請求 %1$d 則，已確認清理 %2$d 則，未確認 %3$d 則。</string>
+    <string name="cleanup_room_unknown">部分或全部操作結果尚未確認，可能已生效。不會自動重試，請重新預覽後再決定。</string>
+    <string name="cleanup_room_reset">重新選擇範圍</string>
+    <string name="cleanup_room_changed">清理計畫已失效或房間狀態已變更。請重新預覽。</string>
+    <string name="cleanup_room_test">僅測試訊息</string>
+    <string name="cleanup_room_all">正式訊息（含測試訊息）</string>
+    <string name="cleanup_room_history">全部歷史</string>
+    <string name="cleanup_room_all_days">正式訊息（含測試訊息）｜清理本房間所有成員在 %1$d 天前傳送的加密訊息，包括你自己傳送的訊息。保留最近的訊息、媒體附件、帳號、房間和備份。</string>
+    <string name="cleanup_room_all_history">全部歷史｜截至預覽時，本房間所有成員的加密訊息均在範圍內，包括你自己和測試帳號的訊息。保留媒體附件、帳號、房間和備份。</string>
+    <string name="cleanup_room_acknowledge">我已核對房間和範圍，確認清理正式訊息，包括我自己的訊息。</string>
+    <string name="cleanup_room_apply_all">清理本批正式訊息</string>
+</resources>

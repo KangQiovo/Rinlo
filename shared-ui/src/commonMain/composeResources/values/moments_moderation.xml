@@ -1,0 +1,12 @@
+<resources>
+    <string name="moments_admin_remove_post">Remove as admin</string>
+    <string name="moments_admin_remove_confirm">Remove this post as an administrator?</string>
+    <string name="moments_admin_remove_author">Posted by %1$s</string>
+    <string name="moments_confirm_delete">Confirm deletion</string>
+    <string name="moments_confirm_audience_title">Show this post to more people?</string>
+    <string name="moments_confirm_audience_public">Everyone signed in to Rinlo will be able to see this post and its comments.</string>
+    <string name="moments_confirm_audience_contacts">All your contacts will be able to see this post and its comments.</string>
+    <string name="moments_confirm_audience_added">More contacts will be able to see this post and its comments (%1$d added).</string>
+    <string name="moments_confirm_audience_apply">Confirm change</string>
+    <string name="moments_admin_delete_effect">This post and its comments will no longer be visible. The author will be notified. You cannot undo this.</string>
+</resources>
