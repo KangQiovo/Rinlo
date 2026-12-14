@@ -43,7 +43,7 @@ android {
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = 37
         versionCode = 1
-        versionName = "0.3.0-rc7"
+        versionName = "0.3.0-rc7v2"
         val revision = "source"
         val commitTime = ""
         buildConfigField("String", "SOURCE_REVISION", "\"$revision\"")

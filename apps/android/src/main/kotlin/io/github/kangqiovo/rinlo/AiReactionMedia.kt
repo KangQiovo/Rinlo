@@ -1,6 +1,8 @@
 package io.github.kangqiovo.rinlo
 
 import android.graphics.ImageDecoder
+import android.util.LruCache
+import io.github.kangqiovo.rinlo.chat.isNotoEmojiCode
 import io.github.kangqiovo.rinlo.ui.safeAiLink
 import java.io.IOException
 import java.net.InetAddress
@@ -36,6 +38,26 @@ private const val MaxRequests = 6
 private const val MaxRedirects = 2
 private const val MaxCandidates = 3
 private val supportedImages = setOf("image/jpeg", "image/png", "image/webp", "image/gif")
+
+// Only public catalog assets live here. The composer and the decoder each own
+// their returned copy and may wipe it independently after enqueue or disposal.
+private val notoAssets by lazy {
+    object : LruCache<String, ByteArray>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ByteArray): Int = value.size
+    }
+}
+
+private const val NotoBase = "https://fonts.gstatic.com/s/e/notoemoji/latest/"
+
+private fun notoUrl(code: String): String? = if (isNotoEmojiCode(code)) "$NotoBase$code/512.gif" else null
+
+internal suspend fun loadNotoEmoji(code: String): ByteArray? = withContext(Dispatchers.IO) {
+    val url = notoUrl(code) ?: return@withContext null
+    notoAssets.get(url)?.let { return@withContext it.copyOf() }
+    val media = AiReactionMediaLoader(timeoutMs = 4_500L).loadNoto(url) ?: return@withContext null
+    notoAssets.put(url, media.bytes.copyOf())
+    media.bytes
+}
 
 /** This client is independent from both Matrix and the AI provider. Never forward their headers. */
 internal val publicMediaClient by lazy {
@@ -116,11 +138,11 @@ internal class AiReactionMediaLoader(
 ) {
     suspend fun loadNoto(url: String): AiReactionMedia? = withTimeoutOrNull(timeoutMs) {
         withContext(Dispatchers.IO) {
+            val code = url.removePrefix(NotoBase).substringBefore('/')
+            if (url != notoUrl(code)) return@withContext null
             val source = mediaUrl(url) ?: return@withContext null
-            if (source.host != "fonts.gstatic.com" || source.query != null ||
-                !Regex("/s/e/notoemoji/latest/[a-f0-9]{5}/512[.]gif").matches(source.encodedPath)
-            ) return@withContext null
-            MediaScan(calls ?: publicMediaClient).fetch(source, allowPage = false, allowRedirects = false)?.image()
+            MediaScan(calls ?: publicMediaClient).fetch(source, allowPage = false, allowRedirects = false)
+                ?.image(requireAnimatedGif = true)
         }
     }
 
@@ -147,11 +169,12 @@ internal class AiReactionMediaLoader(
 private class MediaReply(val url: HttpUrl, val type: String, val bytes: ByteArray, val redirect: String? = null) {
     val page get() = type == "text/html" || type == "application/xhtml+xml"
 
-    fun image(): AiReactionMedia? = try {
+    fun image(requireAnimatedGif: Boolean = false): AiReactionMedia? = try {
         var detected = ""
         val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
             detected = info.mimeType
             require(detected in supportedImages && (type == detected || type == "application/octet-stream"))
+            if (requireAnimatedGif) require(detected == "image/gif" && info.isAnimated)
             val width = info.size.width
             val height = info.size.height
             require(width in 1..4096 && height in 1..4096)

@@ -320,8 +320,11 @@ internal fun MatrixFile.chatFileDetails(): ChatFileDetails? {
     ) return null
     val length = info?.size
     if (length != null && length !in 0L..ChatFileLimit) return null
-    return ChatFileDetails(safeChatFileName(fileName ?: body.withoutForwardReplyFallback(relatesTo)), safeChatMimeType(info?.mimeType), length,
-        originalMedia = sentAsOriginal)
+    val mime = safeChatMimeType(info?.mimeType)
+    val emoji = format == EmojiMessageFormat && formattedBody == body && body == fileName &&
+        ChatFileDetails.validEmoji(mime, length) && info?.thumbnailFile == null
+    return ChatFileDetails(safeChatFileName(fileName ?: body.withoutForwardReplyFallback(relatesTo)), mime, length,
+        originalMedia = sentAsOriginal, isEmojiMessage = emoji)
 }
 
 /** Validate one immutable snapshot of ciphertext before opening the explicit user destination. */

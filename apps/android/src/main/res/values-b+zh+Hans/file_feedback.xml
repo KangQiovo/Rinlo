@@ -1,4 +1,5 @@
 <resources>
+    <string name="chat_emoji_still_native">动图加载失败，已改用同款静态表情。</string>
     <string name="chat_file_unavailable_native">无法读取文件，或文件超过 32 MiB。</string>
     <string name="chat_attachment_queue_changed_native">未能更新待发送的消息，请查看会话中的发送状态。</string>
     <string name="chat_file_downloaded_native">文件已下载。</string>

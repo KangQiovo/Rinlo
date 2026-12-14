@@ -2,7 +2,7 @@
   <img src="docs/rinlo.png" alt="Rinlo" width="108" height="108">
 </p>
 <h1 align="center">Rinlo</h1>
-<p align="center"><strong>和亲友，分享日常。</strong></p>
+<p align="center"><strong>更简洁的聊天App</strong></p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
@@ -10,31 +10,31 @@
   <kbd>Android 13+</kbd> &nbsp; <kbd>Miuix</kbd> &nbsp; <kbd>Matrix</kbd> &nbsp; <kbd>WebRTC</kbd>
 </p>
 
-**Rinlo 是一款用 [Miuix](https://github.com/compose-miuix-ui/miuix) 打造的 Android 聊天客户端。** 你可以在私聊和群聊里交换加密消息，与亲友通话，或在动态里分享日常。首个公开的 Android 客户端源码快照基于 **0.3.0 RC7**。
+**Rinlo 是一款用 [Miuix](https://github.com/compose-miuix-ui/miuix) 打造的 Android 聊天客户端。** 你可以在私聊和群聊里交换加密消息，与亲友通话，或在动态里分享日常。本次公开的 Android 客户端源码基于 **0.3.0 RC7v2**。
 
 <p align="center">
-  <a href="https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7"><strong>下载 Android RC7</strong></a> &nbsp; | &nbsp;
+  <a href="https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7"><strong>下载 Android RC7v2</strong></a> &nbsp; | &nbsp;
   <a href="BUILDING.md">从源码构建</a> &nbsp; | &nbsp;
   <a href="#致谢">致谢名单</a>
 </p>
 
 ## 该下载哪个包
 
-**RC7 是预发布版。** 两个安装包的构建号都是 25，最低支持 Android 13。它们连接实际运营的 Rinlo 服务。下载安装包后仍需按服务要求注册或登录。
+**RC7v2 是预发布版，最低支持 Android 13。** [RC7 发布页](https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7)同时保留了旧构建 25。下载新版请认准**构建号 26**，文件名中的星号代表八位修订号。两个官方安装包都会连接实际运营的 Rinlo 服务，安装后仍需注册或登录。
 
 | 下载 | 适用情况 |
 | --- | --- |
-| [RC7 候选包](https://github.com/KangQiovo/Rinlo/releases/download/android-v0.3.0-rc7/Rinlo-0.3.0-rc7-25-3442731f.apk) | 大多数人只需要这一份。沿用正式版包名和签名，可以覆盖兼容的旧正式版，保留本地数据。 |
-| [迁移 Debug](https://github.com/KangQiovo/Rinlo/releases/download/android-v0.3.0-rc7/Rinlo-0.3.0-rc7-25-3442731f-migration-debug.apk) | 供此前使用同签名 Debug 的测试者迁移设置。它与 RC7 分开存储数据，允许调试。建议仅在可信设备上使用测试账号。 |
+| [RC7v2 候选包](https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7) | 选择 `Rinlo-0.3.0-rc7v2-26-*.apk`，修订号之后紧接 `.apk`。沿用正式版包名和签名，可以覆盖兼容的旧正式版并保留本地数据。 |
+| [迁移 Debug](https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7) | 选择 `Rinlo-0.3.0-rc7v2-26-*-migration-debug.apk`，供此前使用同签名 Debug 的测试者迁移设置。它与候选包分开存储数据，允许调试。建议仅在可信设备上使用测试账号。 |
 
-可下载 [SHA256SUMS](https://github.com/KangQiovo/Rinlo/releases/download/android-v0.3.0-rc7/SHA256SUMS) 核对安装包摘要。确认旧消息和附件能打开之前，请保留旧设备和恢复资料。若系统提示签名冲突，先核对已装版本，避免卸载时丢失数据。
+下载 [SHA256SUMS-rc7v2](https://github.com/KangQiovo/Rinlo/releases/download/android-v0.3.0-rc7/SHA256SUMS-rc7v2) 后，按完整文件名核对安装包摘要。确认旧消息和附件能打开之前，请保留旧设备和恢复资料。若系统提示签名冲突，先核对已装版本，避免卸载时丢失数据。
 
 <details>
-<summary><strong>从 Debug 迁移到 RC7</strong></summary>
+<summary><strong>从 Debug 迁移到 RC7v2</strong></summary>
 
 1. 在同一台手机的两个应用中登录同一 UID，等待会话列表加载完成。
 2. 在 Debug 打开「聊天设置 → 聊天存储 → 本地数据迁移」，点击「开始迁移」，保留此页面。
-3. 五分钟内切到 RC7，在相同位置点击「从 Debug 接收」。每次授权只可接收一次。
+3. 五分钟内切到 RC7v2，在相同位置点击「从 Debug 接收」。每次授权只可接收一次。
 
 可迁移外观、语言、聊天与通知设置、好友和群备注、会话偏好及排序。已有备注和更严格的隐私设置会保留。聊天记录和附件单独同步，解密可能需要旧设备或备份口令。登录凭据、密钥、草稿和缓存不会随设置迁移。
 
@@ -45,6 +45,7 @@
 | 场景 | 用法 |
 | --- | --- |
 | **聊天** | 发送文字、语音、照片、GIF、视频、文件、位置和名片。点击引用可找回原文，长按消息可回复、复制或多选转发。 |
+| **Noto 表情** | 点击加号左边的笑脸，可搜索 3,953 个表情，其中 881 个有动画。长按动图可以预览。输入框为空时点按静态表情可单独发送，长按可插入文字。有草稿时点按静态表情即可插到光标处。 |
 | **联系人和群聊** | 通过 UID 或二维码添加好友，给好友写仅自己可见的备注。按群号查找群聊，查看群文件，管理邀请、成员角色和群公告。 |
 | **通话** | 语音和视频可相互切换，群通话中可单独放大成员画面。尝试转接时，请让登录同一账号的另一台设备打开 Rinlo，在前台接受请求。 |
 | **动态** | 一条动态最多混排九项照片、GIF 和视频，发布前可调整顺序。预览时左右滑动切换，长按播放受支持的实况照片。公开动态可通过网页链接浏览。 |
@@ -52,6 +53,8 @@
 | **个性化** | 调整玻璃效果和配色，切换语言，在平板上使用侧边栏。聊天设置管理通用偏好，单个会话可以独立设置置顶和通知。 |
 
 ### 隐私与测试范围
+
+表情目录和彩色字体随包提供。预览或发送动图时，应用可能向 Google Fonts 请求所选表情。动图不可用时可发送对应静态图。
 
 私聊和群聊支持 Matrix 端到端加密。登录确认账号身份，读取旧的加密记录还需要相应密钥。**拿到公开动态链接的人都可以浏览帖子**，包括昵称、UID、发布时间，以及可用的机型、应用版本和归属地信息。分享前请检查内容。开启可选的 AI 功能时，所选内容可能会发送给配置的服务商。
 
@@ -105,7 +108,9 @@ Android 13、16 模拟器已检查页面操作、媒体、网页渲染和覆盖�
 
 ### 服务和设计参考
 
-- 地图数据 © [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)（ODbL）。动态表情来自 Google [Noto Emoji](https://googlefonts.github.io/noto-emoji-files/?view=docs)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。
+- 地图数据 © [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)（ODbL）。
+- [Google Noto Emoji](https://googlefonts.github.io/noto-emoji-files/?view=docs) 提供动态表情（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）和[本地化表情目录](shared-ui/src/commonMain/composeResources/files/noto-emoji.tsv)的原始列表。随附的 [Noto COLRv1 字体](https://github.com/googlefonts/noto-emoji/tree/main/2D/fonts) 保留原文件与 [SIL 开放字体许可证 1.1](apps/android/src/main/assets/noto-emoji/LICENSE)。
+- 字符序列来自 [Unicode Emoji 18.0](https://unicode.org/Public/18.0.0/emoji/emoji-test.txt)，简繁中文搜索词来自 [Unicode CLDR](https://github.com/unicode-org/cldr-json)。表情目录中附有 Unicode 许可证第 3 版。
 - 受支持设备上的语音识别使用 [Google ML Kit](https://developers.google.com/ml-kit/genai/speech-recognition/android)，适用 [ML Kit 条款](https://developers.google.com/ml-kit/terms)。
 - 感谢 **ColdP** 的 [HyperChanger](https://github.com/ColdP/HyperChanger)，其页面过渡为 Rinlo 的无缝动画提供了参考。
 

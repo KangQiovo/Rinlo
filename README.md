@@ -2,7 +2,7 @@
   <img src="docs/rinlo.png" alt="Rinlo" width="108" height="108">
 </p>
 <h1 align="center">Rinlo</h1>
-<p align="center"><strong>Share everyday moments with the people you love.</strong></p>
+<p align="center"><strong>A simpler chat app.</strong></p>
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
@@ -10,31 +10,31 @@
   <kbd>Android 13+</kbd> &nbsp; <kbd>Miuix</kbd> &nbsp; <kbd>Matrix</kbd> &nbsp; <kbd>WebRTC</kbd>
 </p>
 
-**Rinlo is an Android chat client built with [Miuix](https://github.com/compose-miuix-ui/miuix).** It brings encrypted conversations, calls and a shared feed called Moments together for friends and families. This first public snapshot of the Android client follows **0.3.0 RC7**.
+**Rinlo is an Android chat client built with [Miuix](https://github.com/compose-miuix-ui/miuix).** It brings encrypted conversations, calls and a shared feed called Moments together for friends and families. This Android source snapshot follows **0.3.0 RC7v2**.
 
 <p align="center">
-  <a href="https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7"><strong>Get RC7 for Android</strong></a> &nbsp; | &nbsp;
+  <a href="https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7"><strong>Get RC7v2 for Android</strong></a> &nbsp; | &nbsp;
   <a href="BUILDING.md">Build from source</a> &nbsp; | &nbsp;
   <a href="#credits">Credits</a>
 </p>
 
 ## Choose a build
 
-**RC7 is a prerelease.** Both downloadable APKs are build 25 for Android 13 or later. They connect to the live Rinlo service. Downloading an APK does not create an account or grant service access.
+**RC7v2 is a prerelease for Android 13 or later.** The [RC7 release page](https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7) lists both builds. Look for **build 26** and check the eight-character revision in each filename. The older build 25 is still available on the same page. Both official variants use the live Rinlo service and require an account.
 
 | Download | Which one to install |
 | --- | --- |
-| [RC7](https://github.com/KangQiovo/Rinlo/releases/download/android-v0.3.0-rc7/Rinlo-0.3.0-rc7-25-3442731f.apk) | The usual choice. It keeps the official app ID and signing certificate. Install over a compatible earlier release to keep its local data. |
-| [Migration Debug](https://github.com/KangQiovo/Rinlo/releases/download/android-v0.3.0-rc7/Rinlo-0.3.0-rc7-25-3442731f-migration-debug.apk) | For testers moving settings from a matching Debug installation. This app is debuggable and has separate storage. Use a test account on a trusted device. |
+| [RC7v2](https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7) | Choose `Rinlo-0.3.0-rc7v2-26-*.apk` with the eight-character revision immediately before `.apk` to upgrade a compatible earlier official build and keep its local data. |
+| [Migration Debug](https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7) | Choose `Rinlo-0.3.0-rc7v2-26-*-migration-debug.apk` to transfer settings from a matching Debug installation. This app is debuggable and has separate storage. Use a test account on a trusted device. |
 
-Download [SHA256SUMS](https://github.com/KangQiovo/Rinlo/releases/download/android-v0.3.0-rc7/SHA256SUMS) to compare the APK checksum. Keep your old device and recovery material until you can read earlier messages and open attachments. If Android reports a signature conflict, check the installed build before uninstalling anything.
+Compare the complete APK filename and checksum against [SHA256SUMS-rc7v2](https://github.com/KangQiovo/Rinlo/releases/download/android-v0.3.0-rc7/SHA256SUMS-rc7v2). Keep your old device and recovery material until you can read earlier messages and open attachments. If Android reports a signature conflict, check the installed build before uninstalling anything.
 
 <details>
-<summary><strong>Move preferences from Debug to RC7</strong></summary>
+<summary><strong>Move preferences from Debug to RC7v2</strong></summary>
 
 1. Sign in with the same UID in both apps on one phone. Wait until both conversation lists have loaded.
 2. In Debug, go to **Chat settings → Chat storage → Local data transfer**. Tap **Start transfer** and leave this page open.
-3. In RC7, open the same page and tap **Receive from Debug** within five minutes. Each transfer works once.
+3. In RC7v2, open the same page and tap **Receive from Debug** within five minutes. Each transfer works once.
 
 Appearance, language, chat and notification settings, notes, conversation preferences and order can transfer. Existing notes and stronger privacy choices are preserved. Messages and attachments sync separately. Recovery may require your old device or backup passphrase. Credentials, encryption keys, drafts and cached files stay in the source app.
 
@@ -45,6 +45,7 @@ Appearance, language, chat and notification settings, notes, conversation prefer
 | Area | What to try |
 | --- | --- |
 | **Conversations** | Send text, voice notes, photos, GIFs, videos, files, locations and contact cards. Tap a quote to find the original. Hold a message to reply, copy or select several messages to forward. |
+| **Noto Emoji** | Tap the smile next to **+** to search 3,953 emoji. Hold one of the 881 animations to preview it. Tap a still emoji to send a sticker, or hold it to start a text message. With a draft open, tapping a still emoji inserts it at the cursor. |
 | **Contacts and groups** | Add a friend by UID or QR code. Give them a private note, find groups by number, browse shared files and manage invitations, member roles and announcements. |
 | **Calls** | Switch between voice and video. Enlarge a participant in a group call. To try a handoff, open Rinlo on another device signed in to the same account and accept the request there. |
 | **Moments** | Arrange up to nine photos, GIFs and videos before posting. Swipe through a gallery or hold a supported motion photo to play it. Public posts can open in a browser. |
@@ -52,6 +53,8 @@ Appearance, language, chat and notification settings, notes, conversation prefer
 | **Personalization** | Adjust glass effects and colors, change languages, and work with a side dock on tablets. Set defaults in Chat settings and manage pinning and notifications inside each conversation. |
 
 ### Privacy and test coverage
+
+The emoji index and color font are bundled. Previewing or sending an animation can request that emoji from Google Fonts. A static version can be sent if the animation is unavailable.
 
 Private and group chats support Matrix end-to-end encryption. Signing in verifies your account. Reading older encrypted history also requires access to the relevant keys. **Anyone with a public post link can see its contents**, including the displayed name, UID, publication time and available device, app version and regional information. Review these before sharing. Optional AI features can send selected content to the configured provider.
 
@@ -105,7 +108,9 @@ Thanks to the people who built the libraries, datasets and tools behind Rinlo. T
 
 ### Services and references
 
-- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Animated emoji are from Google’s [Noto Emoji](https://googlefonts.github.io/noto-emoji-files/?view=docs) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL).
+- [Google Noto Emoji](https://googlefonts.github.io/noto-emoji-files/?view=docs) provides the animated artwork ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and the source list for the [localized catalog](shared-ui/src/commonMain/composeResources/files/noto-emoji.tsv). The original [Noto COLRv1 font](https://github.com/googlefonts/noto-emoji/tree/main/2D/fonts) ships under the [SIL Open Font License 1.1](apps/android/src/main/assets/noto-emoji/LICENSE).
+- [Unicode Emoji 18.0](https://unicode.org/Public/18.0.0/emoji/emoji-test.txt) supplies the character sequences. Search terms in Simplified and Traditional Chinese come from [Unicode CLDR](https://github.com/unicode-org/cldr-json). The catalog includes the Unicode License v3.
 - Speech recognition uses [Google ML Kit](https://developers.google.com/ml-kit/genai/speech-recognition/android) on supported devices, subject to the [ML Kit terms](https://developers.google.com/ml-kit/terms).
 - Thanks to **ColdP** for [HyperChanger](https://github.com/ColdP/HyperChanger), a reference for the screen transitions.
 

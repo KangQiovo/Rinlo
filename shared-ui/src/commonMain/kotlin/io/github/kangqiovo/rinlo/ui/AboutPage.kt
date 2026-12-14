@@ -41,7 +41,18 @@ data class RinloAppInfo(
     val sourceDate: String,
     val buildTime: String,
     val debug: Boolean,
-)
+) {
+    // The migration APK is a Debug build even when the base version is an RC.
+    val channelLabel get() = when {
+        debug -> Res.string.about_channel_debug
+        rcVersion.containsMatchIn(version) -> Res.string.about_channel_rc
+        betaVersion.containsMatchIn(version) -> Res.string.about_channel_beta
+        else -> Res.string.about_channel_release
+    }
+}
+
+private val rcVersion = Regex("""-rc(?=\d|[.+-]|$)""", RegexOption.IGNORE_CASE)
+private val betaVersion = Regex("""-beta(?=\d|[.+-]|$)""", RegexOption.IGNORE_CASE)
 
 private enum class AboutLink(val uri: String) {
     Miuix("https://github.com/compose-miuix-ui/miuix/releases/tag/v0.9.5-rc06"),
@@ -79,6 +90,7 @@ private enum class AboutLink(val uri: String) {
     Media3("https://github.com/androidx/media/tree/1.11.1"),
     Giflib("https://github.com/aseprite/giflib/commit/a8e3114a81f0987a61d06a41c99fd7cc2d58232c"),
     NotoEmoji("https://googlefonts.github.io/noto-emoji-files/?view=docs"),
+    NotoColorEmoji("https://github.com/googlefonts/noto-emoji/blob/main/2D/fonts/LICENSE"),
     AttributionLicense("https://creativecommons.org/licenses/by/4.0/"),
     OpenAi("https://developers.openai.com/api/reference/overview/"),
     Anthropic("https://platform.claude.com/docs/en/api/messages/create"),
@@ -165,7 +177,7 @@ internal fun AboutPage(
                         AppListItem(stringResource(Res.string.about_source_date), info.sourceDate.ifBlank { unavailable })
                         AppListItem(
                             stringResource(Res.string.about_channel),
-                            stringResource(if (info.debug) Res.string.about_channel_debug else Res.string.about_channel_release),
+                            stringResource(info.channelLabel),
                         )
                     }
                 }
@@ -317,6 +329,7 @@ internal fun AboutPage(
                 item {
                     AboutGroup(stringResource(Res.string.about_ai_references)) {
                         AppListItem("Animated Noto Emoji", "Google | CC BY 4.0", onClick = { confirm(AboutLink.NotoEmoji) })
+                        AppListItem("Noto Color Emoji 2.057", "© 2022 Google Inc. | SIL OFL 1.1", onClick = { confirm(AboutLink.NotoColorEmoji) })
                         AppListItem("CC BY 4.0", "Creative Commons", onClick = { confirm(AboutLink.AttributionLicense) })
                         AppListItem(
                             "OpenAI", stringResource(Res.string.about_openai_docs),

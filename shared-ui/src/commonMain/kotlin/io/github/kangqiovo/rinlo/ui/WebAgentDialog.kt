@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,9 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.kangqiovo.rinlo.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -79,16 +74,11 @@ private fun CustomAgentField(custom: String, apply: (String) -> Unit) {
         touched = true
         if (valid) apply(value.trim())
     }
-    AppField(
+    WebAgentInput(
         value = value,
-        onValueChange = { touched = true; value = it },
-        label = stringResource(Res.string.chat_web_agent_custom),
-        fieldModifier = Modifier.testTag("rinlo-web-custom-agent"), cornerRadius = 24.dp,
-        helper = stringResource(Res.string.chat_web_agent_hint), invalid = touched && !valid,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done,
-        ),
-        keyboardActions = KeyboardActions(onDone = { submit() }),
+        onChange = { touched = true; value = it },
+        invalid = touched && !valid,
+        onSubmit = ::submit,
     )
     RinloDialogAction(
         stringResource(Res.string.chat_web_agent_apply), ::submit, primary = true, enabled = valid,
@@ -108,6 +98,11 @@ private fun BrowserAgent.label() = when (this) {
     BrowserAgent.SYMBIAN -> Res.string.chat_web_agent_symbian
     BrowserAgent.CUSTOM -> Res.string.chat_web_agent_custom
 }
+
+@Composable
+internal expect fun WebAgentInput(
+    value: String, onChange: (String) -> Unit, invalid: Boolean, onSubmit: () -> Unit,
+)
 
 @Composable
 internal expect fun WebAgentChoice(label: String, checked: Boolean, onClick: () -> Unit)

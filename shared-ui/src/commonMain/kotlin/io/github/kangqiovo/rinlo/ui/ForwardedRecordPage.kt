@@ -194,7 +194,7 @@ private fun ForwardedEntryCard(
                 }
                 is ForwardedRecordContent.Media -> {
                     if (content.caption.isNotBlank()) ForwardedCopyableText(content.caption, onRequestCopy)
-                    AppText(stringResource(when (content.kind) {
+                    AppText(stringResource(if (content.details.isEmojiMessage) Res.string.chat_emoji_preview else when (content.kind) {
                         ForwardedMediaKind.PHOTO -> Res.string.forwarded_record_photo
                         ForwardedMediaKind.GIF -> Res.string.forwarded_record_gif
                         ForwardedMediaKind.VIDEO -> Res.string.forwarded_record_video

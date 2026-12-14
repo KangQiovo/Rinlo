@@ -433,6 +433,7 @@ class MainActivity : ComponentActivity() {
                 model.chatFiles.feedback.collect { feedback ->
                     val message = when (feedback) {
                         ChatFileFeedback.Unavailable -> R.string.chat_file_unavailable_native
+                        ChatFileFeedback.EmojiStill -> R.string.chat_emoji_still_native
                         ChatFileFeedback.Downloaded -> R.string.chat_file_downloaded_native
                         ChatFileFeedback.DownloadFailed -> R.string.chat_file_download_failed_native
                         ChatFileFeedback.DownloadCancelled -> R.string.chat_file_download_cancelled_native
@@ -1800,6 +1801,10 @@ class MainActivity : ComponentActivity() {
                                         onRemoveContact = model::removeContact,
                                         onSend = model::sendMessage,
                                         onSendAiDraft = model::sendAiDraft,
+                                        onSendNotoEmoji = { room, code, replyTo, animated ->
+                                            model.sendNotoEmoji(homeNamespace, room, code, replyTo, animated)
+                                        },
+                                        loadNotoEmoji = ::loadNotoEmoji,
                                         chatAiDrafts = model.aiDrafts(homeNamespace, state.userId),
                                         composerToolsExpanded = composerToolsVisible,
                                         onComposerToolsChange = { room, open ->

@@ -1,6 +1,12 @@
 package io.github.kangqiovo.rinlo.ui
 
+import android.graphics.Typeface
 import androidx.compose.foundation.background
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -40,6 +46,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Keyboard
 import top.yukonga.miuix.kmp.icon.symbol.Location
 import top.yukonga.miuix.kmp.icon.symbol.Microphone
 import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.icon.symbol.Smile
 import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -160,6 +167,7 @@ internal actual fun ChatFailedReceipt(label: String, onClick: (() -> Unit)?) {
 private fun ComposerIcon(symbol: ComposerSymbol, tint: Color) {
     val glyph = when (symbol) {
         ComposerSymbol.Send, ComposerSymbol.VoiceMode -> null
+        ComposerSymbol.Emoji -> MiuixIcons.Symbol.Smile
         ComposerSymbol.Photo -> MiuixIcons.Symbol.Photos
         ComposerSymbol.Camera -> MiuixIcons.Symbol.Camera2
         ComposerSymbol.Location -> MiuixIcons.Symbol.Location
@@ -177,7 +185,8 @@ private fun ComposerIcon(symbol: ComposerSymbol, tint: Color) {
         else -> rememberVectorPainter(FoldedPlane)
     }
     val size = when (symbol) {
-        ComposerSymbol.Send, ComposerSymbol.VoiceMode, ComposerSymbol.Keyboard -> 28.dp
+        ComposerSymbol.Send, ComposerSymbol.VoiceMode, ComposerSymbol.Keyboard,
+        ComposerSymbol.Emoji, ComposerSymbol.Microphone -> 28.dp
         ComposerSymbol.VoiceClip -> 22.dp
         else -> 24.dp
     }
@@ -210,3 +219,13 @@ private val VoiceWaves = ImageVector.Builder("VoiceWaves", 24.dp, 24.dp, 24f, 24
         strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
     )
 }.build()
+
+@Composable
+internal actual fun rememberNotoEmojiFont(): FontFamily? {
+    val assets = LocalContext.current.applicationContext.assets
+    return produceState<FontFamily?>(null, assets) {
+        value = withContext(Dispatchers.Default) {
+            FontFamily(Typeface.createFromAsset(assets, "noto-emoji/Noto-COLRv1.ttf"))
+        }
+    }.value
+}

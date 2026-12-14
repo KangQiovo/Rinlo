@@ -194,7 +194,7 @@ internal suspend fun MatrixClient.encryptForForward(
 internal fun MatrixForwardPayload.Media.newMediaContent(uploaded: UploadedForwardMedia): MessageEventContent {
     val details = input.details
     val body = caption.ifBlank { details.name }
-    val format = mediaFormat(details.originalMedia, aiGenerated)
+    val format = mediaFormat(details.originalMedia, aiGenerated, details.isEmojiMessage && caption.isEmpty())
     return if (kind == ForwardMediaKind.Photo) {
         Image(body = body, fileName = details.name, file = uploaded.encryptedFile, mentions = Mentions(),
             format = format, formattedBody = body.takeIf { format != null },

@@ -23,4 +23,8 @@
     <string name="update_region_nanjing">Nanjing</string>
     <string name="update_region_fuzhou">Fuzhou</string>
     <string name="update_region_wuhan">Wuhan</string>
+    <string name="update_public_routes">In-app updates are unavailable in this build.</string>
+    <string name="update_public_routes_detail">In-app updates are unavailable in this build.</string>
+    <string name="update_public_github">In-app updates are unavailable in this build.</string>
+    <string name="update_source_value">Download source | %1$s</string>
 </resources>

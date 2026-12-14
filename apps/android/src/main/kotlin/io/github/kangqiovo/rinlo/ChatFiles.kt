@@ -84,7 +84,7 @@ internal fun chatFileExternalIntent(uri: Uri, name: String, mime: String, view: 
     }
 }
 
-internal enum class ChatFileFeedback { Unavailable, Downloaded, DownloadFailed, DownloadCancelled, NoViewer, TooManyFiles, QueueChanged }
+internal enum class ChatFileFeedback { Unavailable, Downloaded, DownloadFailed, DownloadCancelled, NoViewer, TooManyFiles, QueueChanged, EmojiStill }
 
 internal data class ChatFileReference(
     val roomId: String,
@@ -772,6 +772,52 @@ internal class ChatFiles(
             poster?.fill(0)
             animation?.fill(0)
             variant?.close()
+            stopTransfer(operation)
+        }
+    }
+
+    /** An emoji is its own encrypted message. Never consume a pending photo, caption or text draft. */
+    suspend fun sendNotoEmoji(
+        session: AndroidMatrixSession, roomId: String, code: String, replyTo: String?, animated: Boolean, permitted: () -> Boolean,
+    ): Boolean {
+        val attached = owner?.takeIf { it.session === session } ?: return false
+        val target = chat.value.rooms.firstOrNull { it.id == roomId && it.membership == DirectMembership.JOINED }
+            ?: return false
+        fun current() = owner === attached && attached.job.isActive && permitted() &&
+            chat.value.selectedRoomId == roomId && isJoined(roomId)
+        if (!current() || activeTransfer != 0L || chat.value.busy) return false
+        val operation = startTransfer(roomId, null, null)
+        val owned = { activeTransfer == operation && current() }
+        val dispatch = if (target.group == null) ExternalShareDispatch(roomId, target.peerId, owned)
+            else ExternalShareDispatch.forGroup(roomId, owned)
+        var source: ByteArray? = null
+        return try {
+            val media = notoEmojiForSend(context, code, animated) ?: run {
+                if (owned()) report(ChatFileFeedback.Unavailable)
+                return false
+            }
+            val bytes = media.bytes
+            source = bytes
+            currentCoroutineContext().ensureActive()
+            if (!owned()) return false
+            val details = ChatFileDetails.notoEmoji(bytes.size.toLong(), media.animated)
+            val transaction = session.sendChatFile(roomId, bytes, details, "", replyTo, dispatch = dispatch) { done, total ->
+                if (owner === attached) updateTransfer(operation, done, total)
+            }
+            if (owned()) {
+                attached.pending.put(InlineFileRequest(roomId, messageId = "txn:$transaction"), bytes.copyOf())
+                if (animated && !media.animated) report(ChatFileFeedback.EmojiStill)
+            }
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            val queued = dispatch.state == ExternalShareDispatch.State.QUEUED
+            if (!queued && owned()) report(if (dispatch.state == ExternalShareDispatch.State.UNCONFIRMED)
+                ChatFileFeedback.QueueChanged else ChatFileFeedback.Unavailable)
+            queued
+        } finally {
+            source?.fill(0)
             stopTransfer(operation)
         }
     }

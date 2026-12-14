@@ -17,8 +17,11 @@ import io.github.kangqiovo.rinlo.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun ChatFileDetails.bubbleLabel(): String =
-    if (isRinloVoiceClip) stringResource(Res.string.chat_voice_title) else name
+internal fun ChatFileDetails.bubbleLabel(): String = when {
+    isEmojiMessage -> stringResource(Res.string.chat_emoji_preview)
+    isRinloVoiceClip -> stringResource(Res.string.chat_voice_title)
+    else -> name
+}
 
 @Composable
 internal fun ChatVoiceBubble(

@@ -116,10 +116,41 @@ internal actual fun UpdateSourceOptions(
     state: AppUpdateState,
     onSelect: (AndroidDownloadSource, String?) -> Unit,
 ) {
-    val asset = (state.candidate ?: state.downloadOffer)?.asset
-    val regions = remember(asset, state.releases) {
-        asset?.domesticRegions ?: state.releases.asSequence().flatMap { it.assets.asSequence() }
-            .firstOrNull { it.canTryDomestic && it.domesticRegions.isNotEmpty() }?.domesticRegions.orEmpty()
+    val current = (state.candidate ?: state.downloadOffer)?.asset
+    val asset = remember(current, state.releases) {
+        current ?: state.releases.asSequence().flatMap { it.assets.asSequence() }
+            .firstOrNull { it.canTryDomestic && it.domesticRegions.isNotEmpty() }
+    }
+    val regions = asset?.domesticRegions.orEmpty()
+    if (asset?.publicTag != null) {
+        // The sheet already scrolls. Keep all public routes in that same scroll
+        // surface so a tap on a host always selects it, even on a short display.
+        Column(Modifier.fillMaxWidth().selectableGroup()) {
+            val domestic = AndroidDownloadSource.DOMESTIC
+            if (asset.canTryDomestic) {
+                val chosen = state.source == domestic
+                val selected = state.domesticRegion?.takeIf { regions[it].selectable() }
+                AppSectionTitle(stringResource(Res.string.update_public_routes))
+                AppText(stringResource(Res.string.update_public_routes_detail),
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                    style = RinloType.detail, color = LocalRinloColors.current.muted)
+                SourceOption(stringResource(Res.string.update_regions_auto), null, chosen && selected == null,
+                    !state.busy) { onSelect(domestic, null) }
+                for ((host, status) in regions) {
+                    SourceOption(host, if (status.selectable()) null else stringResource(Res.string.update_domestic_missing),
+                        chosen && selected == host, !state.busy && status.selectable()) { onSelect(domestic, host) }
+                }
+                AppSectionTitle(stringResource(Res.string.update_other_routes))
+            }
+            for (source in listOf(AndroidDownloadSource.GITHUB, AndroidDownloadSource.RINLO, AndroidDownloadSource.PROXY)) {
+                if (!state.supportsSource(source)) continue
+                val detail = if (source == AndroidDownloadSource.GITHUB) Res.string.update_public_github
+                    else source.description(state)
+                SourceOption(stringResource(source.label), stringResource(detail), state.source == source,
+                    !state.busy) { onSelect(source, null) }
+            }
+        }
+        return
     }
     var expanded by remember(state.source) { mutableStateOf(state.source == AndroidDownloadSource.DOMESTIC) }
     Column(Modifier.fillMaxWidth().selectableGroup()) {
@@ -129,9 +160,7 @@ internal actual fun UpdateSourceOptions(
             val available = !state.busy && state.supportsSource(source)
             // A legacy, configured single bucket has no regional selector.
             if (source == AndroidDownloadSource.DOMESTIC && (regions.isNotEmpty() || !state.supportsSource(source))) {
-                val selectedRegion = state.domesticRegion?.takeIf {
-                    regions.containsKey(it) && regions[it] != DomesticMirror.UNAVAILABLE
-                }
+                val selectedRegion = state.domesticRegion?.takeIf { regions[it].selectable() }
                 BasicComponent(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { selected = chosen },
                     title = stringResource(source.label),
@@ -158,7 +187,7 @@ internal actual fun UpdateSourceOptions(
                                 else -> Res.string.update_domestic_missing
                             }
                             SourceOption(regionLabel(code), stringResource(detail), chosen && selectedRegion == code,
-                                available && (status == DomesticMirror.AVAILABLE || status == DomesticMirror.UNCHECKED)) {
+                                available && status.selectable()) {
                                 onSelect(source, code)
                             }
                         }
@@ -179,7 +208,7 @@ internal actual fun UpdateSourceOptions(
 }
 
 @Composable
-private fun SourceOption(title: String, summary: String, chosen: Boolean, enabled: Boolean, onSelect: () -> Unit) {
+private fun SourceOption(title: String, summary: String?, chosen: Boolean, enabled: Boolean, onSelect: () -> Unit) {
     BasicComponent(
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { selected = chosen },
         title = title,

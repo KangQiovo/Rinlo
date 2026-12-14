@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +73,11 @@ internal fun ChatFileRow(
         onLongClick = onMessageActions,
     ) else Modifier
     val summary: @Composable () -> Unit = {
-        if (highlightedName == null) {
+        if (file.isEmojiMessage) {
+            Box(gesture.size(112.dp), contentAlignment = Alignment.Center) {
+                AppText(file.bubbleLabel(), style = RinloType.detail)
+            }
+        } else if (highlightedName == null) {
             AppListItem(file.name, file.description(), modifier = gesture, leading = { AttachmentIcon(file) }, compact = true)
         } else {
             Row(gesture.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -86,7 +91,8 @@ internal fun ChatFileRow(
         }
     }
     if (file.visualMedia && visualKey != null && load != null) {
-        ChatInlineVisual(visualKey, file.isVideo, file.name, false, load, gesture, summary)
+        val bounds = if (file.isEmojiMessage) gesture.size(112.dp) else gesture
+        ChatInlineVisual(visualKey, file.isVideo, file.bubbleLabel(), false, load, bounds, summary)
     } else summary()
 }
 

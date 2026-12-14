@@ -100,6 +100,7 @@ import io.github.kangqiovo.rinlo.chat.MergedForwardResult
 import io.github.kangqiovo.rinlo.chat.MomentsMediaLink
 import io.github.kangqiovo.rinlo.chat.MomentsPostLink
 import io.github.kangqiovo.rinlo.ui.resources.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -236,6 +237,8 @@ internal fun ChatRoomScreen(
     onRead: (String) -> Unit = {},
     historyReconnect: Long = 0,
     composerToolsExpanded: Boolean = false,
+    onSendNotoEmoji: (suspend (code: String, replyTo: String?, animated: Boolean) -> Boolean)? = null,
+    loadNotoEmoji: (suspend (String) -> ByteArray?)? = null,
     onComposerToolsChange: (Boolean) -> Unit = {},
     onRecallMessage: ((String) -> Unit)? = null,
     onReportMessage: (suspend (String, ReportCategory) -> ReportOutcome)? = null,
@@ -430,6 +433,8 @@ internal fun ChatRoomScreen(
     var recallConfirmation by remember(visualOwner, room.id) { mutableStateOf<String?>(null) }
     var previewImage by remember(visualOwner, room.id) { mutableStateOf<String?>(null) }
     var forwarding by remember(visualOwner, room.id) { mutableStateOf<ChatForwardSelection?>(null) }
+    var emojiSendFailed by remember(visualOwner, room.id) { mutableStateOf(false) }
+    var sendingEmoji by remember(visualOwner, room.id) { mutableStateOf(false) }
     var choosingCard by remember(visualOwner, room.id, contactCards?.isAdmin, mutedByGroup) { mutableStateOf(false) }
     var cancellingAttachment by remember(visualOwner, room.id) { mutableStateOf<String?>(null) }
     var retryMessageId by remember(visualOwner, room.id) { mutableStateOf<String?>(null) }
@@ -994,6 +999,7 @@ internal fun ChatRoomScreen(
                             }
                         }
                     }
+                    val emojiInput = remember(visualOwner, room.id) { ChatEmojiInput() }
                     ChatComposerTools(
                         expanded = composerToolsExpanded,
                         showTray = !keyboardVisible || (imeSettled && !composerFocused),
@@ -1014,6 +1020,31 @@ internal fun ChatRoomScreen(
                         onChooseVideo = onChooseVideo,
                         onOpenCalls = onOpenCalls,
                         onChooseFile = onChooseFile,
+                        emojiInput = emojiInput,
+                        emojiAsText = hasAttachment || draft.isNotEmpty(),
+                        loadNotoEmoji = loadNotoEmoji,
+                        onSendNotoEmoji = onSendNotoEmoji?.let { send ->
+                            { code, animated ->
+                                if (submissionEnabled && !sendingEmoji) {
+                                    sendingEmoji = true
+                                    val replyId = quoteEventId?.takeUnless(::isRedacted)?.takeIf(byEvent::containsKey)
+                                    onTypingActivity(false)
+                                    imageActions.launch {
+                                        try {
+                                            if (send(code, replyId, animated)) {
+                                                if (quoteEventId == replyId) quoteEventId = null
+                                            } else emojiSendFailed = true
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            emojiSendFailed = true
+                                        } finally {
+                                            sendingEmoji = false
+                                        }
+                                    }
+                                }
+                            }
+                        },
                         onChooseContactCard = if (contactCards == null) null else ({
                             if (activeForeground && !busy && !mutedByGroup) {
                                 focus.clearFocus(force = true)
@@ -1040,6 +1071,7 @@ internal fun ChatRoomScreen(
                         onVoiceReleaseChange = { voiceRelease = it },
                     ) { editorModifier ->
                         ChatMessageField(
+                            emojiInput = emojiInput,
                             session = visualOwner,
                             roomId = room.id,
                             value = draft,
@@ -1072,6 +1104,14 @@ internal fun ChatRoomScreen(
             },
             overlay = if (recording == null) null else { { VoiceRecordingOverlay(recording, voiceRelease) } },
         )
+    }
+
+    if (emojiSendFailed && activeForeground) {
+        RinloDialog(true, { emojiSendFailed = false }, title = stringResource(Res.string.chat_send_failed),
+            summary = stringResource(Res.string.emoji_unconfirmed), translucentGlass = true) {
+            RinloDialogAction(stringResource(Res.string.cs_ok), { emojiSendFailed = false },
+                primary = true, modifier = Modifier.fillMaxWidth())
+        }
     }
 
     // A late receipt, a room switch or another send attempt invalidates an open confirmation.
@@ -1381,6 +1421,7 @@ private fun ArchivedDirectBubble(message: DirectMessage, peer: String, bubbleLim
     val momentsMedia = message.momentsMediaLink()
     val text = when {
         message.image -> stringResource(Res.string.chat_image_attach)
+        message.file?.isEmojiMessage == true -> stringResource(Res.string.chat_emoji_preview)
         message.file != null -> stringResource(Res.string.chat_document)
         message.location != null -> stringResource(Res.string.chat_location_title)
         message.forwardedRecordCount != null -> stringResource(Res.string.chat_forward_preview)
@@ -1447,6 +1488,18 @@ private val DirectMessage.isSettled: Boolean
     get() = status == DirectMessageStatus.SENT || status == DirectMessageStatus.READ
 
 @Composable
+private fun ChatBubbleBackground(own: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val colors = LocalRinloColors.current
+    AppSurface(
+        modifier = modifier,
+        shape = PanelShape,
+        color = if (own) colors.primaryContainer else colors.panel,
+        contentColor = if (own) colors.onPrimaryContainer else colors.content,
+        content = content,
+    )
+}
+
+@Composable
 private fun MessageBubbleSurface(
     message: DirectMessage,
     bubbleWidth: Modifier,
@@ -1454,15 +1507,10 @@ private fun MessageBubbleSurface(
     onRetryMessage: (() -> Unit)?,
     content: @Composable () -> Unit,
 ) {
-    val colors = LocalRinloColors.current
     val bubble: @Composable () -> Unit = {
-        AppSurface(
-            modifier = bubbleWidth,
-            shape = PanelShape,
-            color = if (borderless) Color.Transparent else if (message.own) colors.primaryContainer else colors.panel,
-            contentColor = if (message.own && !borderless) colors.onPrimaryContainer else colors.content,
-            content = content,
-        )
+        // The thumbnail clips itself. A rounded parent would cut into the caption below it.
+        if (borderless) Box(bubbleWidth) { content() }
+        else ChatBubbleBackground(message.own, bubbleWidth, content)
     }
     if (message.own && message.status == DirectMessageStatus.FAILED) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1537,7 +1585,7 @@ private fun MessageBubble(
         }
         MessageSenderLabel(sender, message.timestamp, senderRole)
         MessageBubbleSurface(message, bubbleWidth, borderless, onRetryMessage) {
-            Column {
+            Column(horizontalAlignment = if (borderless && message.own) Alignment.End else Alignment.Start) {
                 if (message.replyTo != null) {
                     Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
                         QuotedMessage(quoted, quotedSender,
@@ -1644,7 +1692,7 @@ private fun MessageBubble(
                                 .padding(horizontal = 13.dp, vertical = 10.dp))
                     }
                 }
-                if (searchQuery != null && file != null && (file.visualMedia || file.isRinloVoiceClip) &&
+                if (searchQuery != null && file != null && !file.isEmojiMessage && (file.visualMedia || file.isRinloVoiceClip) &&
                     file.name != message.text && file.name.contains(searchQuery, ignoreCase = true)
                 ) {
                     AppText(highlightedHistoryText(file.name, searchQuery, onAccent = message.own && !borderless),
@@ -1652,13 +1700,17 @@ private fun MessageBubble(
                         style = RinloType.detail)
                 }
                 if ((message.image || file != null) && message.text.isNotBlank()) {
-                    val caption = linkedChatText(message.text, searchQuery.orEmpty(), onAccent = message.own && !borderless)
-                    AppText(
-                        caption, style = LocalRinloAppearance.current.chat.textSize.message,
-                        modifier = Modifier.then(if (borderless) Modifier else Modifier.fillMaxWidth())
-                            .messageTextActions(caption, messageActionsLabel, onMessageActions)
-                            .padding(horizontal = if (borderless) 0.dp else 13.dp, vertical = if (borderless) 4.dp else 10.dp),
-                    )
+                    val caption = linkedChatText(message.text, searchQuery.orEmpty(), onAccent = message.own)
+                    val text: @Composable () -> Unit = {
+                        AppText(
+                            caption, style = LocalRinloAppearance.current.chat.textSize.message,
+                            modifier = (if (borderless) Modifier else Modifier.fillMaxWidth())
+                                .messageTextActions(caption, messageActionsLabel, onMessageActions)
+                                .padding(horizontal = 13.dp, vertical = 10.dp),
+                        )
+                    }
+                    if (borderless) ChatBubbleBackground(message.own, Modifier.padding(top = 4.dp), text)
+                    else text()
                 }
             }
         }

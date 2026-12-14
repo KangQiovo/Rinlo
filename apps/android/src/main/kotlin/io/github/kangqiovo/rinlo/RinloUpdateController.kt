@@ -144,82 +144,7 @@ internal class RinloUpdateController(
     private var lastCheck: Long? = null
     private var onUpdatePage = false
 
-    fun follow(active: UpdateSession?, foreground: Boolean, viewing: Boolean) {
-        if (owner !== active || !foreground || !viewing) {
-            watcher?.cancel()
-            watcher = null
-            refresh?.cancel()
-            refresh = null
-        }
-        if (owner !== active) {
-            installer.clear()
-            operation?.cancel()
-            operation = null
-            owner = active
-            lastCheck = null
-            onUpdatePage = false
-            leftApp()
-            mutable.value = initial()
-        }
-        val entering = viewing && !onUpdatePage && foreground
-        if (!viewing || foreground) onUpdatePage = viewing
-        if (active == null || !foreground || !valid(active)) return
-        if (viewing) {
-            pendingPrompt.value = null
-            if (watcher?.isActive != true) watch(active)
-        }
-        val check = needsEntryCheck && mutable.value.autoCheck && !active.restricted
-        needsEntryCheck = false
-        val reuse = entering && reuseCatalogue
-        reuseCatalogue = false
-        if (mutable.value.busy || installer.inFlight || reuse) return
-        if (!viewing) {
-            if (check) load(active, 1, automaticVisit = entry)
-            return
-        }
-        if (entering || check && mutable.value.transfer != UpdateTransfer.READY) {
-            load(active, 1)
-            return
-        }
-        if (viewing && mutable.value.failure == UpdateFailure.PERMISSION &&
-            runCatching { canInstall() }.getOrDefault(false)) mutable.update { it.copy(failure = null) }
-        if (mutable.value.transfer == UpdateTransfer.READY) return
-        if (viewing && mutable.value.checked) return
-        val elapsed = lastCheck?.let { SystemClock.elapsedRealtime() - it }
-        if (elapsed == null || elapsed >= 3_000L) load(active, 1)
-    }
-
-    // Only the foreground updates screen observes changes. A mirror poll reads two fields, not the history.
-    private fun watch(active: UpdateSession) {
-        watcher = scope.launch {
-            var failures = 0
-            while (valid(active)) {
-                val interval = when {
-                    failures > 0 -> 30_000L * failures.coerceAtMost(4)
-                    mutable.value.origin == AndroidReleaseOrigin.GITHUB -> 60_000L
-                    mutable.value.syncing -> 6_000L
-                    else -> 15_000L
-                }
-                delay(interval)
-                val before = mutable.value
-                if (before.candidate?.local == true || !before.checked || before.busy || installer.inFlight || refresh?.isActive == true || !valid(active)) continue
-                if (before.origin == AndroidReleaseOrigin.MIRROR) {
-                    val status = try {
-                        active.status().also { failures = 0 }
-                    } catch (error: Exception) {
-                        currentCoroutineContext().ensureActive()
-                        if (mutable.value === before && discardPrivateCatalogue(active, error)) continue
-                        failures++
-                        continue
-                    }
-                    if (mutable.value !== before || !valid(active)) continue
-                    if (before.syncing != status.syncing) mutable.update { it.copy(syncing = status.syncing) }
-                    if (status.syncedAt == before.syncedAt) continue
-                }
-                load(active, 1, silent = true)
-            }
-        }
-    }
+    fun follow(active: UpdateSession?, foreground: Boolean, viewing: Boolean) = Unit
 
     private val manager = application.packageManager
     private fun canInstall() = manager.canRequestPackageInstalls()
@@ -238,64 +163,9 @@ internal class RinloUpdateController(
         namespace: String, action: UpdateAction, activity: Activity,
         openPage: ((String) -> Unit)? = null, visible: () -> Boolean,
     ) {
-        // This local device preference needs neither an authenticated feed nor permission
-        // to open an external activity. A pending read must not undo a user's change.
-        if (action is UpdateAction.AutoCheck) {
-            if (activity.isFinishing || activity.isDestroyed) return
-            preferences.edit().putBoolean("auto-check", action.enabled).apply()
-            mutable.update { it.copy(autoCheck = action.enabled) }
-            pendingPrompt.value = null
-            if (!action.enabled) {
-                reuseCatalogue = false
-                if (!onUpdatePage && operation === autoRead && autoRead?.isActive == true) {
-                    autoRead?.cancel()
-                    autoRead = null
-                    mutable.update { it.copy(checking = false) }
-                }
-            }
-            return
-        }
-        val active = owner?.takeIf { it.namespace == namespace && valid(it) && visible() } ?: return
-        refresh?.cancel()
-        refresh = null
-        val snapshot = mutable.value
-        if (action == UpdateAction.CANCEL && snapshot.transfer == UpdateTransfer.DOWNLOADING) {
-            operation?.cancel()
-            mutable.update { it.copy(transfer = transferAfterCancel, saving = null, actualSource = null, received = 0L, speed = 0L) }
-            return
-        }
-        if (snapshot.busy || installer.inFlight) return
-        when (action) {
-            is UpdateAction.ChooseSource -> if (snapshot.supportsSource(action.source)) {
-                val region = action.domesticRegion.takeIf { action.source == AndroidDownloadSource.DOMESTIC }
-                mutable.update { state ->
-                    state.copy(source = action.source, domesticRegion = region, actualSource = null,
-                        failure = state.failure.takeUnless { problem ->
-                            problem == UpdateFailure.PROXY || problem == UpdateFailure.DOWNLOAD || problem == UpdateFailure.BROWSER
-                        })
-                }
-            }
-            UpdateAction.CHECK -> load(active, 1)
-            UpdateAction.MORE -> snapshot.nextPage?.let { load(active, it) }
-            UpdateAction.DOWNLOAD -> snapshot.candidate?.let { download(active, it) }
-            is UpdateAction.SaveRelease -> download(active, action.target, saveOnly = true)
-            is UpdateAction.InstallRelease -> {
-                val target = action.target
-                if (target !in snapshot.installable) return
-                if (target == snapshot.candidate && snapshot.transfer == UpdateTransfer.READY) install(active, target)
-                else download(active, target)
-            }
-            is UpdateAction.GitHub -> return
-            UpdateAction.CANCEL, is UpdateAction.AutoCheck -> Unit
-            UpdateAction.INSTALL, UpdateAction.SETTINGS -> {
-                if (snapshot.transfer != UpdateTransfer.READY) return
-                snapshot.candidate?.let { install(active, it) }
-            }
-        }
+        return
     }
 
-    /** No Android window is opened while backgrounded, during a call or under another owner.
-     * The ViewModel holds the pending file only. Rotation creates a fresh collector, never a stale Activity. */
     suspend fun serveInstaller(
         active: UpdateSession,
         activity: ComponentActivity,
@@ -435,10 +305,12 @@ internal class RinloUpdateController(
                     syncing = syncing, pages = loadedPage, source = previous.source,
                     transfer = if (ready) UpdateTransfer.READY else UpdateTransfer.IDLE, installable = installable,
                 )
-                val source = updated.routeFor(candidate ?: offer)
+                val routes = mutable.value
+                val source = if ((silent || page > 1) && updated.supportsSource(routes.source, null))
+                    routes.source else updated.routeFor(candidate ?: offer)
                 mutable.value = updated.copy(
                     source = source,
-                    domesticRegion = previous.domesticRegion.takeIf { source == AndroidDownloadSource.DOMESTIC },
+                    domesticRegion = routes.domesticRegion.takeIf { source == AndroidDownloadSource.DOMESTIC },
                     failure = previous.failure.takeIf {
                         silent && previous.candidate == candidate && it != UpdateFailure.FETCH && it != UpdateFailure.LIMIT
                     },
@@ -458,13 +330,6 @@ internal class RinloUpdateController(
             operation = task
             autoRead = task.takeIf { automaticVisit != null }
         }
-    }
-
-    private fun AppUpdateState.routeFor(target: UpdateCandidate?): AndroidDownloadSource = when {
-        supportsSource(source, target) -> source
-        supportsSource(AndroidDownloadSource.GITHUB, target) && !supportsSource(AndroidDownloadSource.RINLO, target) ->
-            AndroidDownloadSource.GITHUB
-        else -> AndroidDownloadSource.RINLO
     }
 
     private sealed interface DownloadResult {

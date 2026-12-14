@@ -64,7 +64,11 @@ sealed interface UpdateAction {
     data object INSTALL : UpdateAction
     data object SETTINGS : UpdateAction
     data class AutoCheck(val enabled: Boolean) : UpdateAction
-    data class ChooseSource(val source: AndroidDownloadSource, val domesticRegion: String? = null) : UpdateAction
+    data class ChooseSource(
+        val source: AndroidDownloadSource,
+        val domesticRegion: String? = null,
+        val target: UpdateCandidate? = null,
+    ) : UpdateAction
     data class SaveRelease(val target: UpdateCandidate) : UpdateAction
     data class InstallRelease(val target: UpdateCandidate) : UpdateAction
     data class GitHub(val tag: String) : UpdateAction
@@ -107,6 +111,14 @@ data class AppUpdateState(
         }
         if (source == AndroidDownloadSource.RINLO && target == null && releases.isEmpty()) return true
         return target?.let { available(it.asset) } ?: releases.any { release -> release.assets.any(::available) }
+    }
+
+    /** Keep the selected source and the actual download in sync across different releases. */
+    fun routeFor(target: UpdateCandidate?): AndroidDownloadSource = when {
+        supportsSource(source, target) -> source
+        supportsSource(AndroidDownloadSource.GITHUB, target) && !supportsSource(AndroidDownloadSource.RINLO, target) ->
+            AndroidDownloadSource.GITHUB
+        else -> AndroidDownloadSource.RINLO
     }
 
     val busy get() = checking || loadingMore || transfer == UpdateTransfer.DOWNLOADING || transfer == UpdateTransfer.VERIFYING
@@ -181,12 +193,26 @@ internal fun AndroidDownloadSource.description(state: AppUpdateState): StringRes
 }
 
 private fun AndroidReleaseAsset.domesticDescription(): StringResource = when {
+    publicTag != null -> Res.string.update_public_routes_detail
     !mirrored -> Res.string.update_domestic_live
     domestic == DomesticMirror.UNCONFIGURED -> Res.string.update_domestic_unavailable
     domestic == DomesticMirror.UNAVAILABLE -> Res.string.update_domestic_missing
     domestic == DomesticMirror.UNCHECKED -> Res.string.update_domestic_check
     else -> Res.string.update_domestic_detail
 }
+
+@Composable
+private fun AppUpdateState.sourceCaption(target: UpdateCandidate): String {
+    val route = routeFor(target)
+    if (route != AndroidDownloadSource.DOMESTIC || target.asset.publicTag == null) {
+        return stringResource(route.label)
+    }
+    val region = domesticRegion?.takeIf { target.asset.domesticRegions[it].selectable() }
+    return stringResource(Res.string.update_public_routes) + " | " +
+        (region ?: stringResource(Res.string.update_regions_auto))
+}
+
+internal fun DomesticMirror?.selectable() = this == DomesticMirror.AVAILABLE || this == DomesticMirror.UNCHECKED
 
 @Composable
 internal expect fun UpdateChannelChoices(options: List<String>, selected: Int, onSelect: (Int) -> Unit)
@@ -287,7 +313,10 @@ internal fun AppUpdatePage(
                             if (state.syncing) AppText(stringResource(Res.string.update_syncing),
                                 Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                                 style = RinloType.detail, color = colors.primary)
-                            if (displayed != null && state.source == AndroidDownloadSource.DOMESTIC &&
+                            if (displayed?.asset?.publicTag != null && state.transfer == UpdateTransfer.IDLE) {
+                                AppText(stringResource(Res.string.update_source_value, state.sourceCaption(displayed)),
+                                    Modifier.padding(top = 10.dp), style = RinloType.detail, color = colors.muted)
+                            } else if (displayed != null && state.source == AndroidDownloadSource.DOMESTIC &&
                                 !displayed.asset.canTryDomestic && state.transfer == UpdateTransfer.IDLE) {
                                 AppText(stringResource(state.source.description(state)), Modifier.padding(top = 10.dp),
                                     style = RinloType.detail, color = colors.muted)
@@ -348,20 +377,38 @@ internal fun AppUpdatePage(
             }
         }
     }
+    DownloadSourceDialog(updates, choosingSource, onDismiss = dismissPanel)
+}
+
+@Composable
+private fun DownloadSourceDialog(
+    updates: AppUpdates, show: Boolean, target: UpdateCandidate? = null, onDismiss: () -> Unit,
+) {
+    val state = updates.state
+    val selected = target ?: state.candidate ?: state.downloadOffer
+    // An archived APK can support different routes from the current upgrade.
+    // Keep the same rows underneath the closing animation as well.
+    var lastAsset by remember { mutableStateOf<UpdateCandidate?>(null) }
+    if (show) SideEffect { lastAsset = selected }
+    val displayed = if (show) selected else lastAsset
+    val options = state.copy(candidate = displayed, source = state.routeFor(displayed))
     RinloDialog(
-        show = choosingSource,
+        show = show,
         title = stringResource(Res.string.update_source),
         placement = DialogPlacement.Bottom,
         scrollContent = true,
-        onDismiss = dismissPanel,
+        translucentGlass = true,
+        onDismiss = onDismiss,
     ) {
-        UpdateSourceOptions(state) { source, region ->
-            if (!state.busy && state.supportsSource(source)) {
-                if (source != state.source || region != state.domesticRegion) run(UpdateAction.ChooseSource(source, region))
-                dismissPanel()
+        UpdateSourceOptions(options) { source, region ->
+            if (show && !options.busy && options.supportsSource(source)) {
+                if (source != state.source || region != state.domesticRegion) {
+                    updates.onAction(UpdateAction.ChooseSource(source, region, target))
+                }
+                onDismiss()
             }
         }
-        RinloDialogAction(stringResource(Res.string.nickname_cancel), dismissPanel, modifier = Modifier.fillMaxWidth())
+        RinloDialogAction(stringResource(Res.string.nickname_cancel), onDismiss, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -384,6 +431,7 @@ private fun TransferStatus(state: AppUpdateState) {
                 stringResource(Res.string.update_domestic_fallback, stringResource(source.label))
             source == AndroidDownloadSource.RINLO && state.source == AndroidDownloadSource.PROXY ->
                 stringResource(Res.string.update_relay_cached)
+            source == AndroidDownloadSource.DOMESTIC -> state.sourceCaption(current)
             else -> stringResource(source.label)
         }
         AppText(label, Modifier.padding(top = 12.dp, bottom = 4.dp),
@@ -414,6 +462,17 @@ internal fun ReleaseHistory(
     // row would move the new selection out of the viewport.
     var expanded by rememberSaveable { mutableStateOf(listOfNotNull(initialTag)) }
     var confirm by remember { mutableStateOf<UpdateAction.GitHub?>(null) }
+    var sourceSelection by remember { mutableStateOf<UpdateCandidate?>(null) }
+    // A background refresh of the notes or another release must not dismiss a
+    // picker. Rebind it to the live catalogue only while this APK still exists.
+    val sourceTarget = remember(state.releases, sourceSelection) {
+        sourceSelection?.let { choice ->
+            val row = state.releases.firstOrNull { it.tag == choice.release.tag } ?: return@let null
+            row.assets.firstOrNull { it.id == choice.asset.id && it.sha256 == choice.asset.sha256 }
+                ?.let { UpdateCandidate(row, it) }
+        }
+    }
+    if (sourceSelection != null && sourceTarget == null) SideEffect { sourceSelection = null }
     val matching = remember(state.releases, filter) {
         state.releases.filter { filter == 0 || it.debug == (filter == 2) }
     }
@@ -492,6 +551,12 @@ internal fun ReleaseHistory(
                                                     style = RinloType.detail, color = colors.muted)
                                             }
                                         }
+                                        SettingsRow(
+                                            title = stringResource(Res.string.update_source),
+                                            summary = state.sourceCaption(candidate),
+                                            enabled = !state.busy,
+                                            onClick = { sourceSelection = candidate },
+                                        )
                                         if (candidate in state.installable || candidate == state.candidate) {
                                             val ready = candidate == state.candidate && state.transfer == UpdateTransfer.READY
                                             AppButton(
@@ -521,8 +586,9 @@ internal fun ReleaseHistory(
                                             primary = candidate !in state.installable,
                                         )
                                     }
-                                    if (externalLinks) AppButton(stringResource(Res.string.update_original),
-                                        { confirm = UpdateAction.GitHub(release.tag) }, Modifier.fillMaxWidth(),
+                                    val publicTag = release.assets.firstNotNullOfOrNull { it.publicTag }
+                                    if (externalLinks && publicTag != null) AppButton(stringResource(Res.string.update_original),
+                                        { confirm = UpdateAction.GitHub(publicTag) }, Modifier.fillMaxWidth(),
                                         enabled = !state.busy, primary = false)
                                 }
                             }
@@ -541,12 +607,13 @@ internal fun ReleaseHistory(
             }
         }
     }
+    DownloadSourceDialog(updates, sourceTarget != null, sourceTarget) { sourceSelection = null }
     val label = stringResource(Res.string.update_open_github)
     val prompt = confirm
     RinloDialog(
         show = prompt != null, onDismiss = { confirm = null }, title = label,
         summary = prompt?.let { it.tag + "\n" + stringResource(Res.string.update_github_access) },
-        scrollContent = true, placement = DialogPlacement.Bottom,
+        scrollContent = true, placement = DialogPlacement.Bottom, translucentGlass = true,
     ) {
         RinloDialogAction(label, onClick = { confirm = null; prompt?.let(run) },
             primary = true, enabled = !state.busy, modifier = Modifier.fillMaxWidth())

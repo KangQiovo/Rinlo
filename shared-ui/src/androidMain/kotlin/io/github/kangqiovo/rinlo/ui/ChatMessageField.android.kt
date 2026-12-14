@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** Keep selection and unfinished IME candidates in this editor only, never in saved drafts. */
 @Composable
 internal actual fun ChatMessageField(
+    emojiInput: ChatEmojiInput,
     session: String,
     roomId: String,
     value: String,
@@ -61,6 +63,15 @@ internal actual fun ChatMessageField(
         val changed = next.text != editing.text
         editing = next
         if (changed) changeDraft(next.text)
+    }
+    // Keep IME selection private to the editor. Insert at the live cursor, including repeated taps
+    // before the next frame, and replace a selection just as a keyboard would.
+    DisposableEffect(emojiInput) {
+        emojiInput.insert = { glyph ->
+            val at = editing.selection.min
+            edit(TextFieldValue(editing.text.replaceRange(at, editing.selection.max, glyph), TextRange(at + glyph.length)))
+        }
+        onDispose { emojiInput.insert = null }
     }
     // A keyboard can commit text and send before Compose renders the next frame.
     // Read the current edit here, not a button visibility flag from an earlier frame.

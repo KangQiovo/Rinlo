@@ -3,6 +3,7 @@ package io.github.kangqiovo.rinlo.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,11 +43,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -70,6 +75,7 @@ import top.yukonga.miuix.kmp.glass.glassSurface
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -96,10 +102,30 @@ internal actual fun WebPreviewFrame(
         open = false
         action()
     }
-    val backdrop = if (glass) rememberLayerBackdrop(backgroundColor = colors.background) else null
+    // The popup and UA dialog extend well beyond the toolbar. Miuix needs a sample at
+    // every window coordinate, but Chromium is a separate native view. Draw the theme
+    // gradient into the glass underlay only, never over the document or its sign-in form.
+    val chrome = remember(colors.background, colors.panel, colors.primary) {
+        val tint = colors.primary.copy(alpha = .09f)
+        Brush.horizontalGradient(listOf(tint, colors.background, colors.panel, tint))
+    }
+    val backdrop = if (glass) rememberLayerBackdrop(
+        backgroundColor = colors.background,
+        onDrawUnderlay = {
+            drawRect(colors.background)
+            drawRect(chrome)
+        },
+    ) else null
+    // Native WebView pixels cannot be blurred by the Compose layer. Even with blur disabled,
+    // give the whole menu/dialog (including gaps and title) a readable tint. Do not alter
+    // the user's toolbar opacity or put a permanent overlay over the browser.
+    val overlays = remember(appearance) {
+        appearance.copy(glass = appearance.glass.copy(tintOpacity = RinloGlassAppearance.TintRange.last))
+    }
     CompositionLocalProvider(LocalPageBackdrop provides backdrop) {
         Scaffold(containerColor = Color.Transparent) { _ ->
             Box(Modifier.fillMaxSize()) {
+                if (backdrop != null) Box(Modifier.matchParentSize().layerBackdrop(backdrop))
                 // Web content reaches the gesture edge. Reserve space for actual system
                 // buttons and the IME, without painting an extra strip below the page.
                 Column(
@@ -108,13 +134,7 @@ internal actual fun WebPreviewFrame(
                         .imePadding(),
                 ) {
                     Box(Modifier.fillMaxWidth().background(colors.background)) {
-                        // Sample only the toolbar. The native Chromium surface below it must stay
-                        // transparent to the Compose layer, including while a popup is animating.
-                        if (backdrop != null) {
-                            val tint = colors.primary.copy(alpha = .09f)
-                            Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(colors.background)
-                                .background(Brush.horizontalGradient(listOf(tint, colors.background, colors.panel, tint))))
-                        }
+                        if (backdrop != null) Box(Modifier.matchParentSize().background(chrome))
                         Row(
                             Modifier.fillMaxWidth()
                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -150,14 +170,16 @@ internal actual fun WebPreviewFrame(
                         )
                     }
                     Box(Modifier.fillMaxWidth().weight(1f)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { content(open) }
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+                        CompositionLocalProvider(LocalRinloAppearance provides overlays) { content(open) }
+                    }
                 }
                 val width = (206 * LocalDensity.current.fontScale).coerceIn(176f, 288f).dp
                 GlassPopup(
                     show = open, onDismissRequest = { open = false },
                     anchorBounds = anchor, backdrop = backdrop, sizing = GlassPopupSizing(minWidth = width),
                     visuals = GlassPopupDefaults.visuals(
-                        material = appearance.glass.material(GlassPopupDefaults.material(), colors.panel),
+                        material = overlays.glass.material(GlassPopupDefaults.material(), colors.panel),
                         stroke = appearance.glass.stroke(GlassPopupDefaults.stroke()),
                     ),
                 ) {
@@ -206,6 +228,36 @@ internal actual fun DiagnosticAddressField(
 }
 
 @Composable
+internal actual fun WebAgentInput(
+    value: String, onChange: (String) -> Unit, invalid: Boolean, onSubmit: () -> Unit,
+) {
+    val colors = LocalRinloColors.current
+    val label = stringResource(Res.string.chat_web_agent_custom)
+    val hint = stringResource(Res.string.chat_web_agent_hint)
+    GlassTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("rinlo-web-custom-agent")
+            .semantics { contentDescription = label; if (invalid) error(hint) },
+        label = label,
+        singleLine = true,
+        textStyle = RinloType.detail.copy(textDirection = TextDirection.Ltr, color = colors.content),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+        cornerRadius = 24.dp,
+        colors = GlassTextFieldDefaults.textFieldColors(
+            backgroundColor = colors.panel.copy(alpha = .36f),
+            labelColor = if (invalid) colors.error else colors.muted,
+            borderColor = if (invalid) colors.error else colors.primary,
+        ),
+    )
+    Text(hint, Modifier.fillMaxWidth().padding(horizontal = 4.dp), style = RinloType.detail,
+        color = if (invalid) colors.error else colors.muted)
+}
+
+@Composable
 private fun ReturnSymbol() {
     val ink = LocalRinloColors.current.primary
     Canvas(Modifier.size(24.dp)) {
@@ -226,9 +278,18 @@ private fun ReturnSymbol() {
 @Composable
 internal actual fun WebAgentChoice(label: String, checked: Boolean, onClick: () -> Unit) {
     val colors = LocalRinloColors.current
-    val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { selected = checked }
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .then(if (checked) Modifier.background(colors.primary.copy(alpha = .12f), CircleShape)
+            .border(1.dp, colors.primary.copy(alpha = .48f), CircleShape) else Modifier)
+        .semantics { selected = checked; role = Role.RadioButton }
     val text: @Composable () -> Unit = {
-        Text(label, style = MiuixTheme.textStyles.button, color = if (checked) colors.error else colors.content)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(label, modifier = Modifier.padding(horizontal = 26.dp),
+                style = MiuixTheme.textStyles.button.copy(textAlign = TextAlign.Center),
+                color = if (checked) colors.primary else colors.content)
+            if (checked) Icon(rememberSymbolPainter(MiuixIcons.Symbol.Ok), null,
+                Modifier.align(Alignment.CenterEnd).size(22.dp), colors.primary)
+        }
     }
     if (LocalPageBackdrop.current != null) {
         GlassDialogButton(onClick = onClick, modifier = modifier, role = GlassDialogButtonRole.Normal, cornerRadius = 26.dp) { text() }

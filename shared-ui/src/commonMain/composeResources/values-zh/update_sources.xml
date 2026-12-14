@@ -23,4 +23,8 @@
     <string name="update_region_nanjing">南京</string>
     <string name="update_region_fuzhou">福州</string>
     <string name="update_region_wuhan">武汉</string>
+    <string name="update_public_routes">此版本不提供应用内更新。</string>
+    <string name="update_public_routes_detail">此版本不提供应用内更新。</string>
+    <string name="update_public_github">此版本不提供应用内更新。</string>
+    <string name="update_source_value">下载源 | %1$s</string>
 </resources>

@@ -1055,7 +1055,8 @@ internal class MatrixDirectChat(
             // A large encrypted attachment can outlive a role or policy change.
             checkGroupUpload()
             val aiCaption = aiGenerated && caption.isNotBlank()
-            val mediaFormat = mediaFormat(details.originalMedia && details.visualMedia, aiCaption)
+            val mediaFormat = mediaFormat(details.originalMedia && details.visualMedia, aiCaption,
+                emojiMessage = details.isEmojiMessage && caption.isEmpty() && !aiGenerated)
             suspend fun queue() = sdk.room.sendMessage(roomId) {
                 content(file.copy(relatesTo = reply, mentions = Mentions(), format = mediaFormat,
                     formattedBody = file.body.takeIf { mediaFormat != null }))
@@ -1910,7 +1911,7 @@ internal fun RoomOutboxMessage<*>.queuedChatContent(attachmentOnly: Boolean = fa
     if (isDraft) null else content.directContent()?.takeIf { !attachmentOnly || it is FileMessage || it is Image }
 
 private fun Any?.directContent(): RoomMessageEventContent? = when (this) {
-    is Text -> takeUnless { format == ContactBundleFormat }
+    is Text -> takeUnless { isForwardBundle }
     is Image -> takeIf(Image::isEncryptedImage)
     is FileMessage -> takeIf { chatFileDetails() != null }
     is MatrixLocation -> takeIf { validatedLocation() != null }

@@ -10,8 +10,10 @@
     <string name="about_source_date">原始碼日期</string>
     <string name="about_build_time">建置時間</string>
     <string name="about_channel">組建管道</string>
-    <string name="about_channel_debug">偵錯版</string>
-    <string name="about_channel_release">Rinlo Source</string>
+    <string name="about_channel_debug">Debug</string>
+    <string name="about_channel_rc">RC</string>
+    <string name="about_channel_beta">Beta</string>
+    <string name="about_channel_release">Release</string>
     <string name="about_unknown">沒有可用資訊</string>
     <string name="about_acknowledgements">開放原始碼與第三方致謝</string>
     <string name="about_open_source">開放原始碼專案與標準</string>

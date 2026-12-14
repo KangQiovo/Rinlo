@@ -13,11 +13,13 @@ internal const val RinloAiFormat = "io.github.kangqiovo.rinlo.ai.v1"
 // These describe the sender's choice only. No EXIF values or local file paths go into the caption.
 private const val OriginalMedia = "io.github.kangqiovo.rinlo.original.v1"
 private const val OriginalMediaWithAiCaption = "io.github.kangqiovo.rinlo.original.ai.v1"
+internal const val EmojiMessageFormat = "io.github.kangqiovo.rinlo.emoji.v1"
 
-internal fun mediaFormat(original: Boolean, aiCaption: Boolean): String? = when {
+internal fun mediaFormat(original: Boolean, aiCaption: Boolean, emojiMessage: Boolean = false): String? = when {
     original && aiCaption -> OriginalMediaWithAiCaption
     original -> OriginalMedia
     aiCaption -> RinloAiFormat
+    emojiMessage -> EmojiMessageFormat
     else -> null
 }
 

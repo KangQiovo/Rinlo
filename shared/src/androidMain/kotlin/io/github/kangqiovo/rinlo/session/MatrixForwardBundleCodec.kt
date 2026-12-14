@@ -54,6 +54,8 @@ internal const val MatrixForwardBundleMediaLimit = 64L * 1024 * 1024
 private const val MatrixForwardBundleJsonLimit = 24_576
 private const val MatrixForwardBundleType = "io.github.kangqiovo.rinlo.forward.v1"
 internal const val ContactBundleFormat = "io.github.kangqiovo.rinlo.forward.v2"
+internal const val EmojiBundleFormat = "io.github.kangqiovo.rinlo.forward.v3"
+internal val Text.isForwardBundle: Boolean get() = format == ContactBundleFormat || format == EmojiBundleFormat
 private const val ForwardedMessagesFallback = "Forwarded messages"
 private const val ForwardBundleLastTimestamp = 253_402_300_799_999L // End of year 9999 UTC.
 private val BundleRootFields = setOf("body", "msgtype", "records")
@@ -65,11 +67,11 @@ private val BundleMediaKinds = ForwardMediaKind.entries.associateBy { it.name.lo
 /** Handles only the bounded format carried inside an authorized, decrypted room event. */
 internal object MatrixForwardBundleCodec {
     // Legacy readers reject an entire v1 transcript for one unknown row. Keep v1
-    // unchanged for ordinary bundles. A card bundle travels in an encrypted m.text
+    // unchanged for ordinary bundles. Card and emoji bundles travel in an encrypted m.text
     // with a readable fallback. Only the explicit format can carry structured rows.
     fun encode(entries: List<ForwardBundleEntry>, serverName: String): RoomMessageEventContent? {
         if (!entries.isValidForwardBundle(serverName)) return null
-        val summary = entries.cardSummary()
+        val summary = entries.fallback()
         val raw = buildJsonObject {
             if (summary == null) {
                 put("msgtype", MatrixForwardBundleType)
@@ -79,7 +81,7 @@ internal object MatrixForwardBundleCodec {
         }
         if (!raw.hasBoundedShape()) return null
         if (summary == null) return Unknown(type = MatrixForwardBundleType, body = ForwardedMessagesFallback, raw = raw)
-        val message = Text(body = summary, format = ContactBundleFormat, formattedBody = raw.toString(), mentions = Mentions())
+        val message = Text(body = summary.second, format = summary.first, formattedBody = raw.toString(), mentions = Mentions())
         // Include JSON escaping and the fallback when reserving space before uploading media.
         return message.takeIf {
             Json.encodeToString(RoomMessageEventContent.serializer(), it).encodeToByteArray().size <= MatrixForwardBundleJsonLimit
@@ -96,7 +98,7 @@ internal object MatrixForwardBundleCodec {
                 content.raw
             }
             is Text -> {
-                if (content.format != ContactBundleFormat || content.externalUrl != null || content.relatesTo != null) return null
+                if (!content.isForwardBundle || content.externalUrl != null || content.relatesTo != null) return null
                 val payload = content.formattedBody?.takeIf { it.length <= MatrixForwardBundleJsonLimit } ?: return null
                 val parsed = try { Json.parseToJsonElement(payload) as? JsonObject } catch (_: IllegalArgumentException) { null }
                 parsed?.takeIf { it.keys == setOf("records") } ?: return null
@@ -108,13 +110,17 @@ internal object MatrixForwardBundleCodec {
         if (records.size !in 1..MatrixForwardBundleItemLimit) return null
         val entries = records.map { (it as? JsonObject)?.readEntry(serverName) ?: return null }
         if (!entries.isValidForwardBundle(serverName)) return null
-        if (entries.cardSummary() != (content as? Text)?.body) return null
+        if (entries.fallback() != (content as? Text)?.let { it.format to it.body }) return null
         return entries
     }
 
-    private fun List<ForwardBundleEntry>.cardSummary(): String? {
+    private fun List<ForwardBundleEntry>.fallback(): Pair<String, String>? {
+        // A v2 client would discard a new row type in a known format. Use a
+        // distinct format so it can still display the ordinary text fallback.
+        if (any { (it.content as? ForwardBundleContent.Media)?.details?.isEmojiMessage == true })
+            return EmojiBundleFormat to "[转发消息] [表情消息]\n请更新 Rinlo 查看完整记录"
         val first = firstNotNullOfOrNull { (it.content as? ForwardBundleContent.Text)?.contactCard } ?: return null
-        return "[转发消息] 联系人名片「${first.nickname}」\n请更新 Rinlo 查看完整记录"
+        return ContactBundleFormat to "[转发消息] 联系人名片「${first.nickname}」\n请更新 Rinlo 查看完整记录"
     }
 }
 
@@ -161,6 +167,11 @@ private fun List<ForwardBundleEntry>.isValidForwardBundle(serverName: String): B
 
 private fun ForwardBundleContent.Media.isValidMedia(serverName: String): Boolean {
     val size = details.size ?: return false
+    if (details.isEmojiMessage) {
+        val expected = if (details.mimeType == "image/gif") ForwardMediaKind.Gif else ForwardMediaKind.File
+        if (kind != expected || !ChatFileDetails.validEmoji(details.mimeType, size) ||
+            caption.isNotEmpty() || aiGenerated || poster != null) return false
+    }
     val limit = if (kind == ForwardMediaKind.Photo) ChatImageLimit.toLong() else ChatFileLimit
     if ((aiGenerated && caption.isBlank()) || size !in 0..limit || (size == 0L && kind != ForwardMediaKind.File) ||
         !caption.isForwardBundleText() || details.name != safeChatFileName(details.name) ||
@@ -200,7 +211,11 @@ private fun ForwardBundleContent.wireContent() = buildJsonObject {
             put("geoUri", message.location.geoUri())
         }
         is ForwardBundleContent.Media -> {
-            put("type", if (message.aiGenerated) "ai.media" else "media")
+            put("type", when {
+                message.details.isEmojiMessage -> "emoji.media"
+                message.aiGenerated -> "ai.media"
+                else -> "media"
+            })
             put("kind", message.kind.name.lowercase())
             put("caption", message.caption)
             put("fileName", message.details.name)
@@ -244,7 +259,7 @@ private fun JsonObject.readContent(serverName: String): ForwardBundleContent? = 
         val location = string("geoUri")?.let(DirectLocation::fromGeoUri)
         if (label != null && location != null) ForwardBundleContent.Position(label, location) else null
     } else null
-    "media", "ai.media" -> readMedia()
+    "media", "ai.media", "emoji.media" -> readMedia()
     else -> null
 }
 
@@ -274,7 +289,8 @@ private fun JsonObject.readMedia(): ForwardBundleContent.Media? {
     } else null
     val aiGenerated = string("type") == "ai.media"
     if (aiGenerated && caption.isBlank()) return null
-    return ForwardBundleContent.Media(kind, caption, ChatFileDetails(name, mime, size), descriptor,
+    val details = ChatFileDetails(name, mime, size, isEmojiMessage = string("type") == "emoji.media")
+    return ForwardBundleContent.Media(kind, caption, details, descriptor,
         width, height, duration, poster, aiGenerated)
 }
 

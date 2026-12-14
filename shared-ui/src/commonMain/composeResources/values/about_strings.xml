@@ -11,7 +11,9 @@
     <string name="about_build_time">Build time</string>
     <string name="about_channel">Build channel</string>
     <string name="about_channel_debug">Debug</string>
-    <string name="about_channel_release">Rinlo Source</string>
+    <string name="about_channel_rc">RC</string>
+    <string name="about_channel_beta">Beta</string>
+    <string name="about_channel_release">Release</string>
     <string name="about_unknown">Unavailable</string>
     <string name="about_acknowledgements">Open-source and third-party credits</string>
     <string name="about_open_source">Open-source projects and standards</string>

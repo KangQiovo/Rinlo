@@ -24,6 +24,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,7 +44,7 @@ import org.jetbrains.compose.resources.stringResource
 
 internal enum class ComposerSymbol {
     Send, Photo, Camera, Location, Video, File, ContactCard,
-    VoiceMode, Call, VoiceClip, Microphone, Keyboard,
+    VoiceMode, Call, VoiceClip, Microphone, Keyboard, Emoji,
 }
 
 @Composable
@@ -88,6 +93,7 @@ internal expect fun ComposerSurface(expanded: Boolean, content: @Composable () -
 private data class ComposerTool(val label: StringResource, val symbol: ComposerSymbol, val run: () -> Unit)
 
 internal val ComposerButtonSize = 48.dp
+internal fun composerButtonGap(width: Dp) = if (width < 332.dp) 4.dp else 8.dp
 private const val ToolColumns = 3
 
 private class ToolGridSize(captionHeight: Dp, compact: Boolean) {
@@ -104,6 +110,7 @@ private class ToolGridSize(captionHeight: Dp, compact: Boolean) {
 
 @Composable
 internal expect fun ChatMessageField(
+    emojiInput: ChatEmojiInput,
     session: String,
     roomId: String,
     value: String,
@@ -131,6 +138,10 @@ internal fun ChatComposerTools(
     onOpenCalls: (() -> Unit)?,
     onChooseFile: (() -> Unit)?,
     onChooseContactCard: (() -> Unit)?,
+    emojiInput: ChatEmojiInput,
+    loadNotoEmoji: (suspend (String) -> ByteArray?)?,
+    onSendNotoEmoji: ((String, Boolean) -> Unit)?,
+    emojiAsText: Boolean,
     onOpenVoice: (() -> Unit)?,
     voice: ChatVoiceUiState?,
     voiceActions: ChatVoiceActions?,
@@ -158,10 +169,15 @@ internal fun ChatComposerTools(
     val hasKeyboard = (prefs.enterToSend || prefs.ctrlEnterToSend) && hasHardwareTypingKeyboard()
     val showSendButton = !hasKeyboard || !prefs.enterToSend
     val showVoice = voice != null && voiceActions != null
-    val showTools = !showVoice && expanded && showTray && tools.isNotEmpty()
+    // One tray owner so scrolling, Back, the IME and voice mode dismiss either panel.
+    var emojiRequested by remember(emojiInput) { mutableStateOf(false) }
+    val emojiOpen = emojiRequested && expanded && !showVoice && onSendNotoEmoji != null
+    if (emojiRequested && !emojiOpen) SideEffect { emojiRequested = false }
+    val showEmoji = emojiOpen && showTray
+    val showTools = !emojiOpen && !showVoice && expanded && showTray && tools.isNotEmpty()
     // The button can move between voice and keyboard rows, or be remeasured as the IME leaves.
     // Keep one reversible animation above both rows, independent of the tray's visibility delay.
-    val open = expanded && !showVoice
+    val open = expanded && !showVoice && !emojiOpen
     val turn = animateFloatAsState(
         targetValue = if (open) 1f else 0f,
         animationSpec = tween(if (seamless) 285 else 210),
@@ -173,6 +189,7 @@ internal fun ChatComposerTools(
             label = stringResource(if (open) Res.string.chat_tools_collapse else Res.string.chat_tools_expand),
             enabled = available || open,
         ) {
+            emojiRequested = false
             if (showVoice) onCloseVoice()
             onExpandedChange(!open)
         }
@@ -186,16 +203,17 @@ internal fun ChatComposerTools(
     ComposerSurface(expanded = expanded || voice != null && voice.phase != ChatVoicePhase.READY) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
             val density = LocalDensity.current
-            val gap = if (maxWidth < 300.dp) 4.dp else 8.dp
+            val gap = composerButtonGap(maxWidth)
             val leading = if (onOpenVoice != null) ComposerButtonSize + gap else 0.dp
             val toggle = if (tools.isNotEmpty()) ComposerButtonSize + gap else 0.dp
             val send = if (showSendButton) ComposerButtonSize + gap else 0.dp
-            val trailing = toggle + if (canSend) send else 0.dp
+            val emoji = if (onSendNotoEmoji != null) ComposerButtonSize + gap else 0.dp
+            val trailing = toggle + emoji + if (canSend) send else 0.dp
             val scrollButtons = maxWidth < leading + trailing
             val editorType = prefs.textSize.message
             val minimumEditor = 48.dp + with(density) { editorType.fontSize.toDp() } * 3
             // Include Send before the first keystroke: typing must not move the editor to a different row.
-            val stacked = maxWidth < leading + toggle + send + minimumEditor
+            val stacked = maxWidth < leading + toggle + emoji + send + minimumEditor
             val controlsBelow = if (stacked) ComposerButtonSize + gap else 0.dp
             val preferredBar = controlsBelow + maxOf(60.dp, 36.dp + with(density) { editorType.lineHeight.toDp() })
             // A landscape IME can leave just one line between the title and keyboard.
@@ -208,9 +226,12 @@ internal fun ChatComposerTools(
             val regular = ToolGridSize(caption, compact = false)
             val grid = if (available < minimumBar + regular.height(rows)) ToolGridSize(caption, compact = true) else regular
             // On very short windows the whole composer can scroll. Do not steal recording drag gestures.
-            val scrollTogether = !showVoice && available < minimumBar + grid.height(if (showTools) 1 else 0)
+            val emojiHeight = (available - minimumBar).coerceIn(160.dp, 300.dp)
+            val required = if (showEmoji) emojiHeight else grid.height(if (showTools) 1 else 0)
+            val scrollTogether = !showVoice && available < minimumBar + required
             val scroll = if (scrollTogether) Modifier.verticalScroll(rememberScrollState()) else Modifier
-            val barHeight = if (showVoice) available else maxOf(minimumBar, available - grid.height(if (showTools) rows else 0))
+            val trayHeight = if (showEmoji) emojiHeight else grid.height(if (showTools) rows else 0)
+            val barHeight = if (showVoice) available else maxOf(minimumBar, available - trayHeight)
             Column(Modifier.fillMaxWidth().padding(vertical = inset).then(scroll)) {
                 Box(
                     Modifier.fillMaxWidth().heightIn(max = barHeight).animateContentSize(tween(195), alignment = Alignment.BottomCenter)
@@ -260,18 +281,37 @@ internal fun ChatComposerTools(
                             }
                             if (!scrollButtons) Spacer(Modifier.weight(1f))
                             if (showSendButton && canSend) ComposerIconButton(ComposerSymbol.Send, stringResource(Res.string.chat_send), true, onSend)
+                            if (onSendNotoEmoji != null) ComposerIconButton(
+                                ComposerSymbol.Emoji,
+                                stringResource(if (emojiOpen) Res.string.emoji_collapse else Res.string.emoji_open),
+                                enabled || emojiOpen,
+                            ) {
+                                emojiRequested = !emojiOpen
+                                onExpandedChange(!emojiOpen)
+                            }
                             if (tools.isNotEmpty()) toggleButton(enabled)
                         }
                     }
                 }
                 AnimatedVisibility(
-                    visible = showTools,
+                    visible = showTools || showEmoji,
                     enter = expandVertically(tween(if (seamless) 275 else 180), expandFrom = Alignment.Top) +
                         fadeIn(tween(145, delayMillis = 45)),
                     exit = shrinkVertically(tween(if (seamless) 235 else 160), shrinkTowards = Alignment.Top) +
                         fadeOut(tween(145)),
                 ) {
-                    ComposerToolGrid(tools, enabled, grid) { tool ->
+                    // During the exit transition keep the outgoing panel in place with its
+                    // interactions disabled, so a closing emoji grid never flashes the tools.
+                    var lastWasEmoji by remember { mutableStateOf(showEmoji) }
+                    if ((showEmoji || showTools) && lastWasEmoji != showEmoji) {
+                        SideEffect { lastWasEmoji = showEmoji }
+                    }
+                    if ((showEmoji || !showTools && lastWasEmoji) && onSendNotoEmoji != null) {
+                        NotoEmojiPicker(
+                            height = emojiHeight, enabled = enabled && showEmoji,
+                            load = loadNotoEmoji, send = onSendNotoEmoji, input = emojiInput, asText = emojiAsText,
+                        )
+                    } else ComposerToolGrid(tools, enabled, grid) { tool ->
                         if (!showTools) return@ComposerToolGrid
                         onExpandedChange(false)
                         tool.run()

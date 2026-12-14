@@ -143,6 +143,7 @@ private fun ChatFileDetails.noticeLabel(): StringResource {
     val extension = name.substringAfterLast('.', "").lowercase()
     val generic = type.isEmpty() || type == "application/octet-stream"
     return when {
+        isEmojiMessage -> Res.string.chat_emoji_preview
         name.equals("voice.m4a", ignoreCase = true) && (generic || type.startsWith("audio/")) ->
             Res.string.chat_voice_title
         type == "image/gif" || generic && extension == "gif" -> Res.string.moments_media_gif

@@ -15,6 +15,7 @@ import java.io.InputStream
 import java.time.DateTimeException
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 import java.util.Locale
@@ -147,6 +148,28 @@ private val displayTime = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Loc
 private val movieTime = DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss[.SSS]X", Locale.ROOT)
     .withResolverStyle(ResolverStyle.STRICT)
 
+private val exifOffset = Regex("([+-])([0-9]{1,2}):([0-5][0-9])")
+
+private fun ExifInterface.readOffset(key: String): ZoneOffset? {
+    val raw = getAttribute(key)?.trim() ?: return null
+    val (sign, hours, minutes) = exifOffset.matchEntire(raw)?.destructured ?: return null
+    return try {
+        ZoneOffset.of(sign + hours.padStart(2, '0') + ":" + minutes)
+    } catch (_: DateTimeException) {
+        null
+    }
+}
+
+// Source timestamps are wall times. Do not shift them to the viewer's device time zone.
+private fun ZoneOffset?.sourceSuffix(): String {
+    if (this == null) return ""
+    if (totalSeconds == 0) return " UTC"
+    val minutes = abs(totalSeconds) / 60
+    val sign = if (totalSeconds < 0) "-" else "+"
+    val part = if (minutes % 60 == 0) "" else ":" + (minutes % 60).toString().padStart(2, '0')
+    return " UTC" + sign + (minutes / 60) + part
+}
+
 private fun Fields.photo(tags: ExifInterface) {
     fun positive(key: String): Double? = tags.getAttributeDouble(key, 0.0).takeIf { it > 0.0 && it.isFinite() }
     val maker = tags.getAttribute(ExifInterface.TAG_MAKE).displayValue()
@@ -154,16 +177,17 @@ private fun Fields.photo(tags: ExifInterface) {
     val camera = if (maker != null && model?.startsWith(maker, ignoreCase = true) == true) model
         else listOfNotNull(maker, model).joinToString(" ")
     if (camera.isNotEmpty()) add(Res.string.media_source_camera to camera)
-    val captured = tags.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL).displayValue()
-    (captured ?: tags.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED).displayValue()
-        ?: tags.getAttribute(ExifInterface.TAG_DATETIME).displayValue())?.let { raw ->
-        try {
-            val time = LocalDateTime.parse(raw, exifTime)
-            val offset = tags.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)?.takeIf { captured != null }
-                ?.takeIf { it.matches(Regex("[+-](?:0[0-9]|1[0-8]):[0-5][0-9]")) }
-            val label = if (captured != null) Res.string.media_source_time else Res.string.media_source_created
-            add(label to (time.format(displayTime) + (offset?.let { " $it" } ?: "")))
-        } catch (_: DateTimeException) { /* Skip a missing or invalid clock. */ }
+    for ((dateTag, offsetTag) in listOf(
+        ExifInterface.TAG_DATETIME_ORIGINAL to ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+        ExifInterface.TAG_DATETIME_DIGITIZED to ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
+        ExifInterface.TAG_DATETIME to ExifInterface.TAG_OFFSET_TIME,
+    )) {
+        val raw = tags.getAttribute(dateTag).displayValue() ?: continue
+        val time = try { LocalDateTime.parse(raw, exifTime) } catch (_: DateTimeException) { continue }
+        val label = if (dateTag == ExifInterface.TAG_DATETIME_ORIGINAL) Res.string.media_source_time
+            else Res.string.media_source_created
+        add(label to time.format(displayTime) + tags.readOffset(offsetTag).sourceSuffix())
+        break
     }
     positive(ExifInterface.TAG_FOCAL_LENGTH)?.let { add(Res.string.media_source_focal to it.decimal() + " mm") }
     positive(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM)?.let {
@@ -218,7 +242,7 @@ private fun Fields.container(file: File): String? =
                 try {
                     val time = OffsetDateTime.parse(raw, movieTime)
                     if (time.toEpochSecond() > 0) {
-                        add(Res.string.media_source_created to time.format(displayTime) + " " + time.offset.id)
+                        add(Res.string.media_source_created to time.format(displayTime) + time.offset.sourceSuffix())
                     }
                 } catch (_: DateTimeException) { /* Not a recognized container creation date. */ }
             }

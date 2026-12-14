@@ -327,6 +327,8 @@ fun MessengerHome(
     chatAiDrafts: MutableMap<String, Boolean>? = null,
     onCopyChatText: ((String) -> Unit)? = null,
     onSendAiDraft: (suspend (String, String, String?, Boolean) -> Boolean)? = null,
+    onSendNotoEmoji: (suspend (roomId: String, code: String, replyTo: String?, animated: Boolean) -> Boolean)? = null,
+    loadNotoEmoji: (suspend (String) -> ByteArray?)? = null,
     groupCalls: GroupCallAccess? = null,
     groupDirectory: GroupDirectory? = null,
     contactDiscovery: io.github.kangqiovo.rinlo.chat.ContactDiscovery? = null,
@@ -1178,6 +1180,20 @@ fun MessengerHome(
                                             onDraftChange = { text ->
                                                 if (text.isBlank()) aiDrafts.remove(shownRoom.id)
                                                 if (text.isEmpty()) drafts.remove(shownRoom.id) else drafts[shownRoom.id] = text
+                                            },
+                                            loadNotoEmoji = loadNotoEmoji,
+                                            onSendNotoEmoji = onSendNotoEmoji?.let { send ->
+                                                { code, replyTo, animated ->
+                                                    if (sendingRoom != null || !showingActiveRoom || route != HomeRoute.TABS) false
+                                                    else {
+                                                        sendingRoom = shownRoom.id
+                                                        try {
+                                                            send(shownRoom.id, code, replyTo, animated)
+                                                        } finally {
+                                                            sendingRoom = null
+                                                        }
+                                                    }
+                                                }
                                             },
                                             onSend = { replyTo, originalQuality ->
                                                 val outgoing = drafts[shownRoom.id].orEmpty()

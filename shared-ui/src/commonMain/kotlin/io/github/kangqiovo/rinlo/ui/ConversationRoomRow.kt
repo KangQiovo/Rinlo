@@ -134,6 +134,7 @@ private fun conversationPreview(room: DirectRoom): String {
     }
     if (message.forwardedRecordCount != null) return stringResource(Res.string.chat_forward_preview)
     if (message.contactCard != null) return stringResource(Res.string.chat_card_list_preview)
+    if (message.file?.isEmojiMessage == true) return stringResource(Res.string.chat_emoji_preview)
     val momentsMedia = remember(message.text, message.aiGenerated) { message.momentsMediaLink() }
     val summary = when {
         message.image -> stringResource(Res.string.chat_image_attach)

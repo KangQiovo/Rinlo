@@ -73,6 +73,7 @@ internal fun HistorySearchResult(
             val allowed = LocalChatWebBrowser.current?.allowed
             val card = message.contactCard
             when {
+                message.file?.isEmojiMessage == true -> AppText(stringResource(Res.string.chat_emoji_preview), style = RinloType.detail)
                 card != null -> AppText(highlightedHistoryText(card.previewLabel(), query.text),
                     style = RinloType.detail.copy(color = colors.content), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 document != null -> {

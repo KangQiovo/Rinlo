@@ -259,7 +259,7 @@ private fun MatrixForwardAudience.includes(own: UserId, sender: UserId): Boolean
 
 private fun RoomMessageEventContent.forwardPayload(serverName: String): MatrixForwardPayload? {
     if (externalUrl != null) return null
-    if (this is Text && format == ContactBundleFormat) return null
+    if (this is Text && isForwardBundle) return null
     if (this is Text && format == ContactCardFormat) {
         val card = contactCard(serverName) ?: return null
         return MatrixForwardPayload.PlainText(card.nickname, contactCard = card)
@@ -297,7 +297,8 @@ private fun FileBased.forwardMedia(serverName: String, cleanBody: String): Matri
     val size = info?.size
     if (size != null && (size !in 0L..maximum || size == 0L && kind != ForwardMediaKind.File)) return null
     val poster = (this as? FileBased.File)?.videoPoster(serverName)
-    val details = ChatFileDetails(name, mime, size)
+    val details = ChatFileDetails(name, mime, size,
+        isEmojiMessage = this is FileBased.File && chatFileDetails()?.isEmojiMessage == true)
     val original = sentAsOriginal && (kind == ForwardMediaKind.Photo || kind == ForwardMediaKind.Video || details.visualMedia)
     val input = MatrixForwardInputMedia(descriptor, details.copy(originalMedia = original), maximum, poster)
     val caption = cleanBody.takeIf { fileName != null && it != fileName }.orEmpty()

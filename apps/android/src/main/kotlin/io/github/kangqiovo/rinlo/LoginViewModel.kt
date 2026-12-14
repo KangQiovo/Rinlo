@@ -941,6 +941,15 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun sendMessage(roomId: String, text: String, replyTo: String?, originalQuality: Boolean): Boolean =
         sendComposerMessage(roomId, text, replyTo, originalQuality, aiGenerated = false)
 
+    internal suspend fun sendNotoEmoji(
+        namespace: String, roomId: String, code: String, replyTo: String?, animated: Boolean,
+    ): Boolean {
+        val owner = readyOwner(namespace) ?: return false
+        return chatFiles.sendNotoEmoji(owner.session, roomId, code, replyTo, animated) {
+            readyOwner(namespace) === owner && memberFeatures.value.chat && autoReply.value.roomId != roomId
+        }
+    }
+
     internal suspend fun sendAiDraft(roomId: String, text: String, replyTo: String?, originalQuality: Boolean): Boolean =
         sendComposerMessage(roomId, text, replyTo, originalQuality, aiGenerated = true)
 

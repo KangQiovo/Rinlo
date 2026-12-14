@@ -6,7 +6,22 @@ data class ChatFileDetails(
     val size: Long?,
     /** Explicit sender choice, carried inside the encrypted event. Never infer this from the filename. */
     val originalMedia: Boolean = false,
+    /** Set only by the emoji picker or an explicit marker in a decrypted event. */
+    val isEmojiMessage: Boolean = false,
 ) {
+    companion object {
+        internal val EmojiBytes = 14L..(6L * 1024 * 1024)
+
+        internal fun validEmoji(mime: String, size: Long?): Boolean =
+            (mime == "image/gif" || mime == "image/png") && size != null && size in EmojiBytes
+
+        fun notoEmoji(size: Long, animated: Boolean = true): ChatFileDetails {
+            require(size in EmojiBytes)
+            return if (animated) ChatFileDetails("Noto-Emoji-Google-CC-BY-4.0.gif", "image/gif", size, isEmojiMessage = true)
+            else ChatFileDetails("Noto-Color-Emoji-Google.png", "image/png", size, isEmojiMessage = true)
+        }
+    }
+
     // The current encrypted Matrix file payload carries a name and MIME type, but no voice duration.
     val isRinloVoiceClip: Boolean get() = name == "voice.m4a" && mimeType == "audio/mp4"
     /** Keep file listing and upload policy in sync with the history tabs. */
@@ -16,6 +31,7 @@ data class ChatFileDetails(
             name.substringAfterLast('.', "").lowercase() in videoExtensions)
 
     val compression: ChatMediaCompression? get() = when {
+        isEmojiMessage -> null
         mimeType.equals("image/gif", ignoreCase = true) -> ChatMediaCompression.GIF
         mimeType.startsWith("video/", ignoreCase = true) -> ChatMediaCompression.VIDEO
         else -> null

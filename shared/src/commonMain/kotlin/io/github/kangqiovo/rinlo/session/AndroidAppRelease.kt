@@ -43,10 +43,14 @@ data class AndroidReleaseAsset(
     val relay: Boolean = mirrored,
     val domesticRegions: Map<String, DomesticMirror> = emptyMap(),
     val preferredDomesticRegion: String? = null,
+    // A single published tag may contain successive builds for both channels.
+    val publicTag: String? = null,
 ) {
-    val canTryDomestic get() = mirrored && (domestic == DomesticMirror.AVAILABLE || domestic == DomesticMirror.UNCHECKED)
+    val canTryDomestic get() = (mirrored || publicTag != null) && (domestic == DomesticMirror.AVAILABLE || domestic == DomesticMirror.UNCHECKED)
 
     init {
+        require(publicTag == null || (publicTag.matches(Regex("android-v[0-9][A-Za-z0-9._+-]{0,118}")) &&
+            name.matches(Regex("Rinlo-[0-9][A-Za-z0-9._+-]*[.]apk"))))
         require(githubReleaseId == null || githubReleaseId > 0)
         require(name.length <= 255 && name.none { it.isISOControl() || it == '/' || it == '\\' })
         require(id > 0 && name.endsWith(".apk", ignoreCase = true))

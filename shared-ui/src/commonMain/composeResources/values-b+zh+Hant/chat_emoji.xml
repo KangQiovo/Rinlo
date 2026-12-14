@@ -1,0 +1,23 @@
+<resources>
+    <string name="emoji_open">開啟表情</string>
+    <string name="emoji_collapse">收起表情</string>
+    <string name="emoji_search_animated">搜尋動圖，點按傳送</string>
+    <string name="emoji_search_text">搜尋表情，點按插入</string>
+    <string name="emoji_empty">沒有符合的表情</string>
+    <string name="emoji_animated">動圖</string>
+    <string name="emoji_all">全部表情</string>
+    <string name="emoji_faces">笑臉與情感</string>
+    <string name="emoji_people">人物與手勢</string>
+    <string name="emoji_nature">動物與自然</string>
+    <string name="emoji_food">美食與飲品</string>
+    <string name="emoji_activity">活動</string>
+    <string name="emoji_places">旅行與地點</string>
+    <string name="emoji_objects">物品</string>
+    <string name="emoji_symbols">符號</string>
+    <string name="emoji_flags">旗幟</string>
+    <string name="emoji_preview">預覽動圖</string>
+    <string name="emoji_failed">動圖載入失敗</string>
+    <string name="emoji_search_static">搜尋表情，點按傳送</string>
+    <string name="emoji_insert">插入訊息</string>
+    <string name="emoji_unconfirmed">未能確認表情是否已傳送。請先查看聊天記錄，避免重複傳送。</string>
+</resources>

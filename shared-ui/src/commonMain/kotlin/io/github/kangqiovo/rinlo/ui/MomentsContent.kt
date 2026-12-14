@@ -127,17 +127,10 @@ internal fun MomentsPostCard(
                     shape = RoundedCornerShape(12.dp),
                     color = colors.background,
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        HandleLine(
-                            stringResource(Res.string.moments_repost_author, source.author.mentionLabel()),
-                            onClick = { openProfile(source.author.userId) },
-                        )
-                        AppButton(
-                            stringResource(Res.string.moments_post),
-                            onClick = { onAction(MomentsAction.Open(MomentsRoute.Post(source.id))) },
-                            primary = false, compact = true,
-                        )
-                    }
+                    HandleLine(
+                        stringResource(Res.string.moments_repost_author, source.author.mentionLabel()),
+                        onClick = { onAction(MomentsAction.Open(MomentsRoute.Post(source.id))) },
+                    )
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

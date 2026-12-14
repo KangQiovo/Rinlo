@@ -1607,8 +1607,9 @@ class AndroidMatrixSession private constructor(
         replyTo: String?,
         poster: ByteArray? = null,
         aiGenerated: Boolean = false,
+        dispatch: ExternalShareDispatch? = null,
         onProgress: (Long, Long?) -> Unit,
-    ): String = sendChatFile(roomId, { bytes.inputStream() }, details, caption, replyTo, poster, aiGenerated, onProgress)
+    ): String = sendChatFile(roomId, { bytes.inputStream() }, details, caption, replyTo, poster, aiGenerated, onProgress, dispatch)
 
     private suspend fun sendChatFile(
         roomId: String,

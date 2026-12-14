@@ -1,0 +1,23 @@
+<resources>
+    <string name="emoji_open">Show emoji</string>
+    <string name="emoji_collapse">Hide emoji</string>
+    <string name="emoji_search_animated">Search GIFs · tap to send</string>
+    <string name="emoji_search_text">Search emoji · tap to insert</string>
+    <string name="emoji_empty">No matching emoji</string>
+    <string name="emoji_animated">Animated</string>
+    <string name="emoji_all">All emoji</string>
+    <string name="emoji_faces">Smileys</string>
+    <string name="emoji_people">People</string>
+    <string name="emoji_nature">Nature</string>
+    <string name="emoji_food">Food</string>
+    <string name="emoji_activity">Activities</string>
+    <string name="emoji_places">Travel</string>
+    <string name="emoji_objects">Objects</string>
+    <string name="emoji_symbols">Symbols</string>
+    <string name="emoji_flags">Flags</string>
+    <string name="emoji_preview">Preview animation</string>
+    <string name="emoji_failed">Could not load this animation</string>
+    <string name="emoji_search_static">Search emoji · tap to send</string>
+    <string name="emoji_insert">Insert in message</string>
+    <string name="emoji_unconfirmed">Could not confirm emoji delivery. Check the chat before trying again.</string>
+</resources>

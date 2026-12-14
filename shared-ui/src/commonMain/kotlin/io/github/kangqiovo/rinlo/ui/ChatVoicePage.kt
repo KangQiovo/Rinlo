@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -199,10 +200,10 @@ private fun VoiceInputBar(
     toggleButton: @Composable (Boolean) -> Unit,
 ) {
     val ready = state.phase == ChatVoicePhase.READY
-    val gap = 8.dp
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = composerButtonGap(maxWidth)
         val scale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
-        val controlsWidth = (48.dp + gap) * (if (state.microphoneGranted) 3 else 2)
+        val controlsWidth = (ComposerButtonSize + gap) * (if (state.microphoneGranted) 3 else 2)
         val labelWidth = if (state.microphoneGranted) 104.dp else 170.dp
         // Keep the hold target in the same slot from first down through release.
         val stacked = maxWidth < controlsWidth + labelWidth * scale && maxHeight >= 120.dp
@@ -218,11 +219,11 @@ private fun VoiceInputBar(
             if (stacked) center(Modifier.fillMaxWidth())
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = if (stacked) Arrangement.SpaceBetween else Arrangement.spacedBy(gap),
+                horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ComposerIconButton(ComposerSymbol.Keyboard, stringResource(Res.string.chat_voice_keyboard), ready, onKeyboard)
-                if (!stacked) center(Modifier.weight(1f))
+                if (stacked) Spacer(Modifier.weight(1f)) else center(Modifier.weight(1f))
                 if (state.microphoneGranted) {
                     ComposerIconButton(ComposerSymbol.Microphone, stringResource(Res.string.chat_voice_tap_start),
                         ready, actions.beginTap)
