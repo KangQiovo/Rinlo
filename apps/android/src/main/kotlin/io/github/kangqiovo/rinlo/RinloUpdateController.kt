@@ -24,6 +24,7 @@ import io.github.kangqiovo.rinlo.ui.UpdateAction
 import io.github.kangqiovo.rinlo.ui.UpdateCandidate
 import io.github.kangqiovo.rinlo.ui.UpdateFailure
 import io.github.kangqiovo.rinlo.ui.UpdateTransfer
+import io.github.kangqiovo.rinlo.ui.selectable
 import java.io.File
 import java.io.OutputStream
 import kotlinx.coroutines.CoroutineScope
@@ -345,7 +346,7 @@ internal class RinloUpdateController(
         } else if (target !in previousState.installable) return
         val source = previousState.routeFor(target)
         val region = previousState.domesticRegion?.takeIf {
-            source == AndroidDownloadSource.DOMESTIC && it in asset.domesticRegions
+            source == AndroidDownloadSource.DOMESTIC && asset.domesticRegions[it].selectable()
         }
         val fallback = if (saveOnly) previousState.transfer else UpdateTransfer.IDLE
         transferAfterCancel = fallback

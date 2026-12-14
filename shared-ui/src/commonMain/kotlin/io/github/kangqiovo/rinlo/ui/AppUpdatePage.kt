@@ -59,10 +59,9 @@ enum class UpdateFailure { ACCESS, FETCH, LIMIT, DOWNLOAD, PROXY, STORAGE, INTEG
 sealed interface UpdateAction {
     data object CHECK : UpdateAction
     data object MORE : UpdateAction
-    data object DOWNLOAD : UpdateAction
+    data class Download(val target: UpdateCandidate) : UpdateAction
     data object CANCEL : UpdateAction
-    data object INSTALL : UpdateAction
-    data object SETTINGS : UpdateAction
+    data class InstallReady(val target: UpdateCandidate) : UpdateAction
     data class AutoCheck(val enabled: Boolean) : UpdateAction
     data class ChooseSource(
         val source: AndroidDownloadSource,
@@ -102,6 +101,18 @@ data class AppUpdateState(
     val autoCheck: Boolean = true,
     val domesticRegion: String? = null,
 ) {
+    /** Notes and route availability can change between rendering a row and handling its tap.
+     * Never substitute another binary or trust route metadata retained by an older frame. */
+    fun currentTarget(choice: UpdateCandidate): UpdateCandidate? {
+        if (choice.local) return null
+        val release = releases.singleOrNull { it.tag == choice.release.tag } ?: return null
+        val asset = release.assets.singleOrNull {
+            it.id == choice.asset.id && it.sha256 == choice.asset.sha256 &&
+                it.name == choice.asset.name && it.size == choice.asset.size
+        } ?: return null
+        return UpdateCandidate(release, asset)
+    }
+
     fun supportsSource(source: AndroidDownloadSource, target: UpdateCandidate? = candidate ?: downloadOffer): Boolean {
         fun available(asset: AndroidReleaseAsset) = when (source) {
             AndroidDownloadSource.RINLO -> asset.mirrored
@@ -212,7 +223,7 @@ private fun AppUpdateState.sourceCaption(target: UpdateCandidate): String {
         (region ?: stringResource(Res.string.update_regions_auto))
 }
 
-internal fun DomesticMirror?.selectable() = this == DomesticMirror.AVAILABLE || this == DomesticMirror.UNCHECKED
+fun DomesticMirror?.selectable() = this == DomesticMirror.AVAILABLE || this == DomesticMirror.UNCHECKED
 
 @Composable
 internal expect fun UpdateChannelChoices(options: List<String>, selected: Int, onSelect: (Int) -> Unit)
@@ -339,13 +350,13 @@ internal fun AppUpdatePage(
                             state.transfer == UpdateTransfer.READY -> {
                                 val permission = state.failure == UpdateFailure.PERMISSION
                                 AppButton(stringResource(if (permission) Res.string.app_update_settings else Res.string.app_update_install),
-                                    { run(if (permission) UpdateAction.SETTINGS else UpdateAction.INSTALL) },
+                                    { target?.let { run(UpdateAction.InstallReady(it)) } },
                                     button, enabled = !state.busy)
                             }
                             retry -> AppButton(stringResource(Res.string.host_retry), { run(UpdateAction.CHECK) },
                                 button, enabled = !state.busy)
                             target != null -> AppButton(stringResource(Res.string.app_update_download),
-                                { run(UpdateAction.DOWNLOAD) }, button, enabled = !state.busy)
+                                { run(UpdateAction.Download(target)) }, button, enabled = !state.busy)
                             !state.checked -> AppProgress()
                             offer == null -> AppText(stringResource(Res.string.pull_refresh_pull), Modifier.fillMaxWidth(),
                                 style = RinloType.detail.copy(textAlign = TextAlign.Center), color = colors.muted)
@@ -466,11 +477,7 @@ internal fun ReleaseHistory(
     // A background refresh of the notes or another release must not dismiss a
     // picker. Rebind it to the live catalogue only while this APK still exists.
     val sourceTarget = remember(state.releases, sourceSelection) {
-        sourceSelection?.let { choice ->
-            val row = state.releases.firstOrNull { it.tag == choice.release.tag } ?: return@let null
-            row.assets.firstOrNull { it.id == choice.asset.id && it.sha256 == choice.asset.sha256 }
-                ?.let { UpdateCandidate(row, it) }
-        }
+        sourceSelection?.let(state::currentTarget)
     }
     if (sourceSelection != null && sourceTarget == null) SideEffect { sourceSelection = null }
     val matching = remember(state.releases, filter) {
