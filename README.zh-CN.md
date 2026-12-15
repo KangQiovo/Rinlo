@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/rinlo.png" alt="Rinlo" width="108" height="108">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/rinlo-dark.png">
+    <img src="docs/rinlo.png" alt="Rinlo" width="108" height="108">
+  </picture>
 </p>
 <h1 align="center">Rinlo</h1>
 <p align="center"><strong>更简洁的聊天App</strong></p>
@@ -17,6 +20,18 @@
   <a href="BUILDING.md">从源码构建</a> &nbsp; | &nbsp;
   <a href="#致谢">致谢名单</a>
 </p>
+
+## 界面预览
+
+<p align="center">
+  <a href="docs/screenshots/sign-in.png"><img src="docs/screenshots/sign-in.png" width="23%" alt="深色登录页和蓝色双气泡图标"></a>
+  <a href="docs/screenshots/chat.png"><img src="docs/screenshots/chat.png" width="23%" alt="私聊展开工具栏，可以选择照片、通话、位置和文件"></a>
+  <a href="docs/screenshots/group.png"><img src="docs/screenshots/group.png" width="23%" alt="深色群设置，显示群主、群成员和邀请入口"></a>
+  <a href="docs/screenshots/chat-settings.png"><img src="docs/screenshots/chat-settings.png" width="23%" alt="输入状态、原图发送与语音播放设置"></a>
+</p>
+<p align="center"><sub>登录 &nbsp; · &nbsp; 聊天工具栏 &nbsp; · &nbsp; 群设置 &nbsp; · &nbsp; 聊天设置</sub></p>
+
+点击图片可查看原图。截图来自 **0.3.0 开发版**，深色界面使用 Android 17 模拟器，浅色界面使用 Android 16 模拟器。账号和对话均为虚构示例。公开源码基于 RC7v2 并更新了图标，已发布安装包的界面可能有所不同。
 
 ## 该下载哪个包
 
@@ -76,6 +91,19 @@ Android 13、16 模拟器已检查页面操作、媒体、网页渲染和覆盖�
 | [shared-ui](shared-ui/) | Compose Multiplatform 页面、Miuix 组件、主题和三语资源 |
 | [apps/android](apps/android/) | WebRTC 通话、系统通知、媒体处理、WebView 和本地存储 |
 | [依赖版本目录](gradle/libs.versions.toml) | Kotlin、Compose、Miuix、Trixnity 和 Android 工具链版本 |
+
+### 从添加好友到换机
+
+1. **找到好友。** 登录后在联系人页按 UID 搜索，核对资料再发送申请。遇到同名好友，可以设置只有自己能看见的备注。
+2. **约个地方见面。** 在聊天框点 **＋** 发送照片、分享位置或发起通话。长按消息可以引用回复，之后点一下引用内容就能回到原文。
+3. **调整提醒。** 只想让一个群安静下来，在该群右上角的会话设置中开启免打扰就行。想调整所有会话的语音播放速度或关闭输入状态共享，进入 **我 → 聊天设置**。
+4. **换手机。** 先让旧设备保持登录。在新设备上登录并完成聊天记录恢复，实际打开一条旧消息和一份附件，确认可读后再移除旧设备。
+
+### 从界面找到源码
+
+想了解一条消息的交互，可以从[聊天页](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/ChatRoomScreen.kt)和[聊天工具栏](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/ChatComposerTools.kt)开始。[会话设置](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/ConversationSettings.kt)只针对当前会话，[聊天设置](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/ChatSettingsPage.kt)管理通用偏好。动态的页面切换和内容排版分别见[动态页](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/MomentsPage.kt)与[图文组件](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/MomentsContent.kt)。
+
+[桌面入口](apps/android/src/main/res/mipmap-anydpi-v33/ic_launcher.xml)和[应用内图标](shared-ui/src/androidMain/kotlin/io/github/kangqiovo/rinlo/ui/RinloBrandMark.android.kt)共用前景和背景图层。可分别查看[蓝白版](docs/rinlo.png)和[黑蓝版](docs/rinlo-dark.png)。通知栏使用双气泡单色轮廓，由 Android 系统着色。
 
 ## 反馈问题
 

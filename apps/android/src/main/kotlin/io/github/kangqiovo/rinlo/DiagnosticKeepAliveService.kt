@@ -148,7 +148,7 @@ internal class DiagnosticKeepAliveService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(
-                Icon.createWithResource(this, R.drawable.ic_rinlo_notice), getString(R.string.diagnostic_stop), stop,
+                Icon.createWithResource(this, R.drawable.ic_notification_stop), getString(R.string.diagnostic_stop), stop,
             ).build())
             .build()
     }

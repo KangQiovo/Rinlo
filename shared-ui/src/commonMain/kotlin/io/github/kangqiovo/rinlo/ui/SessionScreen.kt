@@ -98,7 +98,7 @@ fun SessionLoadingOverlay(status: String, showProgressLabel: Boolean = false) {
                         shape = PanelShape,
                         color = colors.primary,
                     ) {
-                        AppIcon(RinloBrandMark, modifier = Modifier.fillMaxSize(), tint = colors.onPrimary)
+                        RinloAppIcon(Modifier.fillMaxSize())
                     }
                 }
                 if (!compact) AppText("Rinlo", style = RinloType.display)

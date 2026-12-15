@@ -188,7 +188,7 @@ internal class AutoReplyService : Service() {
             .setShowWhen(false)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(Notification.Action.Builder(
-                Icon.createWithResource(this, R.drawable.ic_rinlo_notice), getString(R.string.auto_reply_stop), stop,
+                Icon.createWithResource(this, R.drawable.ic_notification_stop), getString(R.string.auto_reply_stop), stop,
             ).build())
         if (working) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) ReplyProgressApi36.apply(builder, manager)

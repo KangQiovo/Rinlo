@@ -101,7 +101,7 @@ private enum class AboutLink(val uri: String) {
 
 @Composable
 internal fun AboutLogo(logo: @Composable () -> Unit) {
-    AppSurface(Modifier.size(84.dp).clip(CircleShape), CircleShape, Color(0xFF245D63)) {
+    AppSurface(Modifier.size(84.dp).clip(CircleShape), CircleShape, Color.Transparent) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { logo() }
     }
 }

@@ -20,7 +20,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -38,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.AndroidViewModel
@@ -112,6 +110,7 @@ import io.github.kangqiovo.rinlo.ui.RegistrationCompleteDialog
 import io.github.kangqiovo.rinlo.ui.RinloApp
 import io.github.kangqiovo.rinlo.ui.AppUpdates
 import io.github.kangqiovo.rinlo.ui.AppUpdateAvailableDialog
+import io.github.kangqiovo.rinlo.ui.RinloAppIcon
 import io.github.kangqiovo.rinlo.ui.RinloAppInfo
 import io.github.kangqiovo.rinlo.ui.RinloAdmin
 import io.github.kangqiovo.rinlo.ui.RinloAdminActions
@@ -1879,11 +1878,7 @@ class MainActivity : ComponentActivity() {
                                         aboutInfo = aboutInfo,
                                         appUpdates = null,
                                         aboutLogo = {
-                                            Image(
-                                                painterResource(R.drawable.ic_launcher_foreground),
-                                                contentDescription = null,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
+                                            RinloAppIcon(Modifier.fillMaxSize())
                                         },
                                         authenticatorActions = authenticatorActions,
                                         authenticatorClearEntryGeneration = authenticatorClearEntryGeneration,

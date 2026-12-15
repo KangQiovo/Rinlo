@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/rinlo.png" alt="Rinlo" width="108" height="108">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/rinlo-dark.png">
+    <img src="docs/rinlo.png" alt="Rinlo" width="108" height="108">
+  </picture>
 </p>
 <h1 align="center">Rinlo</h1>
 <p align="center"><strong>A simpler chat app.</strong></p>
@@ -17,6 +20,18 @@
   <a href="BUILDING.md">Build from source</a> &nbsp; | &nbsp;
   <a href="#credits">Credits</a>
 </p>
+
+## Screenshots
+
+<p align="center">
+  <a href="docs/screenshots/sign-in.png"><img src="docs/screenshots/sign-in.png" width="23%" alt="Dark sign-in screen with the blue Rinlo mark"></a>
+  <a href="docs/screenshots/chat.png"><img src="docs/screenshots/chat.png" width="23%" alt="Direct chat with photo, video, call, location and file actions"></a>
+  <a href="docs/screenshots/group.png"><img src="docs/screenshots/group.png" width="23%" alt="Group members, owner badge and invitations in dark mode"></a>
+  <a href="docs/screenshots/chat-settings.png"><img src="docs/screenshots/chat-settings.png" width="23%" alt="Typing status, original photos and voice playback preferences"></a>
+</p>
+<p align="center"><sub>Sign in &nbsp; · &nbsp; Chat tools &nbsp; · &nbsp; Group settings &nbsp; · &nbsp; Chat settings</sub></p>
+
+Tap any screenshot to see it at full size. These are app windows from a **0.3.0 development build** on Android 17 (dark) and Android 16 (light) emulators. The accounts and conversations are fictional. The public source tracks RC7v2 with refreshed icons, so the APKs linked below can look different.
 
 ## Choose a build
 
@@ -76,6 +91,19 @@ This creates `io.github.kangqiovo.rinlo.source.debug`, an independent developer 
 | [Shared interface](shared-ui/) | Compose Multiplatform screens, Miuix components, themes and translations |
 | [Android host](apps/android/) | WebRTC calls, system notifications, media processing, WebView and platform storage |
 | [Dependency versions](gradle/libs.versions.toml) | Kotlin, Compose, Miuix, Trixnity and the Android toolchain |
+
+### Try a conversation
+
+1. **Meet a friend.** After signing in, open Contacts and look up a friend by UID. Confirm their profile before sending a request. A private remark helps you tell people with the same nickname apart.
+2. **Make plans.** Open the conversation and tap **+** to send a photo, choose a location or start a call. Long-press a message to reply to it. Tap the quoted text later to find the original message.
+3. **Set the right notifications.** Use the menu in a conversation to pin or mute that chat. For settings that apply across conversations, open **Me → Chat settings**. You can change voice playback speed or stop sharing when you're typing.
+4. **Move to another phone.** Keep the old device signed in. After signing in on the new phone, complete history recovery and open an older message and attachment before removing the old device.
+
+### Follow a feature in the code
+
+Start with the [chat screen](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/ChatRoomScreen.kt) and its [attachment menu](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/ChatComposerTools.kt). The [conversation settings](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/ConversationSettings.kt) belong to one room, while [chat preferences](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/ChatSettingsPage.kt) apply across rooms. For posts, follow the [Moments page](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/MomentsPage.kt) into the [media layout](shared-ui/src/commonMain/kotlin/io/github/kangqiovo/rinlo/ui/MomentsContent.kt).
+
+The [launcher](apps/android/src/main/res/mipmap-anydpi-v33/ic_launcher.xml) and [in-app icon](shared-ui/src/androidMain/kotlin/io/github/kangqiovo/rinlo/ui/RinloBrandMark.android.kt) use the same foreground and background layers. Compare the [blue and white](docs/rinlo.png) and [black and blue](docs/rinlo-dark.png) versions. Android applies its own tint to monochrome notification icons.
 
 ## Reporting a problem
 

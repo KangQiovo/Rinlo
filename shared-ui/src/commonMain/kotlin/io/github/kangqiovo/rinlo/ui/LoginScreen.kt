@@ -206,7 +206,7 @@ fun LoginScreen(
                     shape = PanelShape,
                     color = colors.primary,
                 ) {
-                    AppIcon(RinloBrandMark, modifier = Modifier.fillMaxSize(), tint = colors.onPrimary)
+                    RinloAppIcon(Modifier.fillMaxSize())
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AppText(

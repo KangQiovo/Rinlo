@@ -1,6 +1,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M4,4h16a2,2 0,0 1,2 2v10a2,2 0,0 1,-2 2H9l-5,3v-3a2,2 0,0 1,-2 -2V6a2,2 0,0 1,2 -2zM7,8v2h10V8zM7,12v2h7v-2z" />
+    android:viewportWidth="72" android:viewportHeight="72">
+    <!-- The 72-unit center of ic_launcher_monochrome, without the launcher's movement margin. -->
+    <group android:translateX="-18" android:translateY="-18">
+        <path android:fillColor="#FFFFFF" android:pathData="M46 28 C35 28 27 36 27 47 V53 C27 64 35 72 46 72 V78.25 Q46 80.8 47.75 78.65 L58.1 66 Q59.75 64 57.15 64 H46 C39 64 35 60 35 53 V47 C35 40 39 36 46 36 C48.21 36 50 34.21 50 32 C50 29.79 48.21 28 46 28 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M62 80 C73 80 81 72 81 61 V55 C81 44 73 36 62 36 V29.75 Q62 27.2 60.25 29.35 L49.9 42 Q48.25 44 50.85 44 H62 C69 44 73 48 73 55 V61 C73 68 69 72 62 72 C59.79 72 58 73.79 58 76 C58 78.21 59.79 80 62 80 Z" />
+    </group>
 </vector>
