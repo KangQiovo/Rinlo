@@ -55,8 +55,9 @@ internal fun PhotoEditorFrame(
             AppTopBar(
                 title = stringResource(if (editing) Res.string.photo_crop_title else Res.string.photo_preview_title),
                 onBack = onBack.takeUnless { busy },
-                actionLabel = if (onReset != null && enabled) stringResource(Res.string.photo_crop_reset) else null,
-                onAction = onReset,
+                trailingContent = if (onReset != null && enabled) {
+                    { RinloDialogAction(stringResource(Res.string.photo_crop_reset), onReset) }
+                } else null,
             )
         },
         bottomBar = {
@@ -66,14 +67,14 @@ internal fun PhotoEditorFrame(
                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (busy) AppProgress(Modifier.fillMaxWidth()) else tools?.invoke()
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (onEdit != null) AppButton(
-                                    stringResource(Res.string.photo_preview_edit), onEdit, Modifier.weight(1f),
-                                    enabled = enabled, primary = false, compact = true,
+                                if (onEdit != null) RinloDialogAction(
+                                    stringResource(Res.string.photo_preview_edit), onEdit,
+                                    modifier = Modifier.weight(1f), enabled = enabled,
                                 )
-                                AppButton(
+                                RinloDialogAction(
                                     useLabel ?: stringResource(if (editing) Res.string.photo_crop_use else Res.string.photo_crop_skip),
-                                    onUse, Modifier.weight(if (onEdit == null) 1f else 1.5f),
-                                    enabled = enabled, compact = true,
+                                    onUse, modifier = Modifier.weight(if (onEdit == null) 1f else 1.5f),
+                                    enabled = enabled, primary = true,
                                 )
                             }
                         }
@@ -106,20 +107,19 @@ internal fun PhotoEditTools(window: PhotoCropWindow?, change: (PhotoCropWindow) 
         }
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppButton(stringResource(Res.string.photo_edit_rotate), { change(window.rotateClockwise()) },
-            primary = false, compact = true)
-        AppButton(stringResource(Res.string.photo_edit_mirror), { change(window.mirror()) },
-            primary = edits.mirrored, compact = true)
+        RinloDialogAction(stringResource(Res.string.photo_edit_rotate), { change(window.rotateClockwise()) })
+        RinloDialogAction(stringResource(Res.string.photo_edit_mirror), { change(window.mirror()) },
+            primary = edits.mirrored)
         for (tool in Adjustment.entries) {
-            AppButton(stringResource(tool.label), { active = tool.takeUnless { active == it } },
-                primary = active == tool, compact = true)
+            RinloDialogAction(stringResource(tool.label), { active = tool.takeUnless { active == it } },
+                primary = active == tool)
         }
-        AppButton(stringResource(Res.string.photo_crop_zoom_out), {
+        RinloDialogAction(stringResource(Res.string.photo_crop_zoom_out), {
             change(window.transform(0.8f, window.frame.centerX, window.frame.centerY))
-        }, primary = false, compact = true)
-        AppButton(stringResource(Res.string.photo_crop_zoom_in), {
+        })
+        RinloDialogAction(stringResource(Res.string.photo_crop_zoom_in), {
             change(window.transform(1.25f, window.frame.centerX, window.frame.centerY))
-        }, primary = false, compact = true)
+        })
     }
 }
 

@@ -65,6 +65,7 @@ data class DeviceDiagnostics(
     val onKeepRoute: ((Boolean) -> Unit)? = null,
     val onConnectRoute: (() -> Unit)? = null,
     val onDisconnectRoute: (() -> Unit)? = null,
+    val feedbackWaitSeconds: Int = 0,
 ) {
     override fun toString() = "DeviceDiagnostics(redacted)"
 }

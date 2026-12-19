@@ -1,0 +1,4 @@
+<resources>
+    <string name="announcement_notice">定时公告</string>
+    <string name="announcement_open">打开 Rinlo 查看公告。</string>
+</resources>

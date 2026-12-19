@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
+internal fun DeviceDiagnostics.feedbackWaitLabel(): String? {
+    val seconds = feedbackWaitSeconds
+    if (seconds <= 0) return null
+    val time = listOfNotNull(
+        (seconds / 3600).takeIf { it > 0 }, seconds / 60 % 60, seconds % 60,
+    ).joinToString(":") { it.toString().padStart(2, '0') }
+    return stringResource(Res.string.diag_feedback_wait, time)
+}
+
+@Composable
 internal fun DiagnosticsForm(data: DeviceDiagnostics, correction: Boolean, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val knownRegion = !data.region.isNullOrBlank()
@@ -30,6 +41,8 @@ internal fun DiagnosticsForm(data: DeviceDiagnostics, correction: Boolean, onClo
     var done by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val submitted = done || (correction && data.reported)
+    val waitLabel = if (correction) null else data.feedbackWaitLabel()
+    LaunchedEffect(waitLabel != null) { if (waitLabel != null) failed = false }
     val valid = if (correction) if (!incorrect) knownRegion else region.length <= 64 && message.length <= 500
         else message.isNotBlank() && message.length <= 500
     val dismiss = { if (!sending) onClose() }
@@ -77,12 +90,13 @@ internal fun DiagnosticsForm(data: DeviceDiagnostics, correction: Boolean, onClo
                 maxLines = 5, helper = "${message.length}/500", enabled = !sending,
                 invalid = message.length > 500, cornerRadius = 16.dp,
             )
-            if (failed) AppText(stringResource(Res.string.diag_retry), style = RinloType.detail,
+            if (waitLabel != null) AppText(waitLabel, style = RinloType.detail, color = LocalRinloColors.current.muted)
+            else if (failed) AppText(stringResource(Res.string.diag_retry), style = RinloType.detail,
                 color = LocalRinloColors.current.error)
             RinloDialogAction(
                 stringResource(if (sending) Res.string.diag_sending else Res.string.diag_submit),
                 onClick = {
-                    if (!sending && !done && (!correction || !data.reported) && valid) {
+                    if (!sending && !done && (!correction || !data.reported) && valid && waitLabel == null) {
                         failed = false
                         sending = true
                         scope.launch {
@@ -102,7 +116,7 @@ internal fun DiagnosticsForm(data: DeviceDiagnostics, correction: Boolean, onClo
                             }
                         }
                     }
-                }, primary = true, enabled = valid && !sending, modifier = Modifier.fillMaxWidth(),
+                }, primary = true, enabled = valid && !sending && waitLabel == null, modifier = Modifier.fillMaxWidth(),
             )
             RinloDialogAction(stringResource(Res.string.nickname_cancel), dismiss,
                 enabled = !sending, modifier = Modifier.fillMaxWidth())

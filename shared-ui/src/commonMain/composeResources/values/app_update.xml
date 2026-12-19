@@ -1,4 +1,11 @@
 <resources>
+    <string name="update_save_interrupted">APK download interrupted</string>
+    <string name="update_retry_save">Retry download only</string>
+    <string name="update_source_busy">Wait for this task to finish before changing the download source.</string>
+    <string name="update_source_empty">No download sources are available. Check for updates again later.</string>
+    <string name="update_install_handoff">After verification, Android will ask you to confirm installation. You may first need to allow installs from Rinlo.</string>
+    <string name="update_install_again">If you closed the Android installer, tap Install update to reopen it.</string>
+    <string name="update_stale">Showing cached releases. The latest version could not be confirmed.</string>
     <string name="app_update_title">App updates</string>
     <string name="app_update_check">Check for updates</string>
     <string name="app_update_checking">Checking for updates</string>

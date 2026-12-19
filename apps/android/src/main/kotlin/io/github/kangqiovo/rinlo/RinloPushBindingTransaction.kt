@@ -6,6 +6,7 @@ import android.util.AtomicFile
 import io.github.kangqiovo.rinlo.session.ManagedPushBinding
 import io.github.kangqiovo.rinlo.session.MatrixPusherChange
 import io.github.kangqiovo.rinlo.session.SessionIdentity
+import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -117,6 +118,61 @@ internal suspend fun preparePushOwner(
     }
     currentCoroutineContext().ensureActive()
     return retired && isCurrent()
+}
+
+/**
+ * An identical token and category set renews the same server generation. If a revoke
+ * timed out, that generation cannot be reused: its delayed request could still win.
+ * Serialized by the enrollment mutex. Keep only digests outside backups, separately
+ * per device, so an intervening account switch cannot consume another pending revoke.
+ */
+internal class PendingPushRevocation(directory: File, identity: SessionIdentity) {
+    private val owner = noticeFingerprint(identity.userId, identity.deviceId)
+    private val file = AtomicFile(File(directory, "rinlo-push-revoke-$owner"))
+
+    private fun matches(generation: String): Boolean {
+        val expected = noticeFingerprint(owner, generation).encodeToByteArray()
+        return file.openRead().use { it.readNBytes(expected.size + 1).contentEquals(expected) }
+    }
+
+    suspend fun retire(
+        generation: String,
+        isCurrent: () -> Boolean,
+        read: suspend () -> ManagedPushBinding?,
+        revoke: suspend (String) -> Boolean,
+    ): Boolean {
+        if (!isCurrent()) return false
+        val output = file.startWrite()
+        try {
+            output.write(noticeFingerprint(owner, generation).encodeToByteArray())
+            file.finishWrite(output)
+        } catch (failure: IOException) {
+            file.failWrite(output)
+            throw failure
+        }
+        if (!matches(generation)) throw IOException("Could not record push retirement")
+        if (!revokeConfirmed(generation, isCurrent, read, revoke)) return false
+        file.delete()
+        return true
+    }
+
+    suspend fun beforeBind(
+        isCurrent: () -> Boolean,
+        read: suspend () -> ManagedPushBinding?,
+        revoke: suspend (String) -> Boolean,
+    ): ManagedPushBinding? {
+        val current = read()
+        if (!isCurrent() || !file.baseFile.exists()) return current
+        if (current == null || !matches(current.generation)) {
+            file.delete()
+            return current
+        }
+        if (!revokeConfirmed(current.generation, isCurrent, read, revoke)) {
+            throw IOException("Still waiting for push retirement")
+        }
+        file.delete()
+        return null
+    }
 }
 
 /** A fresh server read is authoritative only for the still-current enrollment attempt. */

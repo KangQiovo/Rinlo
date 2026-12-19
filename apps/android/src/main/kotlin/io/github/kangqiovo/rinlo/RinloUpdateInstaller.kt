@@ -28,6 +28,7 @@ import io.github.kangqiovo.rinlo.session.AndroidAppRelease
 import io.github.kangqiovo.rinlo.session.AndroidReleaseAsset
 import io.github.kangqiovo.rinlo.ui.UpdateCandidate
 import java.io.File
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -77,6 +78,7 @@ internal class RinloUpdateFiles(private val cache: File, private val manager: Pa
         val apk = file(asset)
         if (!apk.isFile) return null
         if (matches(apk, release, asset)) return apk
+        currentCoroutineContext().ensureActive()
         apk.delete()
         return null
     }
@@ -87,21 +89,26 @@ internal class RinloUpdateFiles(private val cache: File, private val manager: Pa
         file: File, release: AndroidAppRelease, asset: AndroidReleaseAsset, exportOnly: Boolean = false,
     ): Archive? {
         if (!file.isFile || file.length() != asset.size || file.canonicalFile != file) return null
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val bytes = ByteArray(64 * 1024)
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val n = input.read(bytes)
-                if (n < 0) break
-                digest.update(bytes, 0, n)
-            }
-        }
-        if (digest.digest().toHexString() != asset.sha256) return null
+        if (!file.inputStream().use { verifiedBytes(it, asset) }) return null
         val candidate = manager.getPackageArchiveInfo(file.absolutePath, signed)?.let {
             Archive(it.packageName, it.longVersionCode, it.currentSigners())
         } ?: (if (exportOnly) newerPlatformArchive(file) else null) ?: return null
         return candidate.takeIf { release.versionCode == null || it.versionCode == release.versionCode }
+    }
+
+    private suspend fun verifiedBytes(input: InputStream, asset: AndroidReleaseAsset): Boolean {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val bytes = ByteArray(128 * 1024)
+        var remaining = asset.size
+        while (remaining > 0L) {
+            currentCoroutineContext().ensureActive()
+            val count = input.read(bytes, 0, minOf(remaining, bytes.size.toLong()).toInt())
+            if (count <= 0) return false
+            digest.update(bytes, 0, count)
+            remaining -= count
+        }
+        currentCoroutineContext().ensureActive()
+        return input.read() == -1 && digest.digest().toHexString() == asset.sha256
     }
 
     // PackageManager rejects an otherwise valid APK whose minSdk exceeds this phone's API.
@@ -163,7 +170,6 @@ internal class RinloUpdateFiles(private val cache: File, private val manager: Pa
         val item = checkNotNull(resolver.insert(downloads, values))
         var published = false
         try {
-            val digest = MessageDigest.getInstance("SHA-256")
             source.inputStream().use { input ->
                 checkNotNull(resolver.openOutputStream(item, "w")).use { out ->
                     val buffer = ByteArray(128 * 1024)
@@ -171,12 +177,12 @@ internal class RinloUpdateFiles(private val cache: File, private val manager: Pa
                         currentCoroutineContext().ensureActive()
                         val count = input.read(buffer)
                         if (count < 0) break
-                        digest.update(buffer, 0, count)
                         out.write(buffer, 0, count)
                     }
                 }
             }
-            check(digest.digest().toHexString() == target.asset.sha256)
+            // Check the completed, still-private Downloads item, not just the source bytes.
+            if (!checkNotNull(resolver.openInputStream(item)).use { verifiedBytes(it, target.asset) }) return null
             val filename = resolver.query(item, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
                 ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: name
             currentCoroutineContext().ensureActive()

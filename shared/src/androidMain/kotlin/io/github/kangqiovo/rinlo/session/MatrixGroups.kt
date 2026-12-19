@@ -18,6 +18,7 @@ import de.connect2x.trixnity.core.model.RoomId
 import de.connect2x.trixnity.core.model.UserId
 import de.connect2x.trixnity.core.model.events.EventType
 import de.connect2x.trixnity.core.model.events.ClientEvent.RoomEvent.StateEvent
+import de.connect2x.trixnity.core.model.events.ClientEvent.StateBaseEvent
 import de.connect2x.trixnity.core.model.events.InitialStateEvent
 import de.connect2x.trixnity.core.model.events.m.room.AvatarEventContent
 import de.connect2x.trixnity.core.model.events.m.room.CreateEventContent
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -109,9 +111,26 @@ internal fun StateEvent<*>.isGroupHistoryFor(id: RoomId, self: UserId): Boolean 
     roomId == id && stateKey.isEmpty() && sender.domain == self.domain &&
         unsigned?.redactedBecause == null && content is HistoryVisibilityEventContent
 
+private fun StateBaseEvent<MemberEventContent>.isOwnGroupInvite(room: RoomId, self: UserId): Boolean =
+    stateKey == self.full && sender.domain == self.domain && sender != self &&
+        content.membership == Membership.INVITE && content.isDirect != true &&
+        unsigned?.redactedBecause == null && (this !is StateEvent<*> || roomId == room)
+
+internal fun StateEvent<*>.joinsAfterInvite(
+    room: RoomId, self: UserId, invite: StateBaseEvent<MemberEventContent>,
+): Boolean {
+    if (!invite.isOwnGroupInvite(room, self) || !confirmsGroupJoin(room, self, id) ||
+        (content as? MemberEventContent)?.isDirect == true
+    ) return false
+    // Stripped invitations have no event ID or server timestamp.
+    return invite !is StateEvent<*> || (originTimestamp >= invite.originTimestamp && id != invite.id &&
+        (unsigned?.replacesState == null || unsigned?.replacesState == invite.id))
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class MatrixGroups(private val sdk: MatrixClient, private val active: () -> Boolean = { true }) {
     private val memberRefresh = Mutex()
+    private val pendingRosterReads = InviteReadCooldown()
     private val policyRefresh = Mutex()
     // Only current authoritative group state can designate an announcement author.
     private val owners = java.util.concurrent.ConcurrentHashMap<RoomId, UserId>()
@@ -180,17 +199,24 @@ internal class MatrixGroups(private val sdk: MatrixClient, private val active: (
     }.distinctUntilChanged().let { cached ->
         combine(cached, sdk.room.getById(roomId).map { it?.joinedMemberCount }.distinctUntilChanged(),
             sdk.syncState.map { it == SyncState.RUNNING }.distinctUntilChanged()) { roster, joined, running ->
-            val mismatch = running && roster != null && joined != null &&
-                roster.members.count { it.membership == DirectMembership.JOINED }.toLong() < joined &&
+            val readDelay = if (running && roster != null && joined != null &&
                 roster.members.any { it.membership == DirectMembership.INVITED }
-            roster to mismatch
-        }.distinctUntilChanged().onEach { (_, mismatch) ->
-            if (mismatch) {
-                // Let a normal sync batch settle. A late invite must never stand in for a real join.
-                delay(700)
+            ) {
+                val known = roster.members.count { it.membership == DirectMembership.JOINED }.toLong()
+                when {
+                    known < joined -> 700L
+                    known == joined -> 2_500L // The member and summary may both be stale.
+                    else -> null
+                }
+            } else null
+            roster to readDelay
+        }.distinctUntilChanged().transformLatest { (roster, readDelay) ->
+            emit(roster)
+            if (readDelay != null) {
+                delay(readDelay)
                 reconcileInvites(roomId)
             }
-        }.map { it.first }.distinctUntilChanged()
+        }.distinctUntilChanged()
     }.combine(sdk.room.getState(roomId, PinnedEventsEventContent::class)) { roster, pins ->
         if (pins == null || pins.unsigned?.redactedBecause != null) roster
         else roster?.copy(highlights = pins.content.pinned.mapTo(mutableSetOf()) { it.full })
@@ -226,27 +252,35 @@ internal class MatrixGroups(private val sdk: MatrixClient, private val active: (
                         access(room).first()?.takeIf { it.inviter == null } == null) return@withLock
                     val users = sdk.user.getAll(roomId).first().values.mapNotNull { it.first() }
                     val joined = users.filter { it.event.content.membership == Membership.JOIN }.map { it.userId.full }.toSet()
-                    if (sdk.userId.full !in joined || joined.size >= count) return@withLock
+                    if (sdk.userId.full !in joined || joined.size > count) return@withLock
                     val invites = users.filter { it.event.content.membership == Membership.INVITE }
                         .associateBy { it.userId.full }
                     if (invites.isEmpty()) return@withLock
+                    val staleCount = joined.size.toLong() == count
+                    if (staleCount) {
+                        val events = invites.values.mapNotNullTo(mutableSetOf()) { (it.event as? StateEvent<*>)?.id }
+                        if (!pendingRosterReads.claim(roomId, events)) return@withLock
+                    }
                     val current = sdk.api.room.getMembers(roomId, membership = Membership.JOIN).getOrThrow()
-                    if (current.size.toLong() != count || !current.map { it.stateKey }.toSet().containsAll(joined) ||
+                    val returned = current.mapTo(mutableSetOf()) { it.stateKey }
+                    if (returned.size != current.size || !returned.containsAll(joined) ||
+                        (!staleCount && current.size.toLong() != count) ||
+                        (staleCount && !invites.keys.containsAll(returned - joined)) ||
                         current.any { it.roomId != roomId || it.content.membership != Membership.JOIN ||
-                            it.stateKey != it.sender.full || it.sender.domain != sdk.userId.domain }) return@withLock
+                            it.stateKey != it.sender.full || it.sender.domain != sdk.userId.domain ||
+                            it.unsigned?.redactedBecause != null }) return@withLock
                     val confirmed = current.filter { event ->
                         val pending = invites[event.stateKey] ?: return@filter false
                         val prior = pending.event as? StateEvent<*> ?: return@filter false
-                        val replacement = event.unsigned?.replacesState
                         val state = sdk.room.getState(roomId, MemberEventContent::class, event.stateKey).first()
                             as? StateEvent<*>
-                        prior.roomId == roomId && prior.stateKey == event.stateKey &&
-                            prior.originTimestamp <= event.originTimestamp && event.unsigned?.redactedBecause == null &&
-                            (replacement == null || replacement == prior.id) &&
+                        event.joinsAfterInvite(roomId, pending.userId, pending.event) &&
                             (state == null || state.id == prior.id || state.id == event.id) &&
                             sdk.user.getById(roomId, pending.userId).first()?.event == prior
                     }
-                    if (confirmed.isNotEmpty() && roomAccess(roomId).first()?.takeIf { it.inviter == null } != null &&
+                    if (confirmed.isNotEmpty() && (!staleCount || confirmed.size == returned.size - joined.size) &&
+                        active() && sdk.syncState.value == SyncState.RUNNING &&
+                        roomAccess(roomId).first()?.takeIf { it.inviter == null } != null &&
                         sdk.room.getById(roomId).first()?.joinedMemberCount == count) {
                         sdk.api.sync.emit(SyncEvents(Sync.Response(""), confirmed))
                     }
@@ -362,48 +396,66 @@ internal class MatrixGroups(private val sdk: MatrixClient, private val active: (
             sdk.room.getState(id, EncryptionEventContent::class),
             sdk.room.getState(id, JoinRulesEventContent::class),
             sdk.room.getState(id, HistoryVisibilityEventContent::class),
-        ) { create, encryption, join, history ->
+            if (invitation) flowOf(null) else sdk.room.getState(id, MemberEventContent::class, sdk.userId.full),
+        ) { create, encryption, join, history, own ->
             val status = groupPolicy(sdk.userId, create?.sender, create?.content, encryption?.content, join?.content,
                 history?.content, invitation)
-            val missingHistory = !invitation && history == null && create != null && encryption != null && join != null
-            status to missingHistory
-        }.distinctUntilChanged().flatMapLatest { (status, missingHistory) ->
-            if (!missingHistory) flowOf(status)
+            // Only consider a repair for a known encrypted Rinlo group. The invitation check
+            // permits missing visibility here, never for the joined policy returned to callers.
+            val repair = own?.takeIf {
+                (it.isOwnGroupInvite(id, sdk.userId) || history == null && it is StateEvent<*> &&
+                    it.confirmsGroupJoin(id, sdk.userId, it.id)) &&
+                    groupPolicy(sdk.userId, create?.sender, create?.content, encryption?.content, join?.content,
+                        history?.content, invitation = true) is GroupPolicy.Accepted
+            }
+            status to repair
+        }.distinctUntilChanged().flatMapLatest { (status, repair) ->
+            if (repair == null) flowOf(status)
             else flow {
-                // Never delay other rooms or grant access on the basis of an invitation.
-                emit(GroupPolicy.Pending)
-                combine(sdk.syncState, sdk.room.getState(id, MemberEventContent::class, sdk.userId.full)) { sync, member ->
-                    val event = member as? StateEvent<*>
-                    event?.id?.takeIf { sync == SyncState.RUNNING && event.confirmsGroupJoin(id, sdk.userId, it) }
-                }.distinctUntilChanged().collect { joined ->
-                    if (joined != null) {
+                emit(status)
+                // State events and the Room row are written at different sync priorities.
+                combine(sdk.syncState, sdk.room.getById(id)) { sync, room ->
+                    sync == SyncState.RUNNING && room?.roomId == id && room.encrypted &&
+                        room.membership == Membership.JOIN
+                }.distinctUntilChanged().collect { ready ->
+                    if (ready) {
                         delay(350) // Give the normal incremental sync priority.
-                        recoverHistory(id, joined)
+                        recoverJoinState(id, repair)
                     }
                 }
             }
         }
 
-    // An incremental join can leave only the stripped invitation policy in the SDK.
-    // Read the exact missing state event once, never synthesise visibility or a member.
-    private suspend fun recoverHistory(id: RoomId, joined: EventId) {
+    private suspend fun recoverJoinState(id: RoomId, expected: StateBaseEvent<MemberEventContent>) {
+        val memberMissing = expected.content.membership == Membership.INVITE
         suspend fun stillMissing(): Boolean {
             if (!active() || sdk.syncState.value != SyncState.RUNNING) return false
             val room = sdk.room.getById(id).first() ?: return false
-            if (!room.encrypted || room.membership != Membership.JOIN) return false
-            val own = sdk.room.getState(id, MemberEventContent::class, sdk.userId.full).first() as? StateEvent<*>
-            return own?.confirmsGroupJoin(id, sdk.userId, joined) == true &&
-                sdk.room.getState(id, HistoryVisibilityEventContent::class).first() == null
+            if (room.roomId != id || !room.encrypted || room.membership != Membership.JOIN) return false
+            val own = sdk.room.getState(id, MemberEventContent::class, sdk.userId.full).first()
+            return own == expected && (memberMissing ||
+                sdk.room.getState(id, HistoryVisibilityEventContent::class).first() == null)
         }
         try {
             policyRefresh.withLock {
-                withTimeoutOrNull(4_000) {
-                    if (!stillMissing()) return@withTimeoutOrNull
-                    val event = sdk.api.room.getStateEvent<HistoryVisibilityEventContent>(id, "").getOrThrow()
-                    if (event is StateEvent<*> && event.isGroupHistoryFor(id, sdk.userId) && stillMissing()) {
-                        // The same groupPolicy validation applies, including incompatible visibility.
-                        sdk.api.sync.emit(SyncEvents(Sync.Response(""), listOf(event)))
+                // An in-flight sync batch may hold the SDK emitter through the first deadline.
+                // Retry once on that timeout only, within the caller's existing join budget.
+                repeat(2) {
+                    val finished = withTimeoutOrNull(4_000) {
+                        if (!stillMissing()) return@withTimeoutOrNull true
+                        val event = if (memberMissing) {
+                            sdk.api.room.getStateEvent<MemberEventContent>(id, sdk.userId.full).getOrThrow()
+                                .takeIf { it is StateEvent<*> && it.joinsAfterInvite(id, sdk.userId, expected) }
+                        } else {
+                            sdk.api.room.getStateEvent<HistoryVisibilityEventContent>(id, "").getOrThrow()
+                                .takeIf { it is StateEvent<*> && it.isGroupHistoryFor(id, sdk.userId) }
+                        }
+                        if (event is StateEvent<*> && stillMissing()) {
+                            sdk.api.sync.emit(SyncEvents(Sync.Response(""), listOf(event)))
+                        }
+                        true
                     }
+                    if (finished != null) return@withLock
                 }
             }
         } catch (cancelled: CancellationException) {

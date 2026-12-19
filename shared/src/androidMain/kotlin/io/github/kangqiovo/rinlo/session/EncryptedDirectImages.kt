@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import de.connect2x.trixnity.client.MatrixClient
 import de.connect2x.trixnity.client.media
+import de.connect2x.trixnity.client.media.MediaStore
 import de.connect2x.trixnity.core.model.events.m.room.EncryptedFile
 import de.connect2x.trixnity.core.model.events.m.room.ImageInfo
 import de.connect2x.trixnity.core.model.events.m.room.RoomMessageEventContent.FileBased.Image
@@ -14,12 +15,16 @@ import de.connect2x.trixnity.utils.toByteArrayFlow
 import io.github.kangqiovo.rinlo.media.attachMotion
 import io.github.kangqiovo.rinlo.media.motionPhoto
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.Base64
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Matrix SDK owns both file encryption and the upload queue. Images never use its plain upload path. */
@@ -71,9 +76,16 @@ internal class EncryptedDirectImages(private val sdk: MatrixClient) {
                     val thumbBytes = if (thumbnailBitmap === bitmap) null else encode(thumbnailBitmap, thumbnailFormat)
                     val thumbnailInfo = thumbBytes?.let {
                         try {
-                            thumbnail = sdk.media.prepareUploadEncryptedMedia(it.toByteArrayFlow())
-                            ThumbnailInfo(height = thumbnailBitmap.height, width = thumbnailBitmap.width,
+                            val info = ThumbnailInfo(height = thumbnailBitmap.height, width = thumbnailBitmap.width,
                                 mimeType = thumbnailFormat.mimeType, size = it.size.toLong())
+                            // The original is already encrypted and staged. A full upload queue
+                            // can reject a second blob without preventing the original from sending.
+                            thumbnail = sdk.media.prepareUploadEncryptedMedia(it.toByteArrayFlow())
+                            info
+                        } catch (_: MediaUnavailable) {
+                            null
+                        } catch (_: IOException) {
+                            null
                         } finally {
                             it.fill(0)
                         }
@@ -83,6 +95,7 @@ internal class EncryptedDirectImages(private val sdk: MatrixClient) {
                     val proposed = "$prefix.${selectedFormat.extension}"
                     val alternate = if (clip != null) "motion-photo" else "photo"
                     val filename = if (caption == proposed) "$alternate.${selectedFormat.extension}" else proposed
+                    currentCoroutineContext().ensureActive()
                     queue(Image(
                         body = caption.ifBlank { filename },
                         fileName = filename,
@@ -131,19 +144,39 @@ internal class EncryptedDirectImages(private val sdk: MatrixClient) {
                     "decrypt" !in file.key.keyOperations || key.size != 32 || iv.size != 16 || expectedHash.size != 32
                 ) return@withPermit null
 
-                // The SDK's encrypted downloader verifies new network responses. Verify the exact cached
-                // ciphertext bytes too, before invoking the same SDK AES-CTR engine for decryption.
-                val wire = sdk.chatCiphertext(file.url, size, ChatImageLimit.toLong(), cacheOnly) ?: return@withPermit null
-                val ciphertext = wire.toByteArray(maxSize = ChatImageLimit.toLong()) ?: run {
-                    wire.discardCorruptCiphertext()
-                    return@withPermit null
-                }
-                try {
-                    if ((size != null && ciphertext.size.toLong() != size) ||
-                        !MessageDigest.isEqual(expectedHash, MessageDigest.getInstance("SHA-256").digest(ciphertext))
-                    ) {
+                // A bubble may use the entire original if the sender could not queue a thumbnail.
+                // Only explicit opens should ask the SDK to make space by evicting offline files.
+                val limit = ChatImageLimit.toLong()
+                val wire = sdk.chatCiphertext(file.url, size, limit, cacheOnly || !preview)
+                val ciphertext = if (wire != null) {
+                    wire.toByteArray(maxSize = limit) ?: run {
                         wire.discardCorruptCiphertext()
                         return@withPermit null
+                    }
+                } else {
+                    if (cacheOnly || preview) return@withPermit null
+                    val bound = size ?: limit
+                    sdk.api.media.download(file.url, timeout = 20.seconds, maxSize = bound) { media ->
+                        media.content.toByteArrayFlow().toByteArray(bound)
+                    }.getOrThrow() ?: return@withPermit null
+                }
+                try {
+                    if (ciphertext.isEmpty() || (size != null && ciphertext.size.toLong() != size) ||
+                        !MessageDigest.isEqual(expectedHash, MessageDigest.getInstance("SHA-256").digest(ciphertext))
+                    ) {
+                        wire?.discardCorruptCiphertext()
+                        return@withPermit null
+                    }
+                    if (wire == null) {
+                        // The verified bytes are already in memory. A full disk must not blank the bubble.
+                        val store = sdk.di.get<MediaStore>() as? CiphertextChatMediaStore
+                        try {
+                            store?.storeInlineImage(file.url, ciphertext)
+                        } catch (_: IOException) {
+                            currentCoroutineContext().ensureActive()
+                        } catch (_: MediaUnavailable) {
+                            currentCoroutineContext().ensureActive()
+                        }
                     }
                     ciphertext.toByteArrayFlow().decryptAes256Ctr(key = key, initialisationVector = iv)
                         .toByteArray(ChatImageLimit.toLong())

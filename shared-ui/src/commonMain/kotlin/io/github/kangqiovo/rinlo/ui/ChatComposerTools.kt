@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +45,23 @@ internal enum class ComposerSymbol {
     Send, Photo, Camera, Location, Video, File, ContactCard,
     VoiceMode, Call, VoiceClip, Microphone, Keyboard, Emoji,
 }
+
+@Composable
+internal expect fun ComposerAction(
+    label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    primary: Boolean = false, destructive: Boolean = false,
+)
+
+/** A passive surface. Gesture owners such as voice recording and emoji stay in the shared UI. */
+@Composable
+internal expect fun ComposerPanel(
+    modifier: Modifier = Modifier, tint: Color = Color.Unspecified, content: @Composable () -> Unit,
+)
+
+@Composable
+internal expect fun ComposerSearchField(
+    value: String, onValueChange: (String) -> Unit, label: String, modifier: Modifier,
+)
 
 @Composable
 internal expect fun ComposerIconButton(symbol: ComposerSymbol, label: String, enabled: Boolean, onClick: () -> Unit)
@@ -92,8 +108,10 @@ internal expect fun ComposerSurface(expanded: Boolean, content: @Composable () -
 
 private data class ComposerTool(val label: StringResource, val symbol: ComposerSymbol, val run: () -> Unit)
 
+// The 40 dp circles have 4 dp of touch padding on each side. Keep the same
+// 48 dp hit targets in both input modes without reserving that padding twice.
 internal val ComposerButtonSize = 48.dp
-internal fun composerButtonGap(width: Dp) = if (width < 332.dp) 4.dp else 8.dp
+internal val ComposerButtonGap = 1.dp
 private const val ToolColumns = 3
 
 private class ToolGridSize(captionHeight: Dp, compact: Boolean) {
@@ -165,9 +183,7 @@ internal fun ChatComposerTools(
     }
     val seamless = LocalRinloAppearance.current.seamlessNavigation
     val prefs = LocalRinloAppearance.current.chat
-    // Do not register listeners for the common case where both hardware shortcuts are off.
-    val hasKeyboard = (prefs.enterToSend || prefs.ctrlEnterToSend) && hasHardwareTypingKeyboard()
-    val showSendButton = !hasKeyboard || !prefs.enterToSend
+    val showSendButton = !prefs.enterToSend
     val showVoice = voice != null && voiceActions != null
     // One tray owner so scrolling, Back, the IME and voice mode dismiss either panel.
     var emojiRequested by remember(emojiInput) { mutableStateOf(false) }
@@ -201,9 +217,9 @@ internal fun ChatComposerTools(
         label = "composerMode",
     )
     ComposerSurface(expanded = expanded || voice != null && voice.phase != ChatVoicePhase.READY) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             val density = LocalDensity.current
-            val gap = composerButtonGap(maxWidth)
+            val gap = ComposerButtonGap
             val leading = if (onOpenVoice != null) ComposerButtonSize + gap else 0.dp
             val toggle = if (tools.isNotEmpty()) ComposerButtonSize + gap else 0.dp
             val send = if (showSendButton) ComposerButtonSize + gap else 0.dp
@@ -211,14 +227,14 @@ internal fun ChatComposerTools(
             val trailing = toggle + emoji + if (canSend) send else 0.dp
             val scrollButtons = maxWidth < leading + trailing
             val editorType = prefs.textSize.message
-            val minimumEditor = 48.dp + with(density) { editorType.fontSize.toDp() } * 3
+            val minimumEditor = 36.dp + with(density) { editorType.fontSize.toDp() } * 3
             // Include Send before the first keystroke: typing must not move the editor to a different row.
             val stacked = maxWidth < leading + toggle + emoji + send + minimumEditor
-            val controlsBelow = if (stacked) ComposerButtonSize + gap else 0.dp
-            val preferredBar = controlsBelow + maxOf(60.dp, 36.dp + with(density) { editorType.lineHeight.toDp() })
+            val controlsBelow = if (stacked) ComposerButtonSize + 4.dp else 0.dp
+            val preferredBar = controlsBelow + maxOf(52.dp, 28.dp + with(density) { editorType.lineHeight.toDp() })
             // A landscape IME can leave just one line between the title and keyboard.
             // Give up padding before clipping the field outline or the 48 dp actions.
-            val inset = ((maxHeight - preferredBar) / 2).coerceIn(0.dp, 8.dp)
+            val inset = ((maxHeight - preferredBar) / 2).coerceIn(0.dp, 6.dp)
             val available = maxHeight - inset * 2
             val minimumBar = if (!stacked && !showTools) minOf(preferredBar, available) else preferredBar
             val caption = with(density) { RinloType.caption.lineHeight.toDp() }
@@ -260,13 +276,11 @@ internal fun ChatComposerTools(
                         }
                     } else {
                         // One stable field even across folding, window resizing and IME inset changes.
-                        CompositionLocalProvider(LocalHardwareTypingKeyboard provides hasKeyboard) {
-                            editor(Modifier.align(Alignment.Center).fillMaxWidth().padding(
-                                start = if (stacked) 0.dp else leading,
-                                end = if (stacked) 0.dp else trailing,
-                                bottom = controlsBelow,
-                            ))
-                        }
+                        editor(Modifier.align(Alignment.Center).fillMaxWidth().padding(
+                            start = if (stacked) 0.dp else leading,
+                            end = if (stacked) 0.dp else trailing,
+                            bottom = controlsBelow,
+                        ))
                         val overflow = if (scrollButtons) Modifier.horizontalScroll(rememberScrollState()) else Modifier
                         Row(
                             Modifier.align(if (stacked) Alignment.BottomCenter else Alignment.Center).fillMaxWidth().then(overflow),

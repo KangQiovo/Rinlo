@@ -1,0 +1,18 @@
+<resources>
+    <string name="admin_new_banner">New banner</string>
+    <string name="admin_edit_banner">Edit banner</string>
+    <string name="admin_withdraw_banner">Withdraw banner</string>
+    <string name="admin_save_banner">Save banner</string>
+    <string name="admin_banner_mode">Inbox banner</string>
+    <string name="admin_banner_hint">Show at the top of the conversation list during the scheduled period.</string>
+    <string name="admin_banner_title_hint">Enter a single-line title of up to 120 characters.</string>
+    <string name="admin_banner_subtitle">Subtitle (optional)</string>
+    <string name="admin_banner_subtitle_hint">One line, up to 100 characters.</string>
+    <string name="admin_banner_action">When tapped</string>
+    <string name="admin_banner_none">Display only</string>
+    <string name="admin_banner_activity">Open event details</string>
+    <string name="admin_banner_url">Open a web page</string>
+    <string name="admin_banner_link">Web address</string>
+    <string name="admin_banner_link_hint">Use an HTTPS address of up to 2,048 characters without login credentials.</string>
+    <string name="admin_banner_summary">Inbox banner · %1$s\n%2$s\nStarts %3$s\nEnds %4$s</string>
+</resources>

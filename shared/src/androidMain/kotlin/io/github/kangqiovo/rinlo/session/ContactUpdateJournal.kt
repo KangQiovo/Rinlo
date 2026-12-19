@@ -79,6 +79,10 @@ internal class ContactUpdateJournal(
         return fresh
     }
 
+    fun isPendingDecision(id: String) = id in pending
+
+    fun discardPendingDecisions() = settleDecisions(pending)
+
     fun settleDecisions(ids: Set<String>): Boolean {
         if (device == null || ids.none { it in pending }) return true
         return store.contactDatabase { db ->
@@ -100,9 +104,14 @@ internal class ContactUpdateJournal(
         }
     }
 
-    fun record(batch: List<ContactUpdate>, wakeIds: Set<String> = emptySet()): Boolean {
-        if (batch.isEmpty()) return true
-        return store.contactDatabase { db ->
+    fun record(batch: List<ContactUpdate>, wakeIds: Set<String> = emptySet()): Boolean =
+        recordNew(batch, wakeIds) != null
+
+    /** Only the newly committed rows may seed live decisions. Null indicates a storage failure. */
+    fun recordNew(batch: List<ContactUpdate>, wakeIds: Set<String> = emptySet()): List<ContactUpdate>? {
+        if (batch.isEmpty()) return emptyList()
+        var added = emptyList<ContactUpdate>()
+        val saved = store.contactDatabase { db ->
             val known = entries.value.mapTo(mutableSetOf()) { it.id }
             val fresh = batch.filter { known.add(it.id) }
             if (fresh.isEmpty()) return@contactDatabase
@@ -167,7 +176,9 @@ internal class ContactUpdateJournal(
                 if (it.unread && !it.silent && it.roomId in departed) it.copy(silent = true) else it
             }
             if (wakes.isNotEmpty()) pending = pending + wakes.map { it.id }
+            added = fresh
         }
+        return added.takeIf { saved }
     }
 
     /** Snapshot IDs avoid marking events which arrived while the page was opening. */

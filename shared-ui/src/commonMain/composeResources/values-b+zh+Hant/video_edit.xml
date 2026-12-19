@@ -1,0 +1,12 @@
+<resources>
+    <string name="video_edit_title">編輯影片</string>
+    <string name="video_edit_trim">擷取片段</string>
+    <string name="video_edit_mute">靜音</string>
+    <string name="video_edit_unmute">恢復聲音</string>
+    <string name="video_edit_save">另存到相簿</string>
+    <string name="video_edit_exporting">正在匯出影片…</string>
+    <string name="video_edit_cancel">取消匯出</string>
+    <string name="video_edit_saving">正在儲存到相簿…</string>
+    <string name="video_edit_failed">無法儲存副本，請檢查剩餘空間或嘗試擷取更短的片段。</string>
+    <string name="video_edit_unavailable">此裝置無法編輯這部影片。</string>
+</resources>

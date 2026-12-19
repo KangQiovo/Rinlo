@@ -253,7 +253,7 @@ internal actual fun ComposerSurface(expanded: Boolean, content: @Composable () -
         } else {
             val glass = LocalRinloAppearance.current.glass
             val opacity by animateFloatAsState(
-                if (expanded) 0.78f else 0.18f, tween(215), label = "composerGlass",
+                if (expanded) 0.54f else 0.18f, tween(215), label = "composerGlass",
             )
             GlassFloatingToolbar(
                 modifier = frame,

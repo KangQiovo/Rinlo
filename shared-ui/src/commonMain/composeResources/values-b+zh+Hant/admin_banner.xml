@@ -1,0 +1,18 @@
+<resources>
+    <string name="admin_new_banner">新增橫幅</string>
+    <string name="admin_edit_banner">編輯橫幅</string>
+    <string name="admin_withdraw_banner">撤下橫幅</string>
+    <string name="admin_save_banner">儲存橫幅</string>
+    <string name="admin_banner_mode">訊息頁橫幅</string>
+    <string name="admin_banner_hint">在有效期間內顯示於對話列表頂端。</string>
+    <string name="admin_banner_title_hint">請填寫單行標題，最多 120 個字元。</string>
+    <string name="admin_banner_subtitle">副標題（選填）</string>
+    <string name="admin_banner_subtitle_hint">限一行，最多 100 個字元。</string>
+    <string name="admin_banner_action">點選橫幅後</string>
+    <string name="admin_banner_none">僅顯示</string>
+    <string name="admin_banner_activity">查看活動詳情</string>
+    <string name="admin_banner_url">開啟網頁</string>
+    <string name="admin_banner_link">網頁網址</string>
+    <string name="admin_banner_link_hint">請輸入 HTTPS 網址，最多 2048 個字元，不可包含登入憑證。</string>
+    <string name="admin_banner_summary">橫幅 · %1$s\n%2$s\n開始 %3$s\n結束 %4$s</string>
+</resources>

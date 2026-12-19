@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +62,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Ai
 import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Email
 import top.yukonga.miuix.kmp.icon.symbol.Image
@@ -72,6 +74,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Power
 import top.yukonga.miuix.kmp.icon.symbol.Privacy
 import top.yukonga.miuix.kmp.icon.symbol.Profile
 import top.yukonga.miuix.kmp.icon.symbol.Reset
+import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.SecurityStatus
 import top.yukonga.miuix.kmp.icon.symbol.SystemPersonalization
@@ -91,17 +94,23 @@ internal actual fun SettingsRow(
     enabled: Boolean,
     showArrow: Boolean,
     destructive: Boolean,
+    modifier: Modifier,
+    radioSelected: Boolean?,
     onClick: (() -> Unit)?,
 ) {
     val colors = LocalRinloColors.current
-    val showChevron = onClick != null && showArrow
+    val showChevron = onClick != null && showArrow && radioSelected == null
     BasicComponent(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 54.dp)
+            .then(if (radioSelected == null) Modifier else Modifier.semantics {
+                role = Role.RadioButton
+                selected = radioSelected
+            }),
         title = title,
         titleColor = if (destructive) BasicComponentDefaults.titleColor(color = colors.error) else BasicComponentDefaults.titleColor(),
         summary = summary?.takeIf(String::isNotBlank),
         startAction = leading ?: icon?.let { symbol -> { SettingsGlyph(symbol, tint = if (destructive) colors.error else colors.muted) } },
-        endActions = if (value != null || trailing != null || showChevron) {
+        endActions = if (value != null || trailing != null || showChevron || radioSelected != null) {
             {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (value != null) Text(
@@ -114,6 +123,10 @@ internal actual fun SettingsRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     trailing?.invoke()
+                    if (radioSelected != null) RadioButton(
+                        selected = radioSelected, enabled = enabled, onClick = null,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
                     if (showChevron) Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
                         contentDescription = null,
@@ -125,7 +138,11 @@ internal actual fun SettingsRow(
         } else null,
         insideMargin = SettingsRowPadding,
         onClick = onClick,
-        role = if (onClick == null) null else Role.Button,
+        role = when {
+            radioSelected != null -> Role.RadioButton
+            onClick != null -> Role.Button
+            else -> null
+        },
         enabled = enabled,
     )
 }
@@ -171,7 +188,9 @@ private fun SettingsGlyph(icon: SettingsIcon, label: String? = null, tint: Color
         SettingsIcon.APP_UPDATE -> MiuixIcons.Symbol.SystemUpdate
         SettingsIcon.ABOUT -> MiuixIcons.Symbol.Info
         SettingsIcon.SIGN_OUT -> MiuixIcons.Symbol.Power
+        SettingsIcon.EXTERNAL_BROWSER -> MiuixIcons.Symbol.Share
         SettingsIcon.RESET -> MiuixIcons.Symbol.Reset
+        SettingsIcon.DELETE -> MiuixIcons.Symbol.Delete
         SettingsIcon.CALL_VOICE -> MiuixIcons.Symbol.Phone
         SettingsIcon.CALL_VIDEO -> MiuixIcons.Symbol.Videography
         SettingsIcon.SEARCH -> MiuixIcons.Symbol.Search

@@ -30,6 +30,9 @@ internal class MatrixRoomProfile(val room: DirectRoom?, val eventId: EventId?) {
     }
 }
 
+// A missing preview after a lookup has completed is different from its startup placeholder.
+private class LoadedPreview(val message: DirectMessage?)
+
 /** Keep the live preview subscription through profile edits, never through a change of audience. */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun Flow<MatrixRoomProfile>.withRoomPreview(
@@ -49,11 +52,14 @@ internal fun Flow<MatrixRoomProfile>.withRoomPreview(
         val first = updates.value
         val room = first.room
         if (room == null || room.membership != DirectMembership.JOINED) flowOf(room)
-        else combine(updates, observe(room, first.eventId).onStart { emit(null) }) { update, preview ->
+        else combine(updates, observe(room, first.eventId).map(::LoadedPreview)
+            .onStart<LoadedPreview?> { emit(null) }) { update, result ->
             val latest = checkNotNull(update.room)
             val activity = latest.lastActivityAt
+            val preview = result?.message
             latest.copy(
                 preview = preview,
+                previewPending = result == null,
                 lastActivityAt = preview?.let { maxOf(it.timestamp, activity ?: it.timestamp) } ?: activity,
             )
         }

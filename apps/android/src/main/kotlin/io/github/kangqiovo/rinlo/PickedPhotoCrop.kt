@@ -20,6 +20,8 @@ import io.github.kangqiovo.rinlo.media.PhotoCropRegion
 import io.github.kangqiovo.rinlo.media.PhotoCropShape
 import io.github.kangqiovo.rinlo.media.PhotoCropWindow
 import io.github.kangqiovo.rinlo.media.readPhotoCropSelection
+import io.github.kangqiovo.rinlo.media.readPickedMotionPhoto
+import io.github.kangqiovo.rinlo.ui.MomentsLocalMedia
 import io.github.kangqiovo.rinlo.ui.MomentsPickerTarget
 import io.github.kangqiovo.rinlo.ui.PhotoCropEditor
 import io.github.kangqiovo.rinlo.ui.PhotoOriginalPreview
@@ -37,7 +39,7 @@ import org.jetbrains.compose.resources.stringResource
 
 internal sealed interface PickedPhotoDestination {
     data class Chat(val roomId: String, val review: ChatPickedMediaReview) : PickedPhotoDestination
-    data class Moments(val pick: MomentsPickerLaunch) : PickedPhotoDestination
+    data class Moments(val pick: MomentsPickerLaunch, val liveCover: MomentsLocalMedia? = null) : PickedPhotoDestination
 }
 
 /** Holds URI selections and coordinates only. The editor owns one decoded preview at a time. */
@@ -66,6 +68,7 @@ internal fun PickedPhotoCropDialog(
     val context = LocalContext.current
     val dismiss by rememberUpdatedState(onDismiss)
     val selected by rememberUpdatedState(onSelected)
+    val liveCover = (request.destination as? PickedPhotoDestination.Moments)?.liveCover
     val canSkip = request.shape != PhotoCropShape.Banner
     val bannerError = stringResource(Res.string.moments_banner_error)
     var document by remember(request) { mutableStateOf<AndroidPhotoCropDocument?>(null) }
@@ -120,6 +123,10 @@ internal fun PickedPhotoCropDialog(
                 onWindowChanged = { request.window = it }, onBack = close,
                 onSkipCrop = if (canSkip) ({ selected(request, null) }) else null,
                 onUsePhoto = { region -> selected(request, region) },
+                previewMotion = if (liveCover == null) null else ({
+                    readPickedMotionPhoto(context.applicationContext, request.photo,
+                        liveCover.pairedVideoUri?.let(Uri::parse), publication = true)
+                }),
             )
         }
     }

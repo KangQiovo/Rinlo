@@ -3,6 +3,7 @@ package io.github.kangqiovo.rinlo.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
@@ -17,10 +18,14 @@ actual fun RinloAppIcon(modifier: Modifier) {
     Canvas(modifier) {
         // Draw the vectors at their final resolution before clipping the movement margin.
         // Scaling a cached 72-unit bitmap to 108 units blurs the small gaps and highlights.
-        val layer = size * (108f / 72f)
+        val plate = Size(size.maxDimension, size.maxDimension)
+        val layer = Size(size.minDimension, size.minDimension) * (108f / 72f)
         clipRect {
+            val backdrop = if (size.width == size.height) layer else plate
+            translate((size.width - backdrop.width) / 2, (size.height - backdrop.height) / 2) {
+                with(background) { draw(backdrop) }
+            }
             translate((size.width - layer.width) / 2, (size.height - layer.height) / 2) {
-                with(background) { draw(layer) }
                 with(foreground) { draw(layer) }
             }
         }

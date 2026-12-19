@@ -14,7 +14,11 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
-const val ChatFileLimit = 32L * 1024 * 1024
+const val ChatFileLimit = 300L * 1024 * 1024
+const val ChatFileTransferTimeoutMillis = 30L * 60 * 1_000
+
+// Existing readers reject larger attachments. Keep the original small-file disk budget too.
+internal const val LegacyChatFileLimit = 32L * 1024 * 1024
 
 // Providers run in other processes. Even a provider ignoring CancellationSignal cannot
 // hold the chooser open or consume every IO thread. Late responses have no UI owner.

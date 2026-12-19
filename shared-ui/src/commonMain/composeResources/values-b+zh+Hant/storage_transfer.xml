@@ -1,8 +1,13 @@
 <resources>
+    <string name="mt_invite_title">從 Debug 版移轉設定？</string>
+    <string name="mt_invite_message">這個帳號使用過 Debug 版。如果本機的 Debug 版仍登入同一帳號，可以將設定、備註和對話偏好移轉到正式版。聊天記錄會透過加密同步另外還原。</string>
+    <string name="mt_invite_open">前往本機資料移轉</string>
+    <string name="mt_invite_later">一週後再提醒</string>
+    <string name="mt_invite_never">此帳號不再提醒</string>
     <string name="mt_title">本機資料移轉</string>
     <string name="mt_from">從 Debug 移轉到正式版</string>
     <string name="mt_start_info">請先在同一台裝置的兩個版本登入相同帳號，等待對話清單載入完成。</string>
-    <string name="mt_scope">移轉外觀、語言、聊天與通知設定、好友和群組備註、對話偏好及排序。已填寫的備註會保留，隱私保護不會降低。</string>
+    <string name="mt_scope">移轉外觀、語言、聊天與通知設定、視訊通話小視窗位置、好友和群組備註、對話偏好及排序。保留已有備註和更嚴格的隱私設定。</string>
     <string name="mt_history">聊天記錄由加密同步恢復。移轉後若有訊息無法讀取，請在正式版用舊裝置或備份密語恢復。登入資訊、金鑰、草稿和下載快取不會複製。</string>
     <string name="mt_start">開始移轉</string>
     <string name="mt_receive">從 Debug 接收</string>

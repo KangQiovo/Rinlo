@@ -1,0 +1,18 @@
+<resources>
+    <string name="admin_new_banner">新建横幅</string>
+    <string name="admin_edit_banner">编辑横幅</string>
+    <string name="admin_withdraw_banner">撤下横幅</string>
+    <string name="admin_save_banner">保存横幅</string>
+    <string name="admin_banner_mode">消息页横幅</string>
+    <string name="admin_banner_hint">在有效期内显示在会话列表顶部。</string>
+    <string name="admin_banner_title_hint">请填写单行标题，最多 120 个字符。</string>
+    <string name="admin_banner_subtitle">副标题（选填）</string>
+    <string name="admin_banner_subtitle_hint">限一行，最多 100 个字符。</string>
+    <string name="admin_banner_action">点击横幅后</string>
+    <string name="admin_banner_none">仅展示</string>
+    <string name="admin_banner_activity">查看活动详情</string>
+    <string name="admin_banner_url">打开网页</string>
+    <string name="admin_banner_link">网页地址</string>
+    <string name="admin_banner_link_hint">请输入 HTTPS 地址，最多 2048 个字符，不可包含登录凭据。</string>
+    <string name="admin_banner_summary">横幅 · %1$s\n%2$s\n开始 %3$s\n结束 %4$s</string>
+</resources>

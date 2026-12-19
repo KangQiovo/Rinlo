@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A stable identity per signed-in owner. The APK verifier and system handoff are independent of transport. */
 internal interface UpdateSession {
@@ -106,7 +109,8 @@ internal class RinloUpdateController(
     private val installer = UpdateInstallRequests()
     private var owner: UpdateSession? = null
     private var operation: Job? = null
-    private var transferAfterCancel = UpdateTransfer.IDLE
+    private var beforeDownload: AppUpdateState? = null
+    private var downloadNotice: UpdateDownloadNotice? = null
     private var watcher: Job? = null
     private var refresh: Job? = null
     private val preferences = application.getSharedPreferences("rinlo-updates", android.content.Context.MODE_PRIVATE)
@@ -136,13 +140,28 @@ internal class RinloUpdateController(
 
     fun resolvePrompt(candidate: UpdateCandidate, open: Boolean): Boolean {
         val session = owner ?: return false
-        if (!valid(session) || mutable.value.candidate != candidate || !mutable.value.autoCheck ||
+        val state = mutable.value
+        if (!valid(session) || !state.autoCheck || candidate !in state.installable ||
+            (open && (state.busy || installer.inFlight)) ||
             !pendingPrompt.compareAndSet(candidate, null)) return false
+        // A prompt may offer a newer build while the previous APK is ready or awaiting retry.
+        // Keep that selection until the user opts in. Never reuse its installation permission or error.
+        if (open && candidate != state.candidate) {
+            val source = state.routeFor(candidate)
+            mutable.value = state.copy(
+                candidate = candidate, transfer = UpdateTransfer.IDLE, received = 0L, speed = 0L,
+                source = source, actualSource = null, failure = state.failure.takeIf { state.failedSave != null },
+                domesticRegion = state.domesticRegion?.takeIf {
+                    source == AndroidDownloadSource.DOMESTIC && candidate.asset.domesticRegions[it].selectable()
+                },
+            )
+        }
         reuseCatalogue = open
         return true
     }
     val state = mutable.asStateFlow()
     private var lastCheck: Long? = null
+    private var fullCatalogueAt: Long? = null
     private var onUpdatePage = false
 
     fun follow(active: UpdateSession?, foreground: Boolean, viewing: Boolean) = Unit
@@ -176,13 +195,26 @@ internal class RinloUpdateController(
     ) {
         activity.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val idle = call?.map { it == null }?.distinctUntilChanged() ?: flowOf(true)
+            fun canHandOff() = valid(active) && visible() && call?.value == null &&
+                !activity.isFinishing && !activity.isDestroyed && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             combine(installer.requests, idle) { pending, available -> pending.takeIf { available } }.collect { request ->
-                if (request == null || !valid(active) || !visible() || call?.value != null ||
-                    activity.isFinishing || activity.isDestroyed || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-                    !installer.claim(request, mutable.value)) return@collect
+                if (request == null || !canHandOff()) return@collect
+                // A pending request may have waited through a call or a long pause. Cache eviction
+                // or replacement during that interval must never produce a stale installer grant.
+                val apk = try {
+                    withContext(Dispatchers.IO) { files.retained(request.target.release, request.target.asset) }
+                } catch (_: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    null
+                }
+                if (!canHandOff() || !installer.claim(request, mutable.value)) return@collect
+                if (apk == null || apk != request.apk) {
+                    missingPackage()
+                    return@collect
+                }
                 try {
                     if (canInstall()) {
-                        activity.startActivity(activity.updateInstallerIntent(request.apk))
+                        activity.startActivity(activity.updateInstallerIntent(apk))
                         mutable.update { it.copy(failure = null) }
                     } else {
                         mutable.update { it.copy(failure = UpdateFailure.PERMISSION) }
@@ -215,7 +247,7 @@ internal class RinloUpdateController(
         if (!BuildConfig.DEBUG || !active.restricted || !valid(active) || mutable.value.busy || installer.inFlight) return
         refresh?.cancel()
         refresh = null
-        mutable.update { it.copy(transfer = UpdateTransfer.VERIFYING, failure = null) }
+        mutable.update { it.copy(transfer = UpdateTransfer.VERIFYING, failedSave = null, failure = null) }
         operation = scope.launch {
             try {
                 val target = withContext(Dispatchers.IO) {
@@ -237,35 +269,59 @@ internal class RinloUpdateController(
         }
     }
 
+    // A later build can be appended to an older GitHub release. A matching row
+    // on the first page says nothing about the newest build on the next one.
+    private suspend fun readCatalogue(
+        active: UpdateSession, previous: AppUpdateState, page: Int, allowReuse: Boolean,
+    ): Pair<AndroidReleasePage, Int> {
+        val first = active.page(previous.origin.takeIf { page > 1 }, page)
+        if (page > 1) check(first.origin == previous.origin && first.syncedAt == previous.syncedAt)
+        // Revalidate authorization and the snapshot on each visit. Reuse a complete,
+        // unchanged tail for at most five minutes, never on an explicit check.
+        if (allowReuse && page == 1 && first.next != null && previous.checked &&
+            !first.fallback && !previous.catalogueStale && first.syncedAt != null &&
+            first.syncedAt == previous.syncedAt && first.origin == previous.origin &&
+            previous.nextPage == null && previous.pages > 1 &&
+            fullCatalogueAt?.let { SystemClock.elapsedRealtime() - it in 0L..299_999L } == true &&
+            previous.releases.take(first.releases.size) == first.releases) {
+            return first.copy(releases = previous.releases, next = null) to previous.pages
+        }
+        val rows = (if (page > 1) previous.releases else emptyList()).toMutableList()
+        val tags = rows.mapTo(mutableSetOf()) { it.tag }
+        var result = first
+        var number = page
+        var stale = page > 1 && previous.catalogueStale
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            check(valid(active) && result.origin == first.origin && result.syncedAt == first.syncedAt)
+            check(result.releases.all { tags.add(it.tag) })
+            rows += result.releases
+            stale = stale || result.fallback
+            val following = result.next ?: break
+            check(following == number + 1 && result.releases.isNotEmpty())
+            number = following
+            result = active.page(first.origin, number)
+        }
+        return first.copy(releases = rows, next = null, fallback = stale) to number
+    }
+
     private fun load(active: UpdateSession, page: Int, silent: Boolean = false, automaticVisit: Long? = null) {
+        val beforeCheck = mutable.value
         if (!silent) {
             refresh?.cancel()
             if (page == 1) lastCheck = SystemClock.elapsedRealtime()
-            mutable.update { it.copy(checking = page == 1, loadingMore = page > 1, failure = null) }
+            mutable.update { it.copy(checking = page == 1, loadingMore = page > 1, failure = null,
+                failedSave = it.failedSave.takeIf { page > 1 }) }
         }
         val task = scope.launch {
             try {
                 val previous = mutable.value
-                var reply = active.page(previous.origin.takeIf { page > 1 }, page)
-                var loadedPage = page
-                val syncing = if (page == 1) reply.syncing else previous.syncing
-                val loaded = (if (page > 1) previous.releases else emptyList()).toMutableList()
-                loaded += reply.releases
-                // Don't report "latest" just because the first page only has the other channel.
-                // Preserve all pages being read (and the old tail if a new entry pushed it to the next page).
-                val oldTail = previous.releases.lastOrNull()?.tag
-                while (page == 1 && reply.next != null &&
-                    (loaded.none { it.debug == BuildConfig.DEBUG } || silent && (loadedPage < previous.pages ||
-                        loadedPage == previous.pages && oldTail != null && loaded.none { it.tag == oldTail }))) {
-                    if (!valid(active)) return@launch
-                    loadedPage = checkNotNull(reply.next)
-                    val following = active.page(reply.origin, loadedPage)
-                    check(following.syncedAt == reply.syncedAt)
-                    reply = following
-                    loaded += reply.releases
-                }
+                val (reply, loadedPage) = checkNotNull(withTimeoutOrNull(25_000L) {
+                    readCatalogue(active, previous, page, allowReuse = silent || automaticVisit != null)
+                })
                 if (!valid(active)) return@launch
-                val releases = loaded.distinctBy { it.tag }
+                val syncing = if (page == 1) reply.syncing else previous.syncing
+                val releases = reply.releases
                 val channel = releases.filter { it.debug == BuildConfig.DEBUG }
                 val installable = channel.filter {
                     it.newerThan(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong())
@@ -274,18 +330,18 @@ internal class RinloUpdateController(
                 }.toSet()
                 // A user can deliberately choose an intermediate upgrade or a universal APK.
                 // A background poll must not replace that choice under an installation retry.
-                val selection = previous.candidate?.takeIf { (silent || page > 1) && previous.transfer == UpdateTransfer.READY }
+                val selection = previous.candidate?.takeIf { (silent || page > 1) &&
+                    (previous.transfer == UpdateTransfer.READY || beforeCheck.failure != null && beforeCheck.failedSave == null) }
+                val recency = compareByDescending<AndroidAppRelease> { it.versionCode }.thenByDescending { it.published }
+                val latest = installable.minWithOrNull { a, b -> recency.compare(a.release, b.release) }
                 val candidate = installable.firstOrNull { selection != null && selection.release.tag == it.release.tag &&
-                    selection.asset.id == it.asset.id && selection.asset.sha256 == it.asset.sha256 }
-                    ?: installable.maxWithOrNull { a, b ->
-                        val x = a.release.versionCode
-                        val y = b.release.versionCode
-                        if (x != null && y != null && x != y) x.compareTo(y)
-                        else a.release.published.compareTo(b.release.published)
-                    }
+                    selection.asset.id == it.asset.id && selection.asset.sha256 == it.asset.sha256 &&
+                    selection.asset.name == it.asset.name && selection.asset.size == it.asset.size }
+                    ?: latest
                 // The overview prefers this channel, even if it only contains an older or identical
                 // build. A different channel can still be downloaded, never offered as an upgrade.
-                val offer = if (candidate != null) null else releases.sortedBy { it.debug != BuildConfig.DEBUG }
+                val offer = if (candidate != null) null else releases.sortedWith(
+                    compareBy<AndroidAppRelease> { it.debug != BuildConfig.DEBUG }.then(recency))
                     .firstNotNullOfOrNull { release ->
                         release.abiCompatibleAssets().firstOrNull()?.let { UpdateCandidate(release, it) }
                     }
@@ -298,30 +354,39 @@ internal class RinloUpdateController(
                 }
                 currentCoroutineContext().ensureActive()
                 if (!valid(active)) return@launch
+                if (releases !== previous.releases) fullCatalogueAt = SystemClock.elapsedRealtime()
                 val updated = AppUpdateState(
                     autoCheck = mutable.value.autoCheck, downloadOffer = offer,
                     savedFile = previous.savedFile,
                     releases = releases, nextPage = reply.next, candidate = candidate, checked = true, incompatible = incompatible,
                     origin = reply.origin, checkedAt = System.currentTimeMillis(), syncedAt = reply.syncedAt,
-                    syncing = syncing, pages = loadedPage, source = previous.source,
+                    syncing = syncing, pages = loadedPage, source = previous.source, catalogueStale = reply.fallback,
                     transfer = if (ready) UpdateTransfer.READY else UpdateTransfer.IDLE, installable = installable,
                 )
                 val routes = mutable.value
+                val retrySave = previous.failedSave?.let(updated::currentTarget)
                 val source = if ((silent || page > 1) && updated.supportsSource(routes.source, null))
-                    routes.source else updated.routeFor(candidate ?: offer)
+                    routes.source else updated.routeFor(retrySave ?: candidate ?: offer)
                 mutable.value = updated.copy(
                     source = source,
+                    failedSave = retrySave,
                     domesticRegion = routes.domesticRegion.takeIf { source == AndroidDownloadSource.DOMESTIC },
                     failure = previous.failure.takeIf {
-                        silent && previous.candidate == candidate && it != UpdateFailure.FETCH && it != UpdateFailure.LIMIT
+                        when {
+                            !silent -> false
+                            previous.failedSave != null -> retrySave != null
+                            else -> candidate != null && previous.candidate?.let(updated::currentTarget) == candidate &&
+                                it != UpdateFailure.FETCH && it != UpdateFailure.LIMIT
+                        }
                     },
                 )
-                if (automaticVisit == entry && !onUpdatePage && updated.autoCheck && !active.restricted) {
-                    pendingPrompt.value = candidate?.takeUnless { it.local }
+                if (automaticVisit == entry && !onUpdatePage && updated.autoCheck && !active.restricted && !reply.fallback) {
+                    pendingPrompt.value = candidate?.takeIf { it.release == latest?.release } ?: latest
                 }
             } catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
                 if (discardPrivateCatalogue(active, failure)) return@launch
+                if (valid(active) && mutable.value.checked) mutable.update { it.copy(catalogueStale = true) }
                 if (valid(active) && !silent) mutable.update {
                     it.copy(checking = false, loadingMore = false, failure = failure.asUpdateFailure(UpdateFailure.FETCH))
                 }
@@ -349,38 +414,68 @@ internal class RinloUpdateController(
             source == AndroidDownloadSource.DOMESTIC && asset.domesticRegions[it].selectable()
         }
         val fallback = if (saveOnly) previousState.transfer else UpdateTransfer.IDLE
-        transferAfterCancel = fallback
+        beforeDownload = previousState
         mutable.update { it.copy(candidate = if (saveOnly) it.candidate else target, saving = target.takeIf { saveOnly },
-            savedFile = null, transfer = UpdateTransfer.DOWNLOADING, source = source, actualSource = null,
+            savedFile = null, failedSave = null, transfer = UpdateTransfer.DOWNLOADING, source = source, actualSource = null,
             received = 0L, speed = 0L, failure = null) }
         operation = scope.launch {
+            val job = currentCoroutineContext()[Job]!!
+            val notice = runCatching { UpdateDownloadNotice.start(application, asset.size) }.getOrNull()
+            downloadNotice = notice
+            // Account for time without a progress callback. A stalled connection should show
+            // zero throughput, not the average of a fast first chunk and an indefinite wait.
+            val speed = launch {
+                var sampledAt = SystemClock.elapsedRealtime()
+                var sampledBytes = 0L
+                while (true) {
+                    delay(1_000L)
+                    val now = SystemClock.elapsedRealtime()
+                    val state = mutable.value
+                    if (state.transfer != UpdateTransfer.DOWNLOADING) break
+                    val rate = (state.received - sampledBytes).coerceAtLeast(0L) * 1000L / (now - sampledAt).coerceAtLeast(1L)
+                    mutable.update { if (job.isActive && it.transfer == UpdateTransfer.DOWNLOADING) it.copy(speed = rate) else it }
+                    sampledAt = now
+                    sampledBytes = state.received
+                }
+            }
             try {
-                val job = currentCoroutineContext()[Job]!!
                 val published = withContext(Dispatchers.IO) {
-                    // Only an upgrade may reuse a private installer file.
-                    if (!saveOnly) files.retained(target.release, asset)?.let { return@withContext DownloadResult.Upgrade(it) }
+                    // A manual save can reuse an exact signed upgrade offline. Older and
+                    // cross-channel exports never enter the handoff directory.
+                    if (!saveOnly || target in previousState.installable) {
+                        val retained = files.retained(target.release, asset)
+                        if (retained != null) {
+                            job.ensureActive()
+                            notice?.verifying()
+                            mutable.update { if (job.isActive) it.copy(transfer = UpdateTransfer.VERIFYING, speed = 0L) else it }
+                            return@withContext if (saveOnly) {
+                                files.export(application.contentResolver, retained, target)?.let { DownloadResult.Export(it.name) }
+                            } else DownloadResult.Upgrade(retained)
+                        }
+                    }
+                    job.ensureActive()
                     val staging = files.stage(asset.size)
-                    val notice = runCatching { UpdateDownloadNotice.start(application, asset.size) }.getOrNull()
                     try {
                         var previous = 0L
-                        val started = SystemClock.elapsedRealtime()
                         val request = if (region == null) asset else asset.copy(preferredDomesticRegion = region)
                         val validDigest = staging.outputStream().buffered(64 * 1024).use { out ->
                             active.download(request, source, out, onSource = { actual ->
+                                job.ensureActive()
                                 mutable.update { if (job.isActive) it.copy(actualSource = actual) else it }
                             }) { count ->
+                                job.ensureActive()
+                                check(count in 0L..asset.size)
                                 val now = SystemClock.elapsedRealtime()
                                 if (now - previous >= 200 || count == asset.size) {
                                     previous = now
-                                    if (job.isActive) notice?.progress(count)
-                                    mutable.update { if (job.isActive) it.copy(received = count,
-                                        speed = count * 1000L / (now - started).coerceAtLeast(1L)) else it }
+                                    notice?.progress(count)
+                                    mutable.update { if (job.isActive) it.copy(received = count) else it }
                                 }
                             }
                         }
                         currentCoroutineContext().ensureActive()
                         notice?.verifying()
-                        mutable.update { if (job.isActive) it.copy(transfer = UpdateTransfer.VERIFYING, actualSource = null) else it }
+                        mutable.update { if (job.isActive) it.copy(transfer = UpdateTransfer.VERIFYING, actualSource = null, speed = 0L) else it }
                         when {
                             !validDigest -> null
                             saveOnly -> files.export(application.contentResolver, staging, target)?.let { DownloadResult.Export(it.name) }
@@ -391,18 +486,18 @@ internal class RinloUpdateController(
                             }
                         }
                     } finally {
-                        notice?.close()
                         staging.delete()
                     }
                 }
                 if (!valid(active)) return@launch
                 when (published) {
-                    null -> mutable.update { it.copy(transfer = fallback, saving = null, failure = UpdateFailure.INTEGRITY) }
+                    null -> mutable.update { it.copy(transfer = fallback, saving = null, received = 0L, speed = 0L,
+                        failedSave = target.takeIf { saveOnly }, failure = UpdateFailure.INTEGRITY) }
                     is DownloadResult.Export -> mutable.update {
-                        it.copy(transfer = fallback, saving = null, savedFile = published.name)
+                        it.copy(transfer = fallback, saving = null, savedFile = published.name, received = 0L, speed = 0L)
                     }
                     is DownloadResult.Upgrade -> {
-                        mutable.update { it.copy(transfer = UpdateTransfer.READY) }
+                        mutable.update { it.copy(transfer = UpdateTransfer.READY, received = asset.size, speed = 0L) }
                         installer.verified(target, published.file)
                     }
                 }
@@ -410,19 +505,23 @@ internal class RinloUpdateController(
                 currentCoroutineContext().ensureActive()
                 if (discardPrivateCatalogue(active, failure)) return@launch
                 if (valid(active)) mutable.update {
-                    it.copy(transfer = fallback, saving = null, actualSource = null,
-                        failure = when {
-                            failure is UpdateSpaceFailure -> UpdateFailure.STORAGE
-                            source == AndroidDownloadSource.PROXY && it.transfer == UpdateTransfer.DOWNLOADING -> UpdateFailure.PROXY
-                            else -> failure.asUpdateFailure(UpdateFailure.DOWNLOAD)
-                        })
+                    it.copy(transfer = fallback, saving = null, actualSource = null, received = 0L, speed = 0L,
+                        failedSave = target.takeIf { saveOnly },
+                        failure = failure.asUpdateFailure(
+                            if (source == AndroidDownloadSource.PROXY && it.transfer == UpdateTransfer.DOWNLOADING)
+                                UpdateFailure.PROXY else UpdateFailure.DOWNLOAD))
                 }
+            } finally {
+                speed.cancel()
+                notice?.close()
+                if (downloadNotice === notice) downloadNotice = null
+                if (operation === job) beforeDownload = null
             }
         }
     }
 
     private fun install(active: UpdateSession, target: UpdateCandidate, allowSettings: Boolean = true) {
-        mutable.update { it.copy(transfer = UpdateTransfer.VERIFYING, failure = null) }
+        mutable.update { it.copy(transfer = UpdateTransfer.VERIFYING, failedSave = null, failure = null) }
         operation = scope.launch {
             val apk: File? = try {
                 withContext(Dispatchers.IO) { files.retained(target.release, target.asset) }
@@ -432,19 +531,24 @@ internal class RinloUpdateController(
             }
             if (!valid(active)) return@launch
             if (apk == null) {
-                mutable.update { it.copy(transfer = UpdateTransfer.IDLE, failure = UpdateFailure.INTEGRITY,
-                    candidate = it.candidate?.takeUnless { selected -> selected.local }) }
+                missingPackage()
                 return@launch
             }
             mutable.update { it.copy(transfer = UpdateTransfer.READY) }
             installer.verified(target, apk, allowSettings)
         }
     }
+
+    private fun missingPackage() {
+        mutable.update { it.copy(transfer = UpdateTransfer.IDLE, failure = UpdateFailure.INTEGRITY,
+            candidate = it.candidate?.takeUnless { selected -> selected.local }, received = 0L, speed = 0L) }
+    }
 }
 
 private fun Exception.asUpdateFailure(other: UpdateFailure) = when {
     this is MatrixSessionFailure && reason == SessionFailureReason.RATE_LIMITED -> UpdateFailure.LIMIT
-    this is UpdateSpaceFailure -> UpdateFailure.STORAGE
+    this is UpdateSpaceFailure || generateSequence<Throwable>(this) { it.cause }.take(6)
+        .any { it is ErrnoException && it.errno == OsConstants.ENOSPC } -> UpdateFailure.STORAGE
     else -> other
 }
 

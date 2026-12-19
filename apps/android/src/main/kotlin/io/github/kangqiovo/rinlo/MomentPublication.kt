@@ -103,7 +103,13 @@ internal suspend fun inspectMomentsSelection(app: Context, selected: List<Uri>):
 
 /** Keep the local order even after a partial retry. Never replace an editable item with a server ID. */
 internal class DraftMediaUploads(private val now: () -> Long = SystemClock::elapsedRealtime) {
-    private data class Receipt(val item: MomentsLocalMedia, val media: MomentsMediaReference, val at: Long)
+    private data class Receipt(
+        val item: MomentsLocalMedia, val media: MomentsMediaReference, val at: Long,
+        val optimized: Boolean = false,
+    ) {
+        // Pending media lives for one hour on the gateway. Leave five minutes for the final POST.
+        fun freshAt(time: Long) = time - at in 0 until 55 * 60_000L
+    }
     private val uploaded = linkedMapOf<String, Receipt>()
     private var generation = 0L
     fun clear() { generation++; uploaded.clear() }
@@ -124,7 +130,6 @@ internal class DraftMediaUploads(private val now: () -> Long = SystemClock::elap
         require(draft.attachmentCount <= MOMENTS_ATTACHMENT_LIMIT)
         val batch = generation
         val count = draft.localMedia.size
-        val attachments = draft.attachments.toMutableList()
         val task = currentCoroutineContext()
         val control = task[MomentUploadControl]
         suspend fun active() {
@@ -132,13 +137,14 @@ internal class DraftMediaUploads(private val now: () -> Long = SystemClock::elap
             task.ensureActive()
             check(generation == batch)
         }
-        for ((index, item) in draft.localMedia.withIndex()) {
+        suspend fun prepareItem(index: Int): Receipt {
+            val item = draft.localMedia[index]
             active()
             val step = MomentPublishProgress(MomentPublishStage.PREPARING, index + 1, count)
             update(step)
             active()
-            val existing = uploaded[item.id]?.takeIf { it.item == item && now() - it.at in 0 until 3_300_000L }
-            val source = existing?.media ?: run {
+            val existing = uploaded[item.id]?.takeIf { it.item == item && it.freshAt(now()) }
+            val receipt = existing ?: run {
                 var last = -1L
                 val result = upload(item) { sent, size ->
                     if (control?.running != false && size > 0 && (sent == size || last < 0 || now() - last >= 120L)) {
@@ -146,23 +152,52 @@ internal class DraftMediaUploads(private val now: () -> Long = SystemClock::elap
                         update(step.copy(stage = MomentPublishStage.UPLOADING, sent = sent.coerceIn(0, size), size = size))
                     }
                 }
+                // A pause can outlive the uploaded file. Resuming does not renew its lifetime.
+                val receivedAt = now()
                 active()
                 if (result.kind != item.kind) throw MomentsRequestFailure(MomentsIssue.MEDIA)
-                if (uploaded.size >= 3 * MOMENTS_ATTACHMENT_LIMIT) uploaded.remove(uploaded.keys.first())
-                uploaded[item.id] = Receipt(item, result, now())
-                result
+                if (item.id !in uploaded && uploaded.size >= 3 * MOMENTS_ATTACHMENT_LIMIT) {
+                    uploaded.remove(uploaded.keys.first())
+                }
+                Receipt(item, result, receivedAt).also { uploaded[item.id] = it }
             }
-            val ready = if (source.kind == MomentsMediaKind.VIDEO) {
-                val processing = step.copy(stage = MomentPublishStage.PROCESSING, size = 1, sent = 1)
-                update(processing)
-                active()
+            val source = receipt.media
+            // Only pending video IDs may be optimized. On a lost POST response the
+            // original may already be attached, so reuse the confirmed metadata.
+            if (source.kind != MomentsMediaKind.VIDEO || receipt.optimized) return receipt
+            val processing = step.copy(stage = MomentPublishStage.PROCESSING, size = 1, sent = 1)
+            update(processing)
+            active()
+            if (!receipt.freshAt(now())) return receipt
+            val result = try {
                 optimize(source) {
                     if (control?.running != false) update(processing.copy(processedPercent = it))
                 }
-            } else source
+            } catch (failure: MomentsRequestFailure) {
+                // A cached video can expire while waiting for a transcode slot. The
+                // gateway rejects an expired pending ID with 400 on the next poll.
+                if (failure.status == 400 && !receipt.freshAt(now())) return receipt
+                throw failure
+            }
             active()
-            attachments += ready
+            check(result.id == source.id && result.kind == source.kind)
+            return receipt.copy(media = result, optimized = true).also {
+                if (uploaded[item.id] === receipt) uploaded[item.id] = it
+            }
         }
-        return draft.copy(localMedia = emptyList()).withAttachments(attachments)
+
+        val receipts = draft.localMedia.indices.map { prepareItem(it) }.toMutableList()
+        // A later video may take long enough for an earlier receipt to expire. Give each
+        // item at most one renewal, oldest first, without changing the user's order.
+        for (index in receipts.indices.sortedBy { receipts[it].at }) {
+            active()
+            if (!receipts[index].freshAt(now())) receipts[index] = prepareItem(index)
+        }
+        active()
+        val submittingAt = now()
+        if (receipts.any { !it.freshAt(submittingAt) }) {
+            throw MomentsRequestFailure(MomentsIssue.UNAVAILABLE)
+        }
+        return draft.copy(localMedia = emptyList()).withAttachments(draft.attachments + receipts.map { it.media })
     }
 }

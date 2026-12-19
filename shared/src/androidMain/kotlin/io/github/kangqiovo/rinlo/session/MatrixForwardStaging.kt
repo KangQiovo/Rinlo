@@ -301,7 +301,7 @@ private fun FileBased.forwardMedia(serverName: String, cleanBody: String): Matri
         isEmojiMessage = this is FileBased.File && chatFileDetails()?.isEmojiMessage == true)
     val original = sentAsOriginal && (kind == ForwardMediaKind.Photo || kind == ForwardMediaKind.Video || details.visualMedia)
     val input = MatrixForwardInputMedia(descriptor, details.copy(originalMedia = original), maximum, poster)
-    val caption = cleanBody.takeIf { fileName != null && it != fileName }.orEmpty()
+    val caption = visibleCaption(cleanBody)
     val aiCaption = aiAttributed && caption.isNotBlank()
     return when (this) {
         is FileBased.Image -> MatrixForwardPayload.Media(kind, caption, input,

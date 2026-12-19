@@ -1,5 +1,8 @@
 <resources>
     <string name="af_title">Member permissions</string>
+    <string name="af_notice_restored">Feature restrictions lifted</string>
+    <string name="af_notice_updated">Feature access updated</string>
+    <string name="af_notice_restored_item">The restriction on %1$s has been lifted.</string>
     <string name="af_notice_title">An administrator restricted these features</string>
     <string name="af_notice_reason">Reason　%1$s</string>
     <string name="af_notice_no_reason">The administrator did not provide a reason.</string>

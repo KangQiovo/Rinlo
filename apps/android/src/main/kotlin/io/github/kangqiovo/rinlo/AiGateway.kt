@@ -65,7 +65,8 @@ internal enum class AiFailureReason {
     NETWORK, UNAVAILABLE, BAD_RESPONSE,
 }
 
-internal class AiFailure(val reason: AiFailureReason) : Exception("AI request failed: ${reason.name}")
+internal class AiFailure(val reason: AiFailureReason, val usage: AiUsage? = null) :
+    Exception("AI request failed: ${reason.name}")
 
 private val headerName = Regex("[!#\$%&'*+.^_`|~0-9A-Za-z-]{1,64}")
 private val urlPath = Regex("(/[A-Za-z0-9._~!\$&'()+,;=:@-]+)*/?")
@@ -316,7 +317,7 @@ internal class AiGateway(private val transport: AiTransport = HttpsAiTransport) 
             AiProtocol.OPENAI_RESPONSES -> responsesAnswer(result, webSearch)
             AiProtocol.ANTHROPIC_MESSAGES -> anthropicAnswer(result, webSearch)
         }
-        if (RinloReplyPolicy.echoed(instructions, answer)) badResponse()
+        if (RinloReplyPolicy.echoed(instructions, answer)) badResponse(answer.usage)
         return answer
     }
 
@@ -425,7 +426,12 @@ private fun JSONObject.tokenCount(field: String): Long? = (opt(field) as? Number
     ?.takeIf { it in 0..1_000_000_000L }
 private fun JSONArray?.objects(): List<JSONObject> =
     if (this == null) emptyList() else List(length()) { optJSONObject(it) }.filterNotNull()
-private fun badResponse(): Nothing = throw AiFailure(AiFailureReason.BAD_RESPONSE)
+private fun badResponse(usage: AiUsage? = null): Nothing = throw AiFailure(AiFailureReason.BAD_RESPONSE, usage)
+
+// Some compatible providers omit completion markers. When supplied, the
+// protocol must confirm completion before any text becomes a chat draft.
+private fun JSONObject.completed(field: String, vararg terminal: String): Boolean =
+    !has(field) || string(field)?.let { it in terminal } == true
 
 private fun citation(value: JSONObject): AiCitation? {
     val raw = value.string("url")?.takeIf(::safeAiLink) ?: return null
@@ -440,32 +446,36 @@ private fun citation(value: JSONObject): AiCitation? {
 }
 
 private fun answer(parts: List<String>, usage: AiUsage, citations: List<AiCitation> = emptyList()): AiAnswer {
-    val text = parts.joinToString("\n").takeIf { it.isNotBlank() } ?: badResponse()
+    val text = parts.joinToString("\n").takeIf { it.isNotBlank() } ?: badResponse(usage)
     return AiAnswer(text, usage, citations.distinctBy(AiCitation::url))
 }
 
 private fun chatAnswer(result: JSONObject): AiAnswer {
-    val message = result.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: badResponse()
-    val text = message.string("content") ?: message.string("refusal") ?: badResponse()
     val usage = result.optJSONObject("usage")
-    return answer(listOf(text), AiUsage(usage?.tokenCount("prompt_tokens"), usage?.tokenCount("completion_tokens"), null))
+    val billed = AiUsage(usage?.tokenCount("prompt_tokens"), usage?.tokenCount("completion_tokens"), null)
+    val choice = result.optJSONArray("choices")?.optJSONObject(0) ?: badResponse(billed)
+    val message = choice.optJSONObject("message") ?: badResponse(billed)
+    if (!choice.completed("finish_reason", "stop") || !message.isNull("refusal") || !result.isNull("error")) {
+        badResponse(billed)
+    }
+    return answer(listOfNotNull(message.string("content")), billed)
 }
 
 private fun responsesAnswer(result: JSONObject, webSearch: Boolean): AiAnswer {
     val output = result.optJSONArray("output").objects()
-    val visible = output.filter { it.string("type") == "message" }.flatMap { it.optJSONArray("content").objects() }
-    val text = visible.mapNotNull {
-        when (it.string("type")) {
-            "output_text" -> it.string("text")
-            "refusal" -> it.string("refusal")
-            else -> null
-        }
-    }.ifEmpty { listOfNotNull(result.string("output_text")) }
-    val citations = visible.flatMap { it.optJSONArray("annotations").objects() }
-        .filter { it.string("type") == "url_citation" }.mapNotNull(::citation)
     val usage = result.optJSONObject("usage")
     val webCalls = if (webSearch) output.count { it.string("type") == "web_search_call" }.toLong() else null
-    return answer(text, AiUsage(usage?.tokenCount("input_tokens"), usage?.tokenCount("output_tokens"), webCalls), citations)
+    val billed = AiUsage(usage?.tokenCount("input_tokens"), usage?.tokenCount("output_tokens"), webCalls)
+    val visible = output.filter { it.string("type") == "message" }.flatMap { it.optJSONArray("content").objects() }
+    if (!result.completed("status", "completed") || !result.isNull("incomplete_details") || !result.isNull("error") ||
+        output.any { !it.completed("status", "completed") || it.string("type") == "refusal" } ||
+        visible.any { it.string("type") == "refusal" }
+    ) badResponse(billed)
+    val text = visible.filter { it.string("type") == "output_text" }.mapNotNull { it.string("text") }
+        .ifEmpty { listOfNotNull(result.string("output_text")) }
+    val citations = visible.flatMap { it.optJSONArray("annotations").objects() }
+        .filter { it.string("type") == "url_citation" }.mapNotNull(::citation)
+    return answer(text, billed, citations)
 }
 
 private fun anthropicAnswer(result: JSONObject, webSearch: Boolean): AiAnswer {
@@ -478,6 +488,9 @@ private fun anthropicAnswer(result: JSONObject, webSearch: Boolean): AiAnswer {
         usage?.optJSONObject("server_tool_use")?.tokenCount("web_search_requests") ?:
             content.count { it.string("type") == "server_tool_use" && it.string("name") == "web_search" }.toLong()
     } else null
-    return answer(blocks.mapNotNull { it.string("text") },
-        AiUsage(usage?.tokenCount("input_tokens"), usage?.tokenCount("output_tokens"), webCalls), citations)
+    val billed = AiUsage(usage?.tokenCount("input_tokens"), usage?.tokenCount("output_tokens"), webCalls)
+    if (!result.completed("stop_reason", "end_turn", "stop_sequence") || !result.isNull("error") ||
+        content.any { it.string("type") == "refusal" }
+    ) badResponse(billed)
+    return answer(blocks.mapNotNull { it.string("text") }, billed, citations)
 }

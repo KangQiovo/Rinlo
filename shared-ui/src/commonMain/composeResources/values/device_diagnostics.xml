@@ -34,6 +34,7 @@
     <string name="diag_native">Native zoom levels</string>
     <string name="diag_zoom">Zoom range</string>
     <string name="diag_feedback">Send feedback</string>
+    <string name="diag_feedback_wait">You can send feedback again in %1$s</string>
     <string name="diag_message">Describe a problem or suggestion</string>
     <string name="diag_submit">Submit</string>
     <string name="diag_sending">Submitting…</string>

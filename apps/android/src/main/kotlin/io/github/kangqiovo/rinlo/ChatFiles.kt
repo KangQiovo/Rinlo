@@ -21,7 +21,6 @@ import io.github.kangqiovo.rinlo.chat.ForwardedMediaKind
 import io.github.kangqiovo.rinlo.chat.ForwardedRecordContent
 import io.github.kangqiovo.rinlo.chat.MessageForwardResult
 import io.github.kangqiovo.rinlo.session.AndroidMatrixSession
-import io.github.kangqiovo.rinlo.session.ChatFileLimit
 import io.github.kangqiovo.rinlo.session.ChatImageLimit
 import io.github.kangqiovo.rinlo.session.ExternalShareDispatch
 import io.github.kangqiovo.rinlo.media.PhotoCropRegion
@@ -64,6 +63,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -93,6 +94,8 @@ internal data class ChatFileReference(
     val receivedPhoto: Boolean = false,
     val forwardedEntry: Int? = null,
 ) {
+    val historyCopy: Boolean get() = eventId.startsWith("history:")
+
     fun belongsTo(room: String?, record: String?): Boolean =
         roomId == room && record == eventId.takeIf { forwardedEntry != null }
 
@@ -174,6 +177,7 @@ internal class ChatFiles(
         val job = SupervisorJob(hostScope.coroutineContext[Job])
         val scope = CoroutineScope(hostScope.coroutineContext + job)
         val receivedFileCache = ReceivedFileCache()
+        @Volatile var autoTranscribe = false
         val drafts = mutableMapOf<String, FileDraft>()
         val pendingQueueChanges = mutableSetOf<Pair<String, String>>()
         val decodedPosters = ChatPosterCache(visible)
@@ -332,9 +336,27 @@ internal class ChatFiles(
         )
         transcriptState.value = transcripts
         attached.scope.launch {
+            AppearancePreferences(context).observeAutoTranscribe().collectLatest { enabled ->
+                if (owner !== attached) return@collectLatest
+                attached.autoTranscribe = enabled
+                transcripts.resetScan()
+                if (!enabled) return@collectLatest
+                transcripts.scan(chat.value)
+                session.observeIncomingVoices().retryWhen { cause, attempt ->
+                    if (cause !is Exception || owner !== attached) return@retryWhen false
+                    delay(1_000L shl attempt.coerceAtMost(5).toInt())
+                    true
+                }.collect { update ->
+                    if (owner !== attached) return@collect
+                    transcripts.incoming(update, chat.value)
+                }
+            }
+        }
+        attached.scope.launch {
             chat.collect { current ->
                 if (owner === attached) {
                     transcripts.prune()
+                    if (attached.autoTranscribe) transcripts.scan(current)
                     syncDraft(current.selectedRoomId)
                     attached.decodedPosters.prune()
                     if (attached.coverKeys.isNotEmpty()) {
@@ -348,6 +370,7 @@ internal class ChatFiles(
                     if (opening != null && !isCurrent(opening)) closePreview()
                     val shared = sharedCopy?.reference
                     if (shared != null && (!isJoined(shared.roomId) || current.lastRedactedEventId == shared.eventId ||
+                            shared.historyCopy && !isCurrent(shared) ||
                             current.timeline.messages.any { it.eventId == shared.eventId && it.status == DirectMessageStatus.REDACTED })
                     ) clearExternalShare()
                 }
@@ -417,7 +440,7 @@ internal class ChatFiles(
             else -> return false
         }
         val held = attached.drafts.values.sumOf { (it as? Animation)?.bytes?.size?.toLong() ?: 0L }
-        if (held + media.bytes.size > ChatFileLimit) return false
+        if (held + media.bytes.size > ChatImageWorkLimit) return false
         val details = ChatFileDetails(name, media.mimeType, media.bytes.size.toLong())
         attached.drafts[roomId] = Animation(media.bytes.copyOf(), details)
         syncDraft(roomId)
@@ -430,7 +453,7 @@ internal class ChatFiles(
             activeTransfer != 0L || chat.value.busy
         ) return false
         val retained = attached.drafts.filterKeys { it != roomId }.values.sumOf { (it as? Animation)?.bytes?.size?.toLong() ?: 0L }
-        if (retained + bytes.size > ChatFileLimit) {
+        if (retained + bytes.size > ChatImageWorkLimit) {
             report(ChatFileFeedback.Unavailable)
             return false
         }
@@ -444,7 +467,7 @@ internal class ChatFiles(
         val attached = owner?.takeIf { isJoined(roomId) && chat.value.selectedRoomId == roomId } ?: return
         val replaced = attached.drafts[roomId]
         attached.scope.launch {
-            val details = sourceDetails(uri, mayCompressVideo = true)
+            val details = sourceDetails(uri)
             if (attached !== owner || roomId != chat.value.selectedRoomId || !isJoined(roomId) ||
                 activeTransfer != 0L || attached.drafts[roomId] !== replaced
             ) return@launch
@@ -460,7 +483,8 @@ internal class ChatFiles(
     }
 
     suspend fun inspectMedia(uri: Uri): ChatPickedMedia? {
-        val file = sourceDetails(uri, mayCompressVideo = true)?.takeIf { it.visualMedia && it.size != 0L } ?: return null
+        val file = sourceDetails(uri)?.takeIf { it.visualMedia && it.size != 0L } ?: return null
+        if (!file.isVideo && (file.size ?: 0L) > ChatImageWorkLimit) return null
         // Some gallery providers advertise GIFs as ordinary photos. Never flatten them.
         val details = when {
             file.isVideo -> file
@@ -536,7 +560,7 @@ internal class ChatFiles(
                         (draft.details.size ?: 0) > InlineImageLimit)) {
                         encodePickedPhotoCrop(context, draft.uri, draft.crop ?: PhotoCropRegion(0f, 0f, 1f, 1f), 384, InlineImageLimit)
                     } else withContext(Dispatchers.IO) {
-                        val limit = if (draft.details.isGif) ChatFileLimit else InlineImageLimit.toLong()
+                        val limit = if (draft.details.isGif) ChatImageWorkLimit else InlineImageLimit.toLong()
                         if ((draft.details.size ?: 0L) > limit) return@withContext null
                         context.contentResolver.openInputStream(draft.uri)?.use { stream ->
                             val image = stream.readNBytes(InlineImageLimit + 1)
@@ -621,7 +645,7 @@ internal class ChatFiles(
             (mimeType == "application/octet-stream" && name.endsWith(".gif", ignoreCase = true))
 
     private fun ChatFileDetails.inlineImageSize() = size?.takeIf {
-        it in 1L..(if (isGif) ChatFileLimit else InlineImageLimit.toLong())
+        it in 1L..(if (isGif) ChatImageWorkLimit else InlineImageLimit.toLong())
     }
 
     private suspend fun loadInlineImage(attached: Owner, ref: ChatFileReference, size: Long): ByteArray? {
@@ -648,21 +672,24 @@ internal class ChatFiles(
         val attached = owner?.takeIf { isJoined(roomId) && roomId == chat.value.selectedRoomId } ?: return false
         val first = attached.drafts[roomId] ?: return false
         if (activeTransfer != 0L) return false
-        return attached.scope.async {
+        // The owner can finish sending even after the composer's coroutine has left the screen.
+        // Keep the manual-reply gate in that same lifetime.
+        suspend fun submit(onFirstAccepted: () -> Unit): Boolean {
             var source = first
             fun current() = attached === owner && attached.drafts[roomId] === source && activeTransfer == 0L &&
                 chat.value.selectedRoomId == roomId && isJoined(roomId)
-            if (!current()) return@async false
+            if (!current()) return false
             val queue = (first as? FileSource)?.queue
             if (queue == null) {
                 val sent = enqueueDraft(attached, source, roomId, caption, replyTo, originalQuality, aiGenerated)
                 if (sent && attached === owner && attached.drafts[roomId] === source) clearDraft(roomId)
-                return@async sent
+                return sent
             }
-            try {
+            return try {
                 queue.submit(::current, enqueue = { _, firstOfSubmission ->
                     enqueueDraft(attached, source, roomId, if (firstOfSubmission) caption else "",
                         replyTo.takeIf { firstOfSubmission }, originalQuality, firstOfSubmission && aiGenerated)
+                        .also { sent -> if (firstOfSubmission && sent) onFirstAccepted() }
                 }, committed = {
                     // A switch or replacement while the SDK is accepting a file must not resurrect a draft.
                     if (attached === owner && attached.drafts[roomId] === source) {
@@ -677,6 +704,9 @@ internal class ChatFiles(
             } finally {
                 if (attached === owner) syncDraft(chat.value.selectedRoomId)
             }
+        }
+        return attached.scope.async {
+            sendManualBatch(roomId, { AutoReplySession.request }, ::submit)
         }.await()
     }
 
@@ -696,7 +726,7 @@ internal class ChatFiles(
             if (target.group == null) ExternalShareDispatch(roomId, target.peerId, owned)
             else ExternalShareDispatch.forGroup(roomId, owned)
         }
-        val compress = !originalQuality && source.details.compression != null
+        val compress = !originalQuality && source.details.canCompressForChat()
         val operation = startTransfer(roomId, null, source.details.size.takeUnless { compress })
         var variant: ChatMediaPreparation.Variant? = null
         var poster: ByteArray? = null
@@ -920,7 +950,10 @@ internal class ChatFiles(
     }
 
     fun stageForward(reference: ChatFileReference): Boolean {
-        if (owner == null || !isCurrent(reference) || stagedShare != null || stagingShare?.isActive == true) {
+        // Read-only transcripts have no Matrix event ID usable by the forwarding API.
+        if (reference.historyCopy || owner == null || !isCurrent(reference) ||
+            stagedShare != null || stagingShare?.isActive == true
+        ) {
             report(ChatFileFeedback.Unavailable)
             return false
         }
@@ -1088,9 +1121,38 @@ internal class ChatFiles(
 
     fun reference(roomId: String, eventId: String): ChatFileReference? {
         val current = chat.value
-        if (roomId != current.selectedRoomId || !isJoined(roomId)) return null
-        val details = current.timeline.messages.firstOrNull { it.eventId == eventId }?.file ?: return null
+        val details = if (eventId.startsWith("history:")) historyDetails(current, roomId, eventId, null)
+            else currentMessage(roomId, eventId, current)?.file
+        if (details == null) return null
         return ChatFileReference(roomId, eventId, details)
+    }
+
+    /** The card is a display hint. Resolve the exact copy or forwarded entry from the live SDK. */
+    private fun historyDetails(
+        snapshot: DirectChatUiState, roomId: String, eventId: String, forwardedEntry: Int?,
+        retainForPicker: Boolean = false,
+    ): ChatFileDetails? {
+        if (snapshot.selectedRoomId != roomId || snapshot.lastRedactedEventId == eventId ||
+            snapshot.lastRedactedEventId == eventId.removePrefix("history:") ||
+            snapshot.rooms.none { it.id == roomId && it.group != null && it.membership == DirectMembership.JOINED }
+        ) return null
+        val attached = owner ?: return null
+        return attached.session.historyFileDetails(roomId, eventId, forwardedEntry, retainForPicker = retainForPicker)
+            ?.takeIf { owner === attached && attached.job.isActive }
+    }
+
+    fun ownsPhoto(session: AndroidMatrixSession, roomId: String, eventId: String): Boolean =
+        owner?.session === session && currentMessage(roomId, eventId)?.image == true
+
+    fun ownsFilePreview(session: AndroidMatrixSession, preview: ChatFilePreviewState): Boolean =
+        owner?.session === session && mutablePreview.value === preview && preview.file != null &&
+            isCurrent(preview.reference)
+
+    /** The authorized Moments download moves its partial file into a previously unused path. */
+    suspend fun newMomentExportPath(): File {
+        storageCleanup.join()
+        check(previewDirectory.isDirectory || previewDirectory.mkdirs())
+        return File(previewDirectory, "rinlo-view-${UUID.randomUUID()}.bin")
     }
 
     suspend fun imageReference(roomId: String, eventId: String): ChatFileReference? {
@@ -1105,11 +1167,8 @@ internal class ChatFiles(
         }
     }
 
-    private fun eligibleVoice(key: VoiceTranscriptKey, automatic: Boolean): Boolean {
-        val message = currentMessage(key.roomId, key.eventId) ?: return false
-        return (!automatic || !message.own) && message.file?.isRinloVoiceClip == true &&
-            (message.status == DirectMessageStatus.SENT || message.status == DirectMessageStatus.READ)
-    }
+    private fun eligibleVoice(key: VoiceTranscriptKey, automatic: Boolean): Boolean =
+        (!automatic || owner?.autoTranscribe == true) && chat.value.voiceEligibility(key, automatic) == true
 
     private suspend fun readVoice(
         attached: Owner,
@@ -1117,15 +1176,19 @@ internal class ChatFiles(
         progress: suspend (String) -> Unit,
     ): String? {
         storageCleanup.join()
-        val ref = reference(key.roomId, key.eventId) ?: return null
-        fun current() = owner === attached && isCurrent(ref) && eligibleVoice(key, automatic = false)
-        if (!current() || (ref.details.size ?: 1L) !in 1L..MaxVoiceBytes) return null
+        val ref = reference(key.roomId, key.eventId)
+        fun current() = owner === attached &&
+            (eligibleVoice(key, automatic = false) || eligibleVoice(key, automatic = true))
+        if (!current() || (ref?.details?.size ?: 1L) !in 1L..MaxVoiceBytes) return null
         return transcriber.received(
             copyVerified = { file ->
                 readPrivateChatMedia(mediaOffline) { cacheOnly ->
-                    copyOriginal(attached, ref, { file.outputStream() }, cacheOnly) { bytes, total ->
+                    // The SDK rechecks the original ciphertext, audience and history cutoff before
+                    // opening this private destination. It does not require the UI's current room.
+                    attached.session.copyChatFile(key.roomId, key.eventId,
+                        { if (current()) file.outputStream() else null }, { bytes, total ->
                         if (bytes > MaxVoiceBytes || (total ?: 0L) > MaxVoiceBytes) throw IOException()
-                    }
+                    }, cacheOnly)
                 } && current()
             },
             progress = { text ->
@@ -1249,12 +1312,13 @@ internal class ChatFiles(
     }
 
     fun prepareDownload(reference: ChatFileReference, previewAfterSave: Boolean = false): Intent? {
-        val attached = owner?.takeIf { isCurrent(reference) } ?: return null
+        val attached = owner ?: return null
         if (pendingDownload != null) return null
         if (activeTransfer != 0L) {
             report(ChatFileFeedback.DownloadFailed)
             return null
         }
+        if (!isCurrent(reference, chat.value, null, retainForPicker = true) || attached !== owner) return null
         val request = Download(attached, reference)
         pendingDownload = request
         previewDownload = request.takeIf { previewAfterSave && mutablePreview.value == null }
@@ -1284,13 +1348,14 @@ internal class ChatFiles(
         runningDownload = selected
         selected.operation = operation
         selected.job = attached.scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            fun canPreview() = previewDownload === selected && attached === owner && activeTransfer == operation &&
-                mutablePreview.value == null && isCurrent(reference)
+            // Only volatile identity checks run for every chunk on the IO thread.
+            fun ownsPreview() = previewDownload === selected && attached === owner && activeTransfer == operation
+            fun canPreview() = ownsPreview() && mutablePreview.value == null && isCurrent(reference)
             var temp: File? = null
             try {
                 val capture = if (canPreview()) {
                     try {
-                        DownloadPreview(temporaryCopy("rinlo-view-", reference).also { temp = it })
+                        DownloadPreview(temporaryCopy("rinlo-view-", reference).also { temp = it }, reference.details.size)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -1302,7 +1367,7 @@ internal class ChatFiles(
                     copyOriginal(attached, reference, openDestination = {
                         if (!beforeWrite() || !selected.gate.beginWrite()) null
                         else context.contentResolver.openOutputStream(destination, "wt")?.let {
-                            if (capture != null && canPreview()) capture.alongside(it) else it
+                            if (capture != null && canPreview()) capture.alongside(it, ::ownsPreview) else it
                         }
                     }) { done, total ->
                         if (attached === owner && !selected.gate.cancelled) {
@@ -1337,46 +1402,84 @@ internal class ChatFiles(
         }
     }
 
-    /** Mirror the SDK's single verified stream. Never reopen a potentially write-only SAF URI. */
-    private class DownloadPreview(val file: File) {
-        var complete = false
+    /** Mirror the SDK's single verified stream into a fresh scratch file. Never reopen a write-only SAF URI. */
+    internal class DownloadPreview(
+        val file: File,
+        private val expectedSize: Long?,
+        private val freeBytes: () -> Long = { file.usableSpace },
+    ) {
+        @Volatile var complete = false
             private set
 
-        fun alongside(destination: OutputStream): OutputStream {
-            val cache = try {
-                file.outputStream()
-            } catch (_: IOException) {
-                return destination
-            } catch (_: SecurityException) {
-                return destination
+        fun alongside(destination: OutputStream, stillOwned: () -> Boolean = { true }): OutputStream = object : OutputStream() {
+            private var cache: OutputStream? = null
+            private var abandoned = false
+            private var written = 0L
+            private var nextCheck = 0L
+
+            private fun abandon() {
+                if (abandoned) return
+                abandoned = true
+                try { cache?.close() } catch (_: IOException) { } catch (_: SecurityException) { }
+                // Release even a large partial mirror before the next destination write.
+                // The outer download owner retries unlink in its finally block.
+                try { file.delete() } catch (_: SecurityException) { }
             }
-            return object : OutputStream() {
-                private var failed = false
 
-                override fun write(value: Int) = write(byteArrayOf(value.toByte()))
+            private fun keepMirror(): Boolean {
+                if (!abandoned && !stillOwned()) abandon()
+                return !abandoned
+            }
 
-                override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            override fun write(value: Int) = write(byteArrayOf(value.toByte()))
+
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                // SAF may share the cache volume. Budget both copies after the SDK has
+                // staged the ciphertext, and keep its 64 MiB storage reserve intact.
+                if (keepMirror() && written + length > nextCheck) {
+                    val remaining = maxOf(expectedSize?.minus(written) ?: CheckStep, length.toLong())
+                    val free = try { freeBytes() } catch (_: SecurityException) { 0L }
+                    if (remaining > (free - Reserve) / 2) abandon()
+                    nextCheck = written + CheckStep
+                }
+                try {
                     destination.write(bytes, offset, length)
-                    if (!failed) try {
-                        cache.write(bytes, offset, length)
-                    } catch (_: IOException) {
-                        failed = true
-                    }
+                } catch (failure: Exception) {
+                    abandon()
+                    throw failure
                 }
-
-                override fun close() {
-                    try {
-                        destination.close()
-                    } finally {
-                        try {
-                            cache.close()
-                            complete = !failed
-                        } catch (_: IOException) {
-                            complete = false
-                        }
-                    }
+                // The user may have navigated away during a slow provider write.
+                if (keepMirror()) try {
+                    val sink = cache ?: file.outputStream().also { cache = it }
+                    sink.write(bytes, offset, length)
+                    written += length
+                } catch (_: IOException) {
+                    abandon()
+                } catch (_: SecurityException) {
+                    abandon()
                 }
             }
+
+            override fun close() {
+                try {
+                    keepMirror()
+                    destination.close()
+                    if (keepMirror() && (expectedSize == null || written == expectedSize)) {
+                        try {
+                            cache?.close()
+                            complete = file.isFile && file.length() == written
+                        } catch (_: IOException) { }
+                        catch (_: SecurityException) { }
+                    }
+                } finally {
+                    if (!complete) abandon()
+                }
+            }
+        }
+
+        private companion object {
+            const val CheckStep = 1024L * 1024
+            const val Reserve = 64L * 1024 * 1024
         }
     }
 
@@ -1565,7 +1668,12 @@ internal class ChatFiles(
 
     private fun isCurrent(reference: ChatFileReference) = isCurrent(reference, chat.value, null)
 
-    private fun isCurrent(reference: ChatFileReference, snapshot: DirectChatUiState, directory: ShareRoomIndex?): Boolean {
+    private fun isCurrent(
+        reference: ChatFileReference, snapshot: DirectChatUiState, directory: ShareRoomIndex?,
+        retainForPicker: Boolean = false,
+    ): Boolean {
+        if (reference.historyCopy) return !reference.receivedPhoto &&
+            historyDetails(snapshot, reference.roomId, reference.eventId, reference.forwardedEntry, retainForPicker) == reference.details
         val message = currentMessage(reference.roomId, reference.eventId, snapshot, directory) ?: return false
         reference.forwardedEntry?.let { index -> return index >= 0 && index < (message.forwardedRecordCount ?: 0) }
         return if (reference.receivedPhoto) message.image else message.file == reference.details
@@ -1589,10 +1697,10 @@ internal class ChatFiles(
         mutableFeedback.tryEmit(issue)
     }
 
-    private suspend fun sourceDetails(uri: Uri, mayCompressVideo: Boolean = false): ChatFileDetails? {
+    private suspend fun sourceDetails(uri: Uri): ChatFileDetails? {
         if (uri.authority?.substringAfterLast('@')?.startsWith(context.packageName + ".") == true) return null
         return try {
-            inspectChatFile(context, uri, maxVideoInputSize = if (mayCompressVideo) ChatVideoInputLimit else ChatFileLimit)
+            inspectChatFile(context, uri)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -1657,9 +1765,13 @@ internal class ChatFiles(
             ?.let { ".$it" } ?: ".bin"
 }
 
-private fun inspectReceivedPhoto(bytes: ByteArray): ChatFileDetails? {
+internal fun inspectReceivedPhoto(bytes: ByteArray): ChatFileDetails? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    return inspectReceivedPhoto(bounds, bytes.size.toLong())
+}
+
+internal fun inspectReceivedPhoto(bounds: BitmapFactory.Options, size: Long): ChatFileDetails? {
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     val mime = bounds.outMimeType ?: return null
     val extension = when (mime) {
@@ -1672,7 +1784,7 @@ private fun inspectReceivedPhoto(bytes: ByteArray): ChatFileDetails? {
         "image/bmp", "image/x-ms-bmp" -> "bmp"
         else -> return null
     }
-    return ChatFileDetails("photo.$extension", mime, bytes.size.toLong())
+    return ChatFileDetails("photo.$extension", mime, size)
 }
 
 internal fun isChatSaveDocument(context: Context, uri: Uri): Boolean =

@@ -27,5 +27,6 @@ expect fun AnimatedCoverImage(
     load: suspend () -> ByteArray?,
     modifier: Modifier = Modifier,
     fit: Boolean = false,
+    onPreviewTap: (() -> Unit)? = null,
     fallback: @Composable () -> Unit,
 )

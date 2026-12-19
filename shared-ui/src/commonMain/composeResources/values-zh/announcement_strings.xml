@@ -1,4 +1,20 @@
 <resources>
+    <string name="announcement_loading">正在加载公告…</string>
     <string name="announcement_close">关闭</string>
+    <string name="announcement_page_remaining">%1$d 秒后自动关闭</string>
     <string name="announcement_close_after">%1$s 后可以关闭</string>
+    <string name="announcement_html">HTML 正文</string>
+    <string name="announcement_html_invalid">请检查标签、属性和可见正文。不能使用脚本或远程图片。</string>
+    <string name="announcement_html_hint">支持完整 HTML 文档或片段，可使用 CSS、表格、链接和 Base64 内嵌图片。</string>
+    <string name="announcement_remind">发送通知提醒</string>
+    <string name="announcement_remind_hint">按接收方通知设置和系统调度送达。</string>
+    <string name="announcement_remind_time">提醒时间</string>
+    <string name="announcement_remind_start">留空则在公告开始时提醒。</string>
+    <string name="announcement_remind_invalid">提醒时间须在开始时间及之后、结束时间之前。</string>
+    <string name="announcement_new_year">新年烟花</string>
+    <string name="announcement_effect_hint">公告打开时播放全屏烟花和流星雨，可设置文字和持续时间。</string>
+    <string name="announcement_effect_text">烟花文字</string>
+    <string name="announcement_effect_text_hint">最多 24 个字符，留空显示 2027。</string>
+    <string name="announcement_effect_duration">播放时长（1 至 300 秒）</string>
+    <string name="announcement_effect_play">全屏预览彩蛋</string>
 </resources>

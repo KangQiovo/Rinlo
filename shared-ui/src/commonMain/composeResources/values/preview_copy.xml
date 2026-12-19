@@ -1,0 +1,8 @@
+<resources>
+    <string name="preview_edit_copy">Edit a copy</string>
+    <string name="preview_save_copy">Save copy to gallery</string>
+    <string name="preview_save_gallery">Save to gallery</string>
+    <string name="preview_gallery_saved">Saved to your gallery. Clearing the Rinlo cache will keep this copy.</string>
+    <string name="preview_gallery_failed">Could not save to your gallery. Check access and available space.</string>
+    <string name="preview_edit_unavailable">Could not open the editor. Check the original file and your access.</string>
+</resources>

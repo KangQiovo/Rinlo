@@ -1,0 +1,7 @@
+<resources>
+    <string name="home_icon_2x2" translatable="false">Rinlo 2×2</string>
+    <string name="home_icon_2x1" translatable="false">Rinlo 2×1</string>
+    <string name="home_icon_1x2" translatable="false">Rinlo 1×2</string>
+    <item type="drawable" name="home_icon_plate">@drawable/rinlo_icon_background</item>
+    <item type="drawable" name="home_icon_mark">@drawable/rinlo_icon_foreground</item>
+</resources>

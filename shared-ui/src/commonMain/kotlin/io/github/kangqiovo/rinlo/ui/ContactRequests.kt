@@ -26,12 +26,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.kangqiovo.rinlo.chat.DirectMembership
 import io.github.kangqiovo.rinlo.chat.DirectRoom
+import io.github.kangqiovo.rinlo.chat.GroupInboxSnapshot
 import io.github.kangqiovo.rinlo.chat.isPendingDirectInvitation
 import io.github.kangqiovo.rinlo.chat.samePendingInvitation
 import io.github.kangqiovo.rinlo.ui.resources.*
@@ -60,6 +63,8 @@ internal fun ContactRequestsPage(
     topPadding: Dp,
     refreshInvitation: (suspend (DirectRoom) -> DirectRoom)?,
     applications: List<DirectRoom>,
+    reviewSnapshot: GroupInboxSnapshot?,
+    onReviewsViewed: (GroupInboxSnapshot) -> Unit,
     initialGroups: Boolean?,
     reviewGroup: (String) -> Unit,
     refreshingGroups: Boolean,
@@ -72,12 +77,22 @@ internal fun ContactRequestsPage(
     }
     val incomingFriends = friends.count { it.membership == DirectMembership.INVITED }
     val incomingGroups = groups.count { it.membership == DirectMembership.INVITED } + applications.size
+    val window = LocalWindowInfo.current
+    val reportViewed by rememberUpdatedState(onReviewsViewed)
     ContactInboxPager(
         topPadding, initialGroups ?: (incomingFriends == 0 && (incomingGroups > 0 || friends.isEmpty() && groups.isNotEmpty())),
         friendTitle = stringResource(Res.string.contact_friend_applications),
         groupTitle = stringResource(Res.string.contact_group_applications),
         friendCount = incomingFriends, groupCount = incomingGroups,
     ) { groupPage, selected ->
+        // The pager also composes the neighbour during a swipe. Seeing a badge on
+        // Friends or the Contacts tab must not consume the system notification.
+        if (groupPage && selected && window.isWindowFocused && reviewSnapshot != null) {
+            LaunchedEffect(reviewSnapshot.rooms, reviewSnapshot.revisions) {
+                withFrameNanos { }
+                if (window.isWindowFocused) reportViewed(reviewSnapshot)
+            }
+        }
         ContactRequestList(
             if (groupPage) groups else friends, ownLabel, ownAvatar, busy || !selected, onAccept, onDecline,
             refreshInvitation.takeIf { selected && !groupPage },

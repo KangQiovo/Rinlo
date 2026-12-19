@@ -16,7 +16,7 @@
     <string name="cs_delete">Delete manual backup</string>
     <string name="cs_delete_detail">Permanently remove the snapshot. The automatic backup and chats are kept.</string>
     <string name="cs_config">Preferences</string>
-    <string name="cs_options">Appearance, language, chat, privacy, notifications and updates</string>
+    <string name="cs_options">Appearance, language, chat, contact sorting, video call window position, privacy, notifications and updates</string>
     <string name="cs_export">Save preferences</string>
     <string name="cs_export_detail">Replace the saved settings for this account. The server can read these preferences. They exclude chats, credentials and device permissions.</string>
     <string name="cs_import">Restore preferences</string>

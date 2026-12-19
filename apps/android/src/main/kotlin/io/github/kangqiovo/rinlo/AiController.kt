@@ -28,16 +28,19 @@ import java.security.MessageDigest
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
-internal class AiController(context: Context, private val scope: CoroutineScope) {
+internal class AiController(
+    context: Context, private val scope: CoroutineScope, private val gateway: AiGateway = AiGateway(),
+) {
     private val context = context.applicationContext
     private val policy = this.context.getSharedPreferences("rinlo-ai-preferences", Context.MODE_PRIVATE)
-    private val gateway = AiGateway()
     val harness = RinloHarnessAccount(this.context, scope)
     private val mutableSettings = MutableStateFlow(AiSettingsUiState())
     val settings = mutableSettings.asStateFlow()
@@ -47,7 +50,7 @@ internal class AiController(context: Context, private val scope: CoroutineScope)
     private var configuration: AiConfig? = null
     private var providerRevision = 0L
     private var settingsJob: Job? = null
-    private var assistJob: Job? = null
+    private val assistJobs = mutableMapOf<String, Job>()
 
     private data class Account(val id: String, val store: AiStorage)
 
@@ -83,11 +86,20 @@ internal class AiController(context: Context, private val scope: CoroutineScope)
     fun detach() {
         harness.close()
         settingsJob?.cancel()
-        assistJob?.cancel()
+        cancelAssists()
         account = null
         configuration = null
         mutableSettings.value = AiSettingsUiState()
         mutableRooms.value = emptyMap()
+    }
+
+    private fun cancelAssists() {
+        val jobs = assistJobs.values.toList()
+        assistJobs.clear()
+        jobs.forEach { it.cancel() }
+        if (jobs.isNotEmpty()) mutableRooms.update { rooms ->
+            rooms.mapValues { (_, room) -> if (room.busy) room.copy(busy = false) else room }
+        }
     }
 
     fun settingsAction(action: AiSettingsAction) {
@@ -96,7 +108,7 @@ internal class AiController(context: Context, private val scope: CoroutineScope)
             is AiSettingsAction.SetEnabled -> {
                 policy.edit().putBoolean("${owner.id}.master", action.enabled).apply()
                 if (!action.enabled) {
-                    assistJob?.cancel()
+                    cancelAssists()
                     harness.close()
                 }
                 mutableSettings.update { it.copy(enabled = action.enabled, balance = BalanceUi.NotQueried) }
@@ -116,13 +128,18 @@ internal class AiController(context: Context, private val scope: CoroutineScope)
                 val models = (ids + config.model).filter(String::isNotBlank).distinct().map(::AiModel)
                 if (account === it) {
                     mutableSettings.update { state -> state.copy(models = models) }
-                    refreshRooms()
+                    // Discovery can omit a model the user selected. It must not
+                    // redirect an approved conversation or invalidate its draft.
+                    mutableRooms.update { rooms ->
+                        rooms.mapValues { (_, room) ->
+                            room.copy(models = models, modelId = room.modelId.ifBlank { models.firstOrNull()?.id.orEmpty() })
+                        }
+                    }
                 }
             }
-            AiSettingsAction.Test -> runSettings(AiOperation.TEST) {
+            AiSettingsAction.Test -> runSettings(AiOperation.TEST) { owner ->
                 val config = configuration ?: throw AiFailure(AiFailureReason.INVALID_CONFIG)
-                val answer = gateway.test(config)
-                record(it, config, answer.usage)
+                withRecordedUsage({ record(owner, config, it) }) { gateway.test(config) }
             }
             is AiSettingsAction.RefreshUsage -> runSettings(AiOperation.REFRESH) { current ->
                 mutableSettings.update { it.copy(balance = BalanceUi.NotQueried) }
@@ -161,7 +178,7 @@ internal class AiController(context: Context, private val scope: CoroutineScope)
             outputPricePerMillion = desired.outputPriceUsd.trim().takeIf(String::isNotEmpty),
         )
         validateAiConfig(value, requireModel = false)
-        assistJob?.cancel()
+        cancelAssists()
         owner.store.writeConfig(value)
         if (account !== owner) return
         policy.edit().putBoolean("${owner.id}.web", desired.allowWeb)
@@ -219,7 +236,8 @@ internal class AiController(context: Context, private val scope: CoroutineScope)
         if (!state.masterEnabled || !state.configured) return
         when (action) {
             is AiAssistAction.SetRoomEnabled -> {
-                if (!action.enabled && state.busy) assistJob?.cancel()
+                if (action.enabled == state.roomEnabled) return
+                if (!action.enabled) assistJobs.remove(roomId)?.cancel()
                 setRoom(roomId, state.copy(roomEnabled = action.enabled, busy = false, result = null,
                     issue = null, autoIssue = null))
             }
@@ -231,22 +249,26 @@ internal class AiController(context: Context, private val scope: CoroutineScope)
             is AiAssistAction.Submit -> {
                 val request = action.request
                 val configured = configuration ?: return
-                if (!state.roomEnabled || assistJob?.isActive == true || request.modelId != state.modelId ||
+                if (!state.roomEnabled || roomId in assistJobs || settings.value.busy == AiOperation.SAVE ||
+                    request.modelId != state.modelId || request.strength != state.strength ||
                     request.mode !in state.allowedModes || request.prompt.isBlank() || request.prompt.length > 6_000
                 ) return
                 val config = configured.copy(model = request.modelId)
                 val revision = providerRevision
-                setRoom(roomId, state.copy(busy = true, result = null, issue = null))
-                assistJob = scope.launch {
+                val job = scope.launch(start = CoroutineStart.LAZY) {
+                    val mine = coroutineContext.job
+                    fun current() = mutableRooms.value[roomId]?.takeIf {
+                        account === owner && assistJobs[roomId] === mine && mine.isActive &&
+                            it.masterEnabled && it.roomEnabled && it.providerRevision == revision &&
+                            it.selectionRevision == state.selectionRevision
+                    }
                     try {
-                        val suggestion = gateway.generateApproved(config, revision, action)
-                        record(owner, config, suggestion.usage)
-                        val current = room(roomId)
-                        if (account === owner && current.masterEnabled && current.roomEnabled && current.modelId == request.modelId &&
-                            current.strength == request.strength && current.providerRevision == revision
-                        ) {
+                        val suggestion = withRecordedUsage({ record(owner, config, it) }) {
+                            gateway.generateApproved(config, revision, action)
+                        }
+                        current()?.let { active ->
                             val result = suggestion.resultFor(request.mode)
-                            setRoom(roomId, current.copy(
+                            setRoom(roomId, active.copy(
                                 result = result,
                                 issue = AiIssue.UNAVAILABLE.takeIf { result == null },
                             ))
@@ -254,17 +276,17 @@ internal class AiController(context: Context, private val scope: CoroutineScope)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
-                        val current = room(roomId)
-                        if (account === owner && current.roomEnabled && current.providerRevision == revision) {
-                            setRoom(roomId, current.copy(issue = failure.uiIssue()))
-                        }
+                        current()?.let { setRoom(roomId, it.copy(issue = failure.uiIssue())) }
                     } finally {
-                        val current = room(roomId)
-                        if (account === owner && current.providerRevision == revision) {
-                            setRoom(roomId, current.copy(busy = false))
+                        if (assistJobs[roomId] === mine) {
+                            assistJobs.remove(roomId)
+                            setRoom(roomId, room(roomId).copy(busy = false))
                         }
                     }
                 }
+                assistJobs[roomId] = job
+                setRoom(roomId, state.copy(busy = true, result = null, issue = null))
+                job.start()
             }
         }
     }
@@ -357,7 +379,10 @@ internal class AiController(context: Context, private val scope: CoroutineScope)
     private suspend fun record(owner: Account, config: AiConfig, usage: AiUsage) {
         owner.store.record(config, usage)
         val summary = owner.store.summary().toUi()
-        if (account === owner) mutableSettings.update { it.copy(usage = summary) }
+        if (account === owner) mutableSettings.update {
+            // Independent rooms can resume in a different order after reading the ledger.
+            if (summary.totals.requests < it.usage.totals.requests) it else it.copy(usage = summary)
+        }
     }
 }
 
@@ -382,13 +407,23 @@ internal fun AiAssistUiState.selectReplyStyle(
     result = null, issue = null, autoIssue = null,
 )
 
+private suspend fun withRecordedUsage(record: suspend (AiUsage) -> Unit, request: suspend () -> AiAnswer): AiAnswer {
+    val answer = try {
+        request()
+    } catch (failure: AiFailure) {
+        failure.usage?.let { record(it) }
+        throw failure
+    }
+    record(answer.usage)
+    return answer
+}
+
 /** Keep billed usage, but discard a draft if its selection changed even briefly during the request. */
 internal suspend fun AiGateway.draftForSelection(
     config: AiConfig, selection: AiAssistUiState, incoming: String,
     record: suspend (AiUsage) -> Unit, current: () -> AiAssistUiState?,
 ): AutoReplyDraft {
-    val answer = generateAutomaticReply(config, selection.strength, incoming)
-    record(answer.usage)
+    val answer = withRecordedUsage(record) { generateAutomaticReply(config, selection.strength, incoming) }
     val (body, reaction) = automaticChatContent(answer.text)
     return AutoReplyDraft(body, reaction) {
         val latest = current()
@@ -404,7 +439,8 @@ private val allowedReaction = Regex("""\[REACTION:(smile|laugh|cheer|hug|thanks|
 
 internal fun automaticChatContent(raw: String): Pair<String, String?> {
     val text = raw.trim().removePrefix(AutoReplyPrefix).trim()
-    val body = automaticControl.replace(text, "").trim().take(1_000)
+    val body = automaticControl.replace(text, "").trim()
+    if (body.length > 1_000) return "" to null
     return body to allowedReaction.find(text)?.groupValues?.get(1)?.takeIf { body.isNotBlank() }
 }
 
@@ -441,9 +477,9 @@ internal fun AiAnswer.displayableFor(mode: AiAssistMode): Boolean =
 internal fun AiAnswer.resultFor(mode: AiAssistMode): AiAssistResult? {
     if (!displayableFor(mode)) return null
     val body = text.trim().removePrefix(AutoReplyPrefix).trim()
-    if (body.isEmpty() || body == AutoReplyPrefix.trimEnd()) return null
+    if (body.isEmpty() || body.length > 4_000 || body == AutoReplyPrefix.trimEnd()) return null
     return AiAssistResult(
-        text = body.take(4_000),
+        text = body,
         sources = if (mode == AiAssistMode.TEXT) emptyList() else citations.map { AiSource(it.title, it.url) },
         mode = mode,
     )

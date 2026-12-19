@@ -4,6 +4,7 @@
     <string name="chat_web_sign_in">登录 DeepSeek</string>
     <string name="chat_web_missing_browser">没有可用的浏览器，请检查系统默认浏览器设置。</string>
     <string name="chat_web_failed">无法打开此网页，请检查链接或浏览器。</string>
+    <string name="chat_web_external_open">在外部浏览器打开</string>
     <string name="chat_web_menu">浏览器菜单</string>
     <string name="chat_web_refresh">刷新</string>
     <string name="chat_web_use_compatibility">切换到兼容渲染</string>

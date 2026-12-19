@@ -2,6 +2,7 @@ package io.github.kangqiovo.rinlo.session
 
 import de.connect2x.trixnity.client.MatrixClient
 import de.connect2x.trixnity.core.AuthRequired
+import de.connect2x.trixnity.core.MatrixServerException
 import io.ktor.client.plugins.retry
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.prepareHead
@@ -9,8 +10,9 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodeURLPathPart
 import java.io.File
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 internal class DownloadReceipt(val fileKey: String, val url: String) {
     override fun toString() = "DownloadReceipt(redacted)"
@@ -72,8 +74,9 @@ internal class EncryptedDownloadReceipts(private val store: CallTimings, directo
     }
 }
 
-/** No redirects, no federation, no re-download. Continuwuity can omit Content-Length on HEAD. */
-internal suspend fun MatrixClient.canFetchArchive(url: String, size: Long): Boolean {
+/** No redirects, no federation, no re-download. Continuwuity can omit Content-Length on HEAD.
+ * null means a transient failure. Only true permits eviction. */
+internal suspend fun MatrixClient.canFetchArchive(url: String, size: Long): Boolean? {
     if (!MatrixProfileAvatar(api, userId).isLocalMedia(url)) return false
     val path = "/_matrix/client/v1/media/download/" + userId.domain.encodeURLPathPart() +
         "/" + url.substringAfterLast('/')
@@ -85,12 +88,15 @@ internal suspend fun MatrixClient.canFetchArchive(url: String, size: Long): Bool
             timeout { requestTimeoutMillis = 4_000L }
         }.execute {
             val length = it.headers[HttpHeaders.ContentLength]
-            it.status == HttpStatusCode.OK && (length == null || length.toLongOrNull() == size) &&
-                it.headers[HttpHeaders.ContentType]?.substringBefore(';')?.trim() == "application/octet-stream"
+            when (it.status) {
+                HttpStatusCode.OK -> (length == null || length.toLongOrNull() == size) &&
+                    it.headers[HttpHeaders.ContentType]?.substringBefore(';')?.trim() == "application/octet-stream"
+                HttpStatusCode.NotFound -> false
+                else -> null
+            }
         }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        false
+    } catch (failure: Exception) {
+        currentCoroutineContext().ensureActive()
+        if ((failure as? MatrixServerException)?.statusCode == HttpStatusCode.NotFound) false else null
     }
 }

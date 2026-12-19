@@ -3,6 +3,7 @@ package io.github.kangqiovo.rinlo.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -75,6 +76,21 @@ sealed interface UpdateAction {
 
 data class UpdateCandidate(val release: AndroidAppRelease, val asset: AndroidReleaseAsset, val local: Boolean = false)
 
+// Keep the picker open across recreation without putting release notes or transport details in saved state.
+private fun UpdateCandidate.packageKey() = listOf(
+    release.tag, asset.id.toString(), asset.sha256, asset.name, asset.size.toString(),
+)
+
+private fun AppUpdateState.resolvePackage(key: List<String>): UpdateCandidate? {
+    if (key.size != 5) return null
+    val (tag, id, digest, name, size) = key
+    val release = releases.singleOrNull { it.tag == tag } ?: return null
+    val asset = release.assets.singleOrNull {
+        it.id.toString() == id && it.sha256 == digest && it.name == name && it.size.toString() == size
+    } ?: return null
+    return UpdateCandidate(release, asset)
+}
+
 data class AppUpdateState(
     val releases: List<AndroidAppRelease> = emptyList(),
     val nextPage: Int? = null,
@@ -100,17 +116,15 @@ data class AppUpdateState(
     val failure: UpdateFailure? = null,
     val autoCheck: Boolean = true,
     val domesticRegion: String? = null,
+    /** An interrupted export can be a different channel or build from the upgrade. */
+    val failedSave: UpdateCandidate? = null,
+    val catalogueStale: Boolean = false,
 ) {
     /** Notes and route availability can change between rendering a row and handling its tap.
      * Never substitute another binary or trust route metadata retained by an older frame. */
     fun currentTarget(choice: UpdateCandidate): UpdateCandidate? {
         if (choice.local) return null
-        val release = releases.singleOrNull { it.tag == choice.release.tag } ?: return null
-        val asset = release.assets.singleOrNull {
-            it.id == choice.asset.id && it.sha256 == choice.asset.sha256 &&
-                it.name == choice.asset.name && it.size == choice.asset.size
-        } ?: return null
-        return UpdateCandidate(release, asset)
+        return resolvePackage(choice.packageKey())
     }
 
     fun supportsSource(source: AndroidDownloadSource, target: UpdateCandidate? = candidate ?: downloadOffer): Boolean {
@@ -229,6 +243,32 @@ fun DomesticMirror?.selectable() = this == DomesticMirror.AVAILABLE || this == D
 internal expect fun UpdateChannelChoices(options: List<String>, selected: Int, onSelect: (Int) -> Unit)
 
 @Composable
+private fun UpdateIssue(updates: AppUpdates) {
+    val state = updates.state
+    val issue = state.failure?.takeUnless { state.busy } ?: return
+    // A retry must preserve the user's intent. In particular, never turn a failed
+    // export into an installation of whatever happens to be the latest APK.
+    val export = state.failedSave?.let(state::currentTarget)
+    val retry = when {
+        issue != UpdateFailure.DOWNLOAD && issue != UpdateFailure.PROXY && issue != UpdateFailure.STORAGE -> null
+        state.failedSave != null -> export?.let { UpdateAction.SaveRelease(it) }
+        // Storage errors can also come from importing a local APK. Only a known
+        // network failure identifies the current upgrade as the interrupted task.
+        issue != UpdateFailure.STORAGE && state.transfer == UpdateTransfer.IDLE &&
+            state.candidate != null && state.candidate in state.installable ->
+            UpdateAction.Download(state.candidate)
+        else -> null
+    }
+    val detail = when (retry) {
+        is UpdateAction.SaveRelease -> stringResource(Res.string.update_download_only) + "\n" + retry.target.asset.name
+        is UpdateAction.Download -> stringResource(Res.string.app_update_download) + "\n" + retry.target.asset.name
+        else -> null
+    }
+    OperationIssueDialog(updateErrorMessage(issue), detail = detail,
+        retry = retry?.let { action -> { updates.onAction(action) } })
+}
+
+@Composable
 internal fun AppUpdatePage(
     updates: AppUpdates, info: RinloAppInfo, topPadding: Dp,
     choosingSource: Boolean, pickLocal: (() -> Unit)? = null,
@@ -236,26 +276,29 @@ internal fun AppUpdatePage(
 ) {
     val state = updates.state
     val colors = LocalRinloColors.current
-    state.failure?.takeUnless { state.busy || choosingSource }?.let { OperationIssueDialog(updateErrorMessage(it)) }
+    if (pickLocal == null || state.failure != UpdateFailure.ACCESS) UpdateIssue(updates)
     val target = state.candidate
     val run = updates.onAction
     val debug = stringResource(Res.string.about_channel_debug)
     val stable = stringResource(Res.string.update_stable)
     val downloading = state.transfer == UpdateTransfer.DOWNLOADING
     val offer = state.downloadOffer
+    val failedSave = state.failedSave?.let(state::currentTarget)
+    var choosingRetrySource by rememberSaveable { mutableStateOf(false) }
+    if (failedSave == null && choosingRetrySource) SideEffect { choosingRetrySource = false }
     val displayed = state.saving ?: target ?: offer
     val highlighted = displayed?.release ?: state.releases.firstOrNull { it.debug == info.debug }
     val localAccess = pickLocal != null && !state.checked && !state.checking && state.failure != UpdateFailure.FETCH &&
         state.failure != UpdateFailure.LIMIT
-    val retry = state.failure == UpdateFailure.FETCH || state.failure == UpdateFailure.LIMIT
+    val retry = state.failure == UpdateFailure.FETCH || state.failure == UpdateFailure.LIMIT && failedSave == null
     val status = when {
-        state.checking -> Res.string.app_update_checking
+        state.checking -> Res.string.app_update_title
         state.transfer == UpdateTransfer.VERIFYING -> Res.string.app_update_verifying
         downloading && state.saving != null -> Res.string.update_downloading_only
         downloading -> Res.string.app_update_downloading
         state.transfer == UpdateTransfer.READY -> Res.string.app_update_verified
         state.failure == UpdateFailure.ACCESS || localAccess -> Res.string.update_local_title
-        retry -> Res.string.app_update_failed
+        retry || state.catalogueStale && target == null -> Res.string.app_update_failed
         target != null -> Res.string.app_update_available
         !state.checked -> Res.string.app_update_title
         state.syncing -> Res.string.update_sync_short
@@ -264,131 +307,159 @@ internal fun AppUpdatePage(
         pickLocal != null -> Res.string.update_no_replacement
         else -> Res.string.app_update_latest
     }
-    PageWithRefresh(state.checking, { run(UpdateAction.CHECK) }, Modifier.fillMaxSize(), topPadding, !state.busy,
-        showLoading = false) {
-        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            val small = maxWidth < 360.dp
-            val compact = maxHeight < 570.dp
-            val edge = if (small) 12.dp else 20.dp
-            val padding = if (small) 18.dp else 24.dp
-            val wordSize = (if (small || compact) 46 else 54).sp / LocalDensity.current.fontScale.coerceAtLeast(1f)
-            LazyColumn(
-                modifier = Modifier.widthIn(max = 660.dp).fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(start = edge, end = edge, top = topPadding + 8.dp, bottom = 36.dp),
-            ) {
-                item("identity") {
-                    Box(Modifier.fillMaxWidth().padding(vertical = if (compact) 10.dp else 32.dp),
-                        contentAlignment = Alignment.Center) {
-                        AppText(buildAnnotatedString {
-                            withStyle(SpanStyle(color = colors.content)) { append("Rin") }
-                            withStyle(SpanStyle(color = colors.primary)) { append("lo") }
-                        }, style = RinloType.display.copy(fontSize = wordSize, lineHeight = wordSize * 1.2f,
-                            letterSpacing = wordSize * -0.05f, fontWeight = FontWeight.Bold))
-                    }
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val small = maxWidth < 360.dp
+        val compact = maxHeight < 570.dp
+        val edge = if (small) 12.dp else 20.dp
+        val padding = if (small) 18.dp else 24.dp
+        val wordSize = (if (small || compact) 46 else 54).sp / LocalDensity.current.fontScale.coerceAtLeast(1f)
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 660.dp).fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(start = edge, end = edge, top = topPadding + 8.dp, bottom = 36.dp),
+        ) {
+            item("identity") {
+                Box(Modifier.fillMaxWidth().padding(vertical = if (compact) 10.dp else 32.dp),
+                    contentAlignment = Alignment.Center) {
+                    AppText(buildAnnotatedString {
+                        withStyle(SpanStyle(color = colors.content)) { append("Rin") }
+                        withStyle(SpanStyle(color = colors.primary)) { append("lo") }
+                    }, style = RinloType.display.copy(fontSize = wordSize, lineHeight = wordSize * 1.2f,
+                        letterSpacing = wordSize * -0.05f, fontWeight = FontWeight.Bold))
                 }
-                item("automatic-checks") {
-                    SettingsGroup {
-                        AppSwitchItem(
-                            title = stringResource(Res.string.update_auto_check),
-                            summary = stringResource(Res.string.update_auto_check_detail),
-                            checked = state.autoCheck,
-                            onCheckedChange = { run(UpdateAction.AutoCheck(it)) },
-                        )
-                    }
+            }
+            item("automatic-checks") {
+                SettingsGroup {
+                    AppSwitchItem(
+                        title = stringResource(Res.string.update_auto_check),
+                        summary = stringResource(Res.string.update_auto_check_detail),
+                        checked = state.autoCheck,
+                        onCheckedChange = { run(UpdateAction.AutoCheck(it)) },
+                    )
                 }
-                item("overview") {
-                    val shape = RoundedCornerShape(30.dp)
-                    AppCard(Modifier.fillMaxWidth().clip(shape).border(1.dp, colors.content.copy(alpha = .10f), shape)) {
-                        Column(Modifier.fillMaxWidth().padding(padding)) {
-                            AppText(stringResource(status), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-                                style = RinloType.title.copy(fontSize = 24.sp, lineHeight = 32.sp))
-                            Spacer(Modifier.height(6.dp))
-                            val installed = stringResource(Res.string.about_version, info.version.removeSuffix("-debug"), info.build.toString())
-                            AppText(installed + " | " + if (info.debug) debug else stable, Modifier.fillMaxWidth(),
+            }
+            if (failedSave != null && !state.busy) item("retry-export") {
+                SettingsGroup {
+                    SettingsRow(
+                        title = stringResource(Res.string.update_save_interrupted),
+                        summary = failedSave.asset.name + "\n" +
+                            stringResource(Res.string.update_source_value, state.sourceCaption(failedSave)),
+                        onClick = { choosingRetrySource = true },
+                    )
+                    AppButton(stringResource(Res.string.update_retry_save),
+                        { run(UpdateAction.SaveRelease(failedSave)) },
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
+                }
+            }
+            item("overview") {
+                val shape = RoundedCornerShape(30.dp)
+                AppCard(Modifier.fillMaxWidth().clip(shape).border(1.dp, colors.content.copy(alpha = .10f), shape)) {
+                    Column(Modifier.fillMaxWidth().padding(padding)) {
+                        AppText(stringResource(status), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                            style = RinloType.title.copy(fontSize = 24.sp, lineHeight = 32.sp))
+                        Spacer(Modifier.height(6.dp))
+                        val installed = stringResource(Res.string.about_version, info.version.removeSuffix("-debug"), info.build.toString())
+                        AppText(installed + " | " + if (info.debug) debug else stable, Modifier.fillMaxWidth(),
+                            style = RinloType.detail, color = colors.muted)
+                        if (highlighted != null) {
+                            Spacer(Modifier.height(20.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.content.copy(alpha = .09f)))
+                            Spacer(Modifier.height(18.dp))
+                            val latest = highlighted.title()
+                            val heading = if (target == null && state.saving == null)
+                                stringResource(Res.string.update_recent_release, latest) else latest
+                            AppText(heading, style = RinloType.section)
+                            val stamp = releaseDate(highlighted)
+                            val detail = listOfNotNull(stamp.takeIf { it.isNotBlank() },
+                                displayed?.let { formatAdminBytes(it.asset.size) }).joinToString(" | ")
+                            if (detail.isNotEmpty()) AppText(detail, Modifier.padding(top = 3.dp),
+                                style = RinloType.caption, color = colors.muted)
+                        }
+                        if (state.catalogueStale) AppText(stringResource(Res.string.update_stale),
+                            Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            style = RinloType.detail, color = colors.primary)
+                        else if (state.syncing) AppText(stringResource(Res.string.update_syncing),
+                            Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            style = RinloType.detail, color = colors.primary)
+                        if (displayed?.asset?.publicTag != null && state.transfer == UpdateTransfer.IDLE) {
+                            AppText(stringResource(Res.string.update_source_value, state.sourceCaption(displayed)),
+                                Modifier.padding(top = 10.dp), style = RinloType.detail, color = colors.muted)
+                        } else if (displayed != null && state.source == AndroidDownloadSource.DOMESTIC &&
+                            !displayed.asset.canTryDomestic && state.transfer == UpdateTransfer.IDLE) {
+                            AppText(stringResource(state.source.description(state)), Modifier.padding(top = 10.dp),
                                 style = RinloType.detail, color = colors.muted)
-                            if (highlighted != null) {
-                                Spacer(Modifier.height(20.dp))
-                                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.content.copy(alpha = .09f)))
-                                Spacer(Modifier.height(18.dp))
-                                val latest = highlighted.title()
-                                val heading = if (target == null && state.saving == null)
-                                    stringResource(Res.string.update_recent_release, latest) else latest
-                                AppText(heading, style = RinloType.section)
-                                val stamp = releaseDate(highlighted)
-                                val detail = listOfNotNull(stamp.takeIf { it.isNotBlank() },
-                                    displayed?.let { formatAdminBytes(it.asset.size) }).joinToString(" | ")
-                                if (detail.isNotEmpty()) AppText(detail, Modifier.padding(top = 3.dp),
-                                    style = RinloType.caption, color = colors.muted)
-                            }
-                            if (state.syncing) AppText(stringResource(Res.string.update_syncing),
-                                Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                                style = RinloType.detail, color = colors.primary)
-                            if (displayed?.asset?.publicTag != null && state.transfer == UpdateTransfer.IDLE) {
-                                AppText(stringResource(Res.string.update_source_value, state.sourceCaption(displayed)),
-                                    Modifier.padding(top = 10.dp), style = RinloType.detail, color = colors.muted)
-                            } else if (displayed != null && state.source == AndroidDownloadSource.DOMESTIC &&
-                                !displayed.asset.canTryDomestic && state.transfer == UpdateTransfer.IDLE) {
-                                AppText(stringResource(state.source.description(state)), Modifier.padding(top = 10.dp),
-                                    style = RinloType.detail, color = colors.muted)
-                            }
-                            TransferStatus(state)
                         }
+                        TransferStatus(state)
                     }
-                    if (!localAccess || state.transfer != UpdateTransfer.IDLE) Column(
-                        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        val button = Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape)
-                        when {
-                            // The status title reports entry checks. A gesture also has a native pull indicator.
-                            state.checking -> Unit
-                            state.transfer == UpdateTransfer.VERIFYING -> AppProgress()
-                            downloading -> AppButton(stringResource(Res.string.harness_download_cancel),
-                                { run(UpdateAction.CANCEL) }, button, primary = false)
-                            state.transfer == UpdateTransfer.READY -> {
-                                val permission = state.failure == UpdateFailure.PERMISSION
-                                AppButton(stringResource(if (permission) Res.string.app_update_settings else Res.string.app_update_install),
-                                    { target?.let { run(UpdateAction.InstallReady(it)) } },
-                                    button, enabled = !state.busy)
-                            }
-                            retry -> AppButton(stringResource(Res.string.host_retry), { run(UpdateAction.CHECK) },
+                }
+                if (!localAccess || state.transfer != UpdateTransfer.IDLE) Column(
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val button = Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape)
+                    when {
+                        state.checking -> Unit
+                        state.transfer == UpdateTransfer.VERIFYING -> AppProgress()
+                        downloading -> AppButton(stringResource(Res.string.harness_download_cancel),
+                            { run(UpdateAction.CANCEL) }, button, primary = false)
+                        state.transfer == UpdateTransfer.READY -> {
+                            val permission = state.failure == UpdateFailure.PERMISSION
+                            AppButton(stringResource(if (permission) Res.string.app_update_settings else Res.string.app_update_install),
+                                { target?.let { run(UpdateAction.InstallReady(it)) } },
                                 button, enabled = !state.busy)
-                            target != null -> AppButton(stringResource(Res.string.app_update_download),
-                                { run(UpdateAction.Download(target)) }, button, enabled = !state.busy)
-                            !state.checked -> AppProgress()
-                            offer == null -> AppText(stringResource(Res.string.pull_refresh_pull), Modifier.fillMaxWidth(),
-                                style = RinloType.detail.copy(textAlign = TextAlign.Center), color = colors.muted)
-                            else -> Unit
                         }
-                        val manual = target ?: offer
-                        if (!retry && !state.busy && state.checked && manual != null && !manual.local) {
-                            val label = if (manual.release.debug == info.debug) stringResource(Res.string.update_download_only)
-                                else stringResource(Res.string.update_download_other, if (manual.release.debug) debug else stable)
-                            AppButton(label, { run(UpdateAction.SaveRelease(manual)) }, button, primary = target == null)
-                        }
+                        retry -> Unit
+                        target != null -> AppButton(stringResource(Res.string.app_update_download),
+                            { run(UpdateAction.Download(target)) }, button, enabled = !state.busy)
+                        else -> Unit
+                    }
+                    val manual = target ?: offer
+                    if (!retry && !state.busy && state.checked && manual != null && !manual.local && manual != failedSave) {
+                        val label = if (manual.release.debug == info.debug) stringResource(Res.string.update_download_only)
+                            else stringResource(Res.string.update_download_other, if (manual.release.debug) debug else stable)
+                        AppButton(label, { run(UpdateAction.SaveRelease(manual)) }, button, primary = target == null)
+                    }
+                    if (!localAccess) {
+                        CheckForUpdatesButton(updates, button,
+                            primary = retry || (manual == null && state.transfer == UpdateTransfer.IDLE))
                     }
                 }
-                if (pickLocal != null && !state.busy && state.transfer != UpdateTransfer.READY) item("import") {
-                    SettingsGroup {
-                        SettingsRow(
-                            title = stringResource(Res.string.update_import_debug), icon = SettingsIcon.APP_UPDATE,
-                            summary = stringResource(Res.string.update_local_detail), onClick = pickLocal,
-                        )
-                    }
+            }
+            if (pickLocal != null && !state.busy && state.transfer != UpdateTransfer.READY) item("import") {
+                SettingsGroup {
+                    SettingsRow(
+                        title = stringResource(Res.string.update_import_debug), icon = SettingsIcon.APP_UPDATE,
+                        summary = stringResource(Res.string.update_local_detail), onClick = pickLocal,
+                    )
                 }
-                state.checkedAt?.let { time ->
-                    item("checked") {
-                        AppText(stringResource(Res.string.update_check_time, formatTimeWithSeconds(time)),
-                            Modifier.fillMaxWidth(), style = RinloType.caption.copy(textAlign = TextAlign.Center),
-                            color = colors.muted)
-                    }
+            }
+            state.checkedAt?.let { time ->
+                item("checked") {
+                    AppText(stringResource(Res.string.update_check_time, formatTimeWithSeconds(time)),
+                        Modifier.fillMaxWidth(), style = RinloType.caption.copy(textAlign = TextAlign.Center),
+                        color = colors.muted)
                 }
             }
         }
     }
-    DownloadSourceDialog(updates, choosingSource, onDismiss = dismissPanel)
+    DownloadSourceDialog(updates, choosingSource || choosingRetrySource && failedSave != null,
+        target = failedSave.takeIf { choosingRetrySource }) {
+        choosingRetrySource = false
+        dismissPanel()
+    }
+}
+
+@Composable
+private fun CheckForUpdatesButton(updates: AppUpdates, modifier: Modifier, primary: Boolean) {
+    val state = updates.state
+    AppButton(
+        stringResource(if (state.checking) Res.string.app_update_checking else Res.string.app_update_check),
+        onClick = { if (!state.busy) updates.onAction(UpdateAction.CHECK) },
+        modifier = modifier,
+        enabled = !state.busy,
+        primary = primary,
+    )
 }
 
 @Composable
@@ -411,7 +482,10 @@ private fun DownloadSourceDialog(
         translucentGlass = true,
         onDismiss = onDismiss,
     ) {
-        UpdateSourceOptions(options) { source, region ->
+        if (state.busy || displayed == null && state.releases.none { it.assets.isNotEmpty() }) {
+            AppText(stringResource(if (state.busy) Res.string.update_source_busy else Res.string.update_source_empty),
+                style = RinloType.detail, color = LocalRinloColors.current.muted)
+        } else UpdateSourceOptions(options) { source, region ->
             if (show && !options.busy && options.supportsSource(source)) {
                 if (source != state.source || region != state.domesticRegion) {
                     updates.onAction(UpdateAction.ChooseSource(source, region, target))
@@ -447,12 +521,24 @@ private fun TransferStatus(state: AppUpdateState) {
         }
         AppText(label, Modifier.padding(top = 12.dp, bottom = 4.dp),
             style = RinloType.detail, color = colors.primary)
-        val fraction = (state.received.toFloat() / current.asset.size).coerceIn(0f, 1f)
-        ChatFileProgressBar(fraction, Modifier.fillMaxWidth())
-        AppText(stringResource(Res.string.harness_download_progress, formatAdminBytes(state.received),
-            formatAdminBytes(current.asset.size), "${(fraction * 100).toInt()}%") +
+        val total = current.asset.size
+        val received = state.received.coerceIn(0L, total)
+        // APKs can exceed Float's exact integer range. Don't round the last missing bytes up to 100%.
+        val percent = received * 100 / total
+        val fraction = received.toFloat() / total
+        ChatFileProgressBar(fraction, Modifier.fillMaxWidth().progressSemantics(percent / 100f))
+        AppText(stringResource(Res.string.harness_download_progress, formatAdminBytes(received),
+            formatAdminBytes(total), "$percent%") +
             (if (state.speed > 0) " | ${formatAdminBytes(state.speed)}/s" else ""),
             Modifier.padding(top = 6.dp), style = RinloType.detail)
+    }
+    if (state.saving == null && current != null && state.transfer != UpdateTransfer.IDLE) {
+        val hint = when {
+            state.failure == UpdateFailure.PERMISSION -> Res.string.app_update_permission
+            state.transfer == UpdateTransfer.READY -> Res.string.update_install_again
+            else -> Res.string.update_install_handoff
+        }
+        AppText(stringResource(hint), Modifier.padding(top = 10.dp), style = RinloType.detail, color = colors.muted)
     }
 }
 
@@ -461,7 +547,7 @@ internal fun ReleaseHistory(
     updates: AppUpdates, info: RinloAppInfo, topPadding: Dp, externalLinks: Boolean = true, close: () -> Unit,
 ) {
     val state = updates.state
-    state.failure?.takeUnless { state.busy }?.let { OperationIssueDialog(updateErrorMessage(it)) }
+    UpdateIssue(updates)
     val initialTag = state.candidate?.release?.tag ?: state.releases.firstOrNull { it.debug == info.debug }?.tag
     val colors = LocalRinloColors.current
     val run = updates.onAction
@@ -473,144 +559,148 @@ internal fun ReleaseHistory(
     // row would move the new selection out of the viewport.
     var expanded by rememberSaveable { mutableStateOf(listOfNotNull(initialTag)) }
     var confirm by remember { mutableStateOf<UpdateAction.GitHub?>(null) }
-    var sourceSelection by remember { mutableStateOf<UpdateCandidate?>(null) }
+    var sourceSelection by rememberSaveable { mutableStateOf<List<String>?>(null) }
     // A background refresh of the notes or another release must not dismiss a
     // picker. Rebind it to the live catalogue only while this APK still exists.
     val sourceTarget = remember(state.releases, sourceSelection) {
-        sourceSelection?.let(state::currentTarget)
+        sourceSelection?.let(state::resolvePackage)
     }
     if (sourceSelection != null && sourceTarget == null) SideEffect { sourceSelection = null }
     val matching = remember(state.releases, filter) {
         state.releases.filter { filter == 0 || it.debug == (filter == 2) }
     }
-    PageWithRefresh(state.checking, { run(UpdateAction.CHECK) }, Modifier.fillMaxSize(), topPadding, !state.busy,
-        showLoading = state.releases.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                modifier = Modifier.widthIn(max = 660.dp).fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding + 8.dp, bottom = 36.dp),
-            ) {
-                item("heading") {
-                    SettingsGroup {
-                        // Keep the choices in the list. A new window would take focus from the current page.
-                        val choices = listOf(stringResource(Res.string.update_all), stable, debug)
-                        SettingsRow(stringResource(Res.string.update_channel), SettingsIcon.APP_UPDATE,
-                            value = choices[filter], showArrow = false, trailing = { PresenceChevron(channelsOpen) },
-                            onClick = { channelsOpen = !channelsOpen })
-                        if (channelsOpen) {
-                            UpdateChannelChoices(choices, filter) { index ->
-                                if (channelsOpen) {
-                                    filter = index
-                                    channelsOpen = false
-                                }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 660.dp).fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding + 8.dp, bottom = 36.dp),
+        ) {
+            item("heading") {
+                SettingsGroup {
+                    // Keep the choices in the list. A new window would take focus from the current page.
+                    val choices = listOf(stringResource(Res.string.update_all), stable, debug)
+                    SettingsRow(stringResource(Res.string.update_channel), SettingsIcon.APP_UPDATE,
+                        value = choices[filter], showArrow = false, trailing = { PresenceChevron(channelsOpen) },
+                        onClick = { channelsOpen = !channelsOpen })
+                    if (channelsOpen) {
+                        UpdateChannelChoices(choices, filter) { index ->
+                            if (channelsOpen) {
+                                filter = index
+                                channelsOpen = false
                             }
                         }
-                        val detail = buildList {
+                    }
+                    val detail = buildList {
+                        if (state.catalogueStale) add(stringResource(Res.string.update_stale))
+                        else {
                             if (state.syncing) add(stringResource(Res.string.update_syncing))
                             if (state.origin == AndroidReleaseOrigin.GITHUB) add(stringResource(Res.string.update_live))
                             if (state.origin == AndroidReleaseOrigin.MIRROR) add(stringResource(Res.string.update_mirror))
-                            state.syncedAt?.let { add(stringResource(Res.string.update_sync_time, formatTimeWithSeconds(it))) }
-                        }.joinToString("\n")
-                        if (detail.isNotEmpty()) AppText(detail, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                            style = RinloType.detail, color = colors.muted)
-                    }
-                }
-                if (state.transfer != UpdateTransfer.IDLE || state.savedFile != null) item("transfer") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TransferStatus(state)
-                        when {
-                            state.transfer == UpdateTransfer.DOWNLOADING ->
-                                AppButton(stringResource(Res.string.harness_download_cancel),
-                                    { run(UpdateAction.CANCEL) }, Modifier.fillMaxWidth(), primary = false)
-                            state.transfer == UpdateTransfer.VERIFYING -> AppProgress(Modifier.fillMaxWidth())
-                            else -> Unit
                         }
+                        state.syncedAt?.let { add(stringResource(Res.string.update_sync_time, formatTimeWithSeconds(it))) }
+                    }.joinToString("\n")
+                    if (detail.isNotEmpty()) AppText(detail, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        style = RinloType.detail, color = colors.muted)
+                }
+            }
+            if (state.transfer != UpdateTransfer.IDLE || state.savedFile != null) item("transfer") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TransferStatus(state)
+                    when {
+                        state.transfer == UpdateTransfer.DOWNLOADING ->
+                            AppButton(stringResource(Res.string.harness_download_cancel),
+                                { run(UpdateAction.CANCEL) }, Modifier.fillMaxWidth(), primary = false)
+                        state.transfer == UpdateTransfer.VERIFYING -> AppProgress(Modifier.fillMaxWidth())
+                        else -> Unit
                     }
                 }
-                items(matching, key = { "history-${it.tag}" }) { release ->
-                    val open = release.tag in expanded
-                    AppCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth()) {
-                            val stamp = releaseDate(release)
-                            SettingsRow(title = release.title(),
-                                summary = listOf(if (release.debug) debug else stable, stamp,
-                                    "${release.assets.size} APK").filter { it.isNotBlank() }.joinToString(" | "),
-                                trailing = { PresenceChevron(open) }, showArrow = false,
-                                onClick = {
-                                    // Two taps can arrive before the animated row recomposes.
-                                    val current = expanded
-                                    expanded = if (release.tag in current) current - release.tag else current + release.tag
-                                })
-                            AnimatedVisibility(open) {
-                                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    AppText(release.tag, style = RinloType.detail, color = colors.primary)
-                                    if (release.notes.isBlank()) AppText(stringResource(Res.string.app_update_no_notes),
-                                        style = RinloType.detail, color = colors.muted)
-                                    else SelectionContainer { AnnouncementMarkdown(release.notes) }
-                                    for (asset in release.assets) {
-                                        val candidate = UpdateCandidate(release, asset)
-                                        SelectionContainer {
-                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                AppText(asset.name, style = RinloType.section)
-                                                AppText(formatAdminBytes(asset.size) + " | SHA-256\n" + asset.sha256,
-                                                    style = RinloType.detail, color = colors.muted)
-                                            }
+            }
+            items(matching, key = { "history-${it.tag}" }) { release ->
+                val open = release.tag in expanded
+                AppCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
+                        val stamp = releaseDate(release)
+                        SettingsRow(title = release.title(),
+                            summary = listOf(if (release.debug) debug else stable, stamp,
+                                "${release.assets.size} APK").filter { it.isNotBlank() }.joinToString(" | "),
+                            trailing = { PresenceChevron(open) }, showArrow = false,
+                            onClick = {
+                                // Two taps can arrive before the animated row recomposes.
+                                val current = expanded
+                                expanded = if (release.tag in current) current - release.tag else current + release.tag
+                            })
+                        AnimatedVisibility(open) {
+                            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                AppText(release.tag, style = RinloType.detail, color = colors.primary)
+                                if (release.notes.isBlank()) AppText(stringResource(Res.string.app_update_no_notes),
+                                    style = RinloType.detail, color = colors.muted)
+                                else SelectionContainer { MarkdownDocument(release.notes, externalLinks = externalLinks) }
+                                for (asset in release.assets) {
+                                    val candidate = UpdateCandidate(release, asset)
+                                    SelectionContainer {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            AppText(asset.name, style = RinloType.section)
+                                            AppText(formatAdminBytes(asset.size) + " | SHA-256\n" + asset.sha256,
+                                                style = RinloType.detail, color = colors.muted)
                                         }
-                                        SettingsRow(
-                                            title = stringResource(Res.string.update_source),
-                                            summary = state.sourceCaption(candidate),
-                                            enabled = !state.busy,
-                                            onClick = { sourceSelection = candidate },
-                                        )
-                                        if (candidate in state.installable || candidate == state.candidate) {
-                                            val ready = candidate == state.candidate && state.transfer == UpdateTransfer.READY
-                                            AppButton(
-                                                stringResource(if (ready) Res.string.app_update_install else Res.string.app_update_download),
-                                                onClick = {
-                                                    run(UpdateAction.InstallRelease(candidate))
-                                                    close()
-                                                },
-                                                modifier = Modifier.fillMaxWidth(), enabled = !state.busy,
-                                            )
-                                        } else {
-                                            val reason = when {
-                                                release.debug != info.debug || asset !in release.packagesFor(info.debug) ->
-                                                    Res.string.update_wrong_channel
-                                                !release.newerThan(info.version, info.build) -> Res.string.update_not_newer
-                                                else -> Res.string.app_update_incompatible
-                                            }
-                                            AppText(stringResource(reason), style = RinloType.detail, color = colors.muted)
-                                        }
+                                    }
+                                    SettingsRow(
+                                        title = stringResource(Res.string.update_source),
+                                        summary = state.sourceCaption(candidate),
+                                        enabled = !state.busy,
+                                        onClick = { sourceSelection = candidate.packageKey() },
+                                    )
+                                    if (candidate in state.installable || candidate == state.candidate) {
+                                        val ready = candidate == state.candidate && state.transfer == UpdateTransfer.READY
                                         AppButton(
-                                            stringResource(Res.string.update_download_only),
+                                            stringResource(when {
+                                                !ready -> Res.string.app_update_download
+                                                state.failure == UpdateFailure.PERMISSION -> Res.string.app_update_settings
+                                                else -> Res.string.app_update_install
+                                            }),
                                             onClick = {
-                                                run(UpdateAction.SaveRelease(candidate))
+                                                run(UpdateAction.InstallRelease(candidate))
                                                 close()
                                             },
                                             modifier = Modifier.fillMaxWidth(), enabled = !state.busy,
-                                            primary = candidate !in state.installable,
                                         )
+                                    } else {
+                                        val reason = when {
+                                            release.debug != info.debug || asset !in release.packagesFor(info.debug) ->
+                                                Res.string.update_wrong_channel
+                                            !release.newerThan(info.version, info.build) -> Res.string.update_not_newer
+                                            else -> Res.string.app_update_incompatible
+                                        }
+                                        AppText(stringResource(reason), style = RinloType.detail, color = colors.muted)
                                     }
-                                    val publicTag = release.assets.firstNotNullOfOrNull { it.publicTag }
-                                    if (externalLinks && publicTag != null) AppButton(stringResource(Res.string.update_original),
-                                        { confirm = UpdateAction.GitHub(publicTag) }, Modifier.fillMaxWidth(),
-                                        enabled = !state.busy, primary = false)
+                                    AppButton(
+                                        stringResource(Res.string.update_download_only),
+                                        onClick = {
+                                            run(UpdateAction.SaveRelease(candidate))
+                                            close()
+                                        },
+                                        modifier = Modifier.fillMaxWidth(), enabled = !state.busy,
+                                        primary = candidate !in state.installable,
+                                    )
                                 }
+                                val publicTag = release.assets.firstNotNullOfOrNull { it.publicTag }
+                                if (externalLinks && publicTag != null) AppButton(stringResource(Res.string.update_original),
+                                    { confirm = UpdateAction.GitHub(publicTag) }, Modifier.fillMaxWidth(),
+                                    enabled = !state.busy, primary = false)
                             }
                         }
                     }
                 }
-                if (matching.isEmpty() && state.checked && state.nextPage == null && !state.checking && state.failure == null) item("empty") {
-                    AppText(stringResource(Res.string.app_update_empty), Modifier.padding(horizontal = 12.dp),
-                        color = colors.muted, style = RinloType.detail)
-                }
-                if (state.nextPage != null) item("more") {
-                    if (state.loadingMore) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { AppProgress() }
-                    else AppButton(stringResource(Res.string.app_update_more), { run(UpdateAction.MORE) },
-                        Modifier.fillMaxWidth(), primary = false, enabled = !state.busy)
-                }
+            }
+            if (matching.isEmpty() && state.checked && !state.catalogueStale && state.nextPage == null && !state.checking && state.failure == null) item("empty") {
+                AppText(stringResource(Res.string.app_update_empty), Modifier.padding(horizontal = 12.dp),
+                    color = colors.muted, style = RinloType.detail)
+            }
+            if (state.nextPage != null) item("more") {
+                if (state.loadingMore) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { AppProgress() }
+                else AppButton(stringResource(Res.string.app_update_more), { run(UpdateAction.MORE) },
+                    Modifier.fillMaxWidth(), primary = false, enabled = !state.busy)
             }
         }
     }

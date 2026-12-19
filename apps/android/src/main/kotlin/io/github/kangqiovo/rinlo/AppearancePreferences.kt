@@ -6,14 +6,32 @@ import io.github.kangqiovo.rinlo.ui.RinloAppearance
 import io.github.kangqiovo.rinlo.ui.RinloChatSettings
 import io.github.kangqiovo.rinlo.ui.RinloGlassAppearance
 import io.github.kangqiovo.rinlo.ui.RinloPrivacySettings
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val HideNoticePreviews = "privacy_hide_notice_previews"
 
-internal class AppearancePreferences(private val store: SharedPreferences) {
-    constructor(context: Context) : this(context.getSharedPreferences("rinlo-appearance", Context.MODE_PRIVATE))
+internal class AppearancePreferences(
+    private val store: SharedPreferences,
+    private val themeChanged: () -> Unit = {},
+) {
+    constructor(context: Context) : this(context.getSharedPreferences("rinlo-appearance", Context.MODE_PRIVATE),
+        { RinloHomeIcons.refresh(context.applicationContext) })
 
     // Read at publication time so a paced notification cannot use an older visibility setting.
     fun hideNoticePreviews(): Boolean = store.all[HideNoticePreviews] as? Boolean ?: false
+
+    fun observeAutoTranscribe() = callbackFlow<Boolean> {
+        fun publish() { trySend(store.all["chat_auto_transcribe"] == true) }
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == "chat_auto_transcribe") publish()
+        }
+        store.registerOnSharedPreferenceChangeListener(listener)
+        publish()
+        awaitClose { store.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.conflate().distinctUntilChanged()
 
     fun read(): RinloAppearance = decode(store.all)
 
@@ -91,6 +109,7 @@ internal class AppearancePreferences(private val store: SharedPreferences) {
     )
 
     fun write(appearance: RinloAppearance) {
+        val refresh = store.all["theme"] != appearance.theme.name
         val edit = store.edit()
         portable(appearance).forEach { (key, value) ->
             when (value) {
@@ -101,6 +120,7 @@ internal class AppearancePreferences(private val store: SharedPreferences) {
             }
         }
         edit.apply()
+        if (refresh) themeChanged()
     }
 }
 

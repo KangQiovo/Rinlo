@@ -10,5 +10,12 @@
     <string name="push_voice_ring">语音来电</string>
     <string name="push_video_ring">视频来电</string>
     <string name="push_contact_change">联系人通知</string>
+    <string name="push_feature_restored">功能限制已解除</string>
+    <string name="push_feature_updated">功能权限已更新</string>
+    <string name="push_feature_review">打开 Rinlo 查看变更详情。</string>
+    <string name="push_feature_change">部分功能使用受限</string>
+    <string name="push_feature_details">打开 Rinlo 查看受限功能、原因和期限。</string>
     <string name="push_group_change">群聊通知</string>
+    <string name="push_group_application">收到入群申请</string>
+    <string name="push_group_review">前往「新申请」查看待审核的群聊。</string>
 </resources>

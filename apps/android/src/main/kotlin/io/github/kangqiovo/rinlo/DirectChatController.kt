@@ -71,6 +71,21 @@ internal fun indexedRoomSnapshots(
     }
 }
 
+/** Reuse only a position for repeated typing/read checks. Every decision is made
+ * from the current snapshot, including after a reorder, account switch or removal. */
+internal class JoinedRoomSelection {
+    private var position = -1
+
+    fun contains(current: DirectChatUiState, roomId: String): Boolean {
+        if (current.selectedRoomId != roomId) return false
+        fun matches(room: DirectRoom) = room.id == roomId && room.membership == DirectMembership.JOINED
+        if (current.rooms.getOrNull(position)?.let(::matches) == true) return true
+        val found = current.rooms.indexOfFirst(::matches)
+        position = found
+        return found >= 0
+    }
+}
+
 /** Lifecycle-bound projection of the SDK's direct rooms, one selected timeline, and UI actions. */
 internal class DirectChatController(
     private val hostScope: CoroutineScope,
@@ -84,6 +99,8 @@ internal class DirectChatController(
     private class Active(val session: AndroidMatrixSession, hostScope: CoroutineScope) {
         val job = SupervisorJob(hostScope.coroutineContext[Job])
         val scope = CoroutineScope(hostScope.coroutineContext + job)
+        val visiblePreviews = MutableStateFlow<Set<String>>(emptySet())
+        var previewSource: Any? = null
         val typingChanged = Channel<Unit>(Channel.CONFLATED)
         var typingActivity: TypingActivity? = null
         var pendingRead: ReadRequest? = null
@@ -107,12 +124,16 @@ internal class DirectChatController(
     private var redactionWatcher: Job? = null
     private var history: DirectHistorySelection? = null
 
-    fun attach(session: AndroidMatrixSession) {
+    fun attach(session: AndroidMatrixSession, canReadPreviews: Flow<Boolean>) {
         if (active?.session === session) return
         check(active == null)
         val host = Active(session, hostScope).also { active = it }
         host.scope.launch {
-            indexedRoomSnapshots(session.observeLocalRoomIndex(), session.observeDirectRooms()).retryWhen { cause, attempt ->
+            // A paused Activity may stop producing frames before Compose can dispose its viewport.
+            val previews = combine(host.visiblePreviews, canReadPreviews) { visible, allowed ->
+                if (allowed) visible else emptySet()
+            }.distinctUntilChanged()
+            indexedRoomSnapshots(session.observeLocalRoomIndex(), session.observeDirectRooms(previews)).retryWhen { cause, attempt ->
                 if (cause !is Exception || cause is CancellationException || active !== host) return@retryWhen false
                 mutableState.update { it.copy(directory = RoomDirectory.UNAVAILABLE) }
                 if (attempt == 0L) publishError(host, cause)
@@ -149,9 +170,18 @@ internal class DirectChatController(
         host.scope.launch { publishTyping(host) }
     }
 
+    fun setVisiblePreviews(session: AndroidMatrixSession, source: Any, roomIds: Set<String>) {
+        val host = active?.takeIf { it.session === session } ?: return
+        // A departing pane or Activity may dispose after its replacement has reported.
+        if (roomIds.isEmpty() && host.previewSource !== source) return
+        host.previewSource = source.takeIf { roomIds.isNotEmpty() }
+        host.visiblePreviews.value = roomIds
+    }
+
     suspend fun detach() = withContext(Dispatchers.Main.immediate) {
         val host = active
         active = null
+        host?.visiblePreviews?.value = emptySet()
         history = null
         timelineWatcher = null
         peerTypingWatcher = null
@@ -425,14 +455,14 @@ internal class DirectChatController(
         val host = beginAction() ?: return@withContext false
         val image = host.imageDrafts[roomId]
         updateTyping(roomId, false)
-        val sent = host.scope.async {
-            runAction(host) {
+        host.scope.async {
+            val sent = runManualAction(host, roomId) {
                 if (image == null) host.session.sendDirectMessage(roomId, text, replyTo, aiGenerated = aiGenerated)
                 else host.session.sendDirectImage(roomId, image.bytes.copyOf(), text, replyTo, originalQuality, aiGenerated = aiGenerated)
             }
+            if (sent && image != null && host.imageDrafts[roomId] === image) clearImage(roomId)
+            sent
         }.await()
-        if (sent && active === host && image != null && host.imageDrafts[roomId] === image) clearImage(roomId)
-        sent
     }
 
     suspend fun stageImage(roomId: String, bytes: ByteArray): Boolean = withContext(Dispatchers.Main.immediate) {
@@ -480,7 +510,7 @@ internal class DirectChatController(
     suspend fun sendLocation(roomId: String, location: DirectLocation): Boolean = withContext(Dispatchers.Main.immediate) {
         if (!isJoinedSelection(roomId)) return@withContext false
         val host = beginAction() ?: return@withContext false
-        host.scope.async { runAction(host) { host.session.sendDirectLocation(roomId, location) } }.await()
+        host.scope.async { runManualAction(host, roomId) { host.session.sendDirectLocation(roomId, location) } }.await()
     }
 
     suspend fun sendImage(roomId: String, bytes: ByteArray): Boolean = withContext(Dispatchers.Main.immediate) {
@@ -488,7 +518,15 @@ internal class DirectChatController(
             if (!isJoinedRoom(roomId)) return@withContext false
             val host = beginAction() ?: return@withContext false
             updateTyping(roomId, false)
-            host.scope.async { runAction(host) { host.session.sendDirectImage(roomId, bytes) } }.await()
+            // The UI may release its buffer before this account's submission completes.
+            val copy = bytes.copyOf()
+            host.scope.async {
+                try {
+                    runManualAction(host, roomId) { host.session.sendDirectImage(roomId, copy) }
+                } finally {
+                    copy.fill(0)
+                }
+            }.await()
         } finally {
             bytes.fill(0)
         }
@@ -591,12 +629,8 @@ internal class DirectChatController(
         }
     }
 
-    private fun isJoinedSelection(roomId: String): Boolean {
-        val current = state.value
-        return current.selectedRoomId == roomId && current.rooms.any {
-            it.id == roomId && it.membership == DirectMembership.JOINED
-        }
-    }
+    private val joinedSelection = JoinedRoomSelection()
+    private fun isJoinedSelection(roomId: String) = joinedSelection.contains(state.value, roomId)
 
     private fun isNewestReadable(request: ReadRequest): Boolean =
         isJoinedSelection(request.roomId) && state.value.timeline.atLatest && state.value.timeline.messages.lastOrNull {
@@ -652,7 +686,9 @@ internal class DirectChatController(
     private fun watchTimeline(host: Active, selection: DirectHistorySelection) {
         timelineWatcher?.cancel()
         timelineWatcher = host.scope.launch {
-            host.session.observeDirectHistoryWindow(selection.roomId, selection.actions.receiveAsFlow(), selection.followsLatest)
+            host.session.observeDirectHistoryWindow(
+                selection.roomId, selection.actions.receiveAsFlow(), selection.followsLatest, selection.visibleConnection,
+            )
                 .catch { failure ->
                     if (active !== host || history !== selection) return@catch
                     publishError(host, failure)
@@ -678,6 +714,10 @@ internal class DirectChatController(
         mutableState.update { it.copy(busy = true, error = null) }
         return host
     }
+
+    // Keep manual ownership until the account's SDK operation finishes, even across rotation.
+    private suspend fun runManualAction(host: Active, roomId: String, action: suspend () -> Unit): Boolean =
+        sendManualReply(roomId, { AutoReplySession.request }) { runAction(host, action = action) }
 
     private suspend fun runAction(
         host: Active, selection: DirectHistorySelection? = null, action: suspend () -> Unit,

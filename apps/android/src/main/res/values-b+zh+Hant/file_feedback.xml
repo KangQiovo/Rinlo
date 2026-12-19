@@ -1,6 +1,6 @@
 <resources>
     <string name="chat_emoji_still_native">動圖載入失敗，已改用同款靜態表情。</string>
-    <string name="chat_file_unavailable_native">無法讀取檔案，或檔案超過 32 MiB。</string>
+    <string name="chat_file_unavailable_native">無法讀取檔案，或單一檔案超過 300 MiB。</string>
     <string name="chat_attachment_queue_changed_native">未能更新待傳送的訊息，請查看對話中的傳送狀態。</string>
     <string name="chat_file_downloaded_native">檔案已下載。</string>
     <string name="chat_file_download_failed_native">無法儲存檔案。</string>

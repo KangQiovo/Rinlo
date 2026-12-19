@@ -1,6 +1,8 @@
 <resources>
     <string name="delivery_channel">Background delivery</string>
     <string name="delivery_active">Receiving messages in the background</string>
-    <string name="delivery_detail">Stop to return to regular delivery and save battery.</string>
-    <string name="delivery_stop">Stop</string>
+    <string name="delivery_waiting">Waiting for a network</string>
+    <string name="delivery_waiting_detail">Messages will sync when the connection returns.</string>
+    <string name="delivery_detail">Pausing also turns off automatic restart. Scheduled checks are unaffected.</string>
+    <string name="delivery_stop">Pause direct delivery</string>
 </resources>

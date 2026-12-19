@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -143,7 +145,12 @@ internal fun AuthenticatorPage(
         }
     }
 
-    LaunchedEffect(Unit) { operation { enabled = actions.status() } }
+    var readAttempt by remember { mutableIntStateOf(0) }
+    fun checkStatus(refresh: Boolean = false) = operation(refresh) {
+        readAttempt++
+        enabled = actions.status()
+    }
+    LaunchedEffect(Unit) { checkStatus() }
     LaunchedEffect(clearEntryGeneration) {
         password = ""
         code = ""
@@ -153,7 +160,7 @@ internal fun AuthenticatorPage(
     DisposableEffect(Unit) { onDispose { clear() } }
     AppPullToRefresh(
         isRefreshing = refreshing,
-        onRefresh = { operation(refresh = true) { enabled = actions.status() } },
+        onRefresh = { checkStatus(refresh = true) },
         modifier = Modifier.fillMaxSize(),
         topContentPadding = topPadding,
         canRefresh = !busy && dialog == null,
@@ -175,9 +182,11 @@ internal fun AuthenticatorPage(
             }
             if (busy && !refreshing && dialog == null) AppProgress(Modifier.fillMaxWidth())
             if (dialog == null) issue?.let {
-                AuthenticatorError(it)
+                // A fast repeat failure can complete in one frame. Acknowledging the
+                // previous dialog must not hide the new result. Only retry a status read.
+                key(readAttempt) { AuthenticatorError(it, retry = { checkStatus() }) }
                 AppButton(stringResource(Res.string.host_retry),
-                    { operation { enabled = actions.status() } }, modifier = Modifier.fillMaxWidth(),
+                    { checkStatus() }, modifier = Modifier.fillMaxWidth(),
                     enabled = !busy, primary = false)
             }
             when (enabled) {
@@ -365,7 +374,7 @@ private fun RecoveryOptions(
 }
 
 @Composable
-private fun AuthenticatorError(issue: AuthenticatorIssue) {
+private fun AuthenticatorError(issue: AuthenticatorIssue, retry: (() -> Unit)? = null) {
     OperationIssueDialog(
         message = stringResource(when (issue) {
             AuthenticatorIssue.Password -> Res.string.devices_password_wrong
@@ -374,6 +383,7 @@ private fun AuthenticatorError(issue: AuthenticatorIssue) {
             AuthenticatorIssue.Timeout -> Res.string.devices_request_timeout
             AuthenticatorIssue.Unavailable -> Res.string.totp_unavailable
         }),
+        retry = retry,
         secure = true,
     )
 }

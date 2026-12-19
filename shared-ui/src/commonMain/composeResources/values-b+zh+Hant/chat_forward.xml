@@ -16,7 +16,7 @@
     <string name="chat_forward_merge">合併轉發</string>
     <string name="chat_forward_merged_summary">將 %1$d 則訊息合併為聊天記錄，超過單份大小時自動分組。</string>
     <string name="chat_forward_entry_limit">合併記錄內的訊息過多，請減少選取或逐則傳送。</string>
-    <string name="chat_forward_byte_limit">合併記錄超出大小上限，請減少選取或逐則傳送。</string>
+    <string name="chat_forward_byte_limit">合併記錄過大，請少選幾則或逐則傳送。單一檔案最多 300 MiB，每份記錄的附件合計最多 600 MiB。</string>
     <plurals name="chat_forward_record_count">
         <item quantity="other">%1$d 則訊息</item>
     </plurals>

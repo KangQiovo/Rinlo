@@ -33,6 +33,8 @@ internal object RinloHarnessFiles {
     private const val DIR = RinloDownloadStorage.Agent
     private const val TEMP = RinloDownloadStorage.AgentStaging
     private const val ZIP = RinloDownloadStorage.AgentPartial
+    internal fun supportsRuntime(): Boolean = false
+
     fun descriptor(context: Context): HarnessPackage? = null
 
     fun verifiedDirectory(context: Context): File? {
@@ -70,13 +72,19 @@ internal object RinloHarnessFiles {
     }
 
     // For storage and removal only. Only installed() may authorize loading code.
-    internal fun removableBytes(root: File): Long {
-        val dir = File(root, DIR)
+    private fun bundleBytes(dir: File): Long {
         if (!dir.plainDirectory()) return 0L
         val items = dir.listFiles() ?: return 0L
         if (items.any { it.name !in names || !it.plainFile() }) return 0L
         return items.sumOf { it.length() }
     }
+
+    internal fun installedBytes(root: File): Long = bundleBytes(File(root, DIR))
+
+    // The process can stop with a partial download or during extraction. Both are
+    // removable even if this APK no longer provides a descriptor for the device.
+    internal fun interruptedBytes(root: File): Long =
+        bundleBytes(File(root, TEMP)) + (File(root, ZIP).takeIf { it.plainFile() }?.length() ?: 0L)
 
     private fun discard(path: File) {
         if (!path.present()) return

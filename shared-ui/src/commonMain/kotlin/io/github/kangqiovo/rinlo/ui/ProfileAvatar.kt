@@ -3,7 +3,6 @@ package io.github.kangqiovo.rinlo.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -81,6 +80,8 @@ class AvatarOriginal(
     val release: () -> Unit,
     /** Read on the UI and batch worker. */
     val isCurrent: () -> Boolean = { true },
+    /** A fresh, caller-owned buffer for the editor, only while this preview is active. */
+    val copyForEditing: (() -> ByteArray?)? = null,
 )
 
 class AvatarImageSource(
@@ -211,20 +212,23 @@ private fun AvatarPhotoViewer(
     }
     val title = stringResource(Res.string.avatar_title)
     RinloPageDialog(onDismissRequest = onDismiss) { close ->
+        val copies = original?.takeIf { it.copyForEditing != null }?.let { photo ->
+            LocalPreviewCopies.current?.invoke(PreviewSource.Avatar(photo))
+        }
+        if (copies?.editing == true) return@RinloPageDialog
         AppScaffold(topBar = { AppTopBar(title, onBack = close) }) { padding ->
             Box(Modifier.fillMaxSize().background(LocalRinloColors.current.background).padding(padding),
                 contentAlignment = Alignment.Center) {
                 val bitmap = original?.bitmap ?: preview ?: thumbnail
                 if (bitmap != null) {
-                    Image(bitmap, contentDescription = title, contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().combinedClickable(
-                            role = Role.Button,
-                            onClick = close,
-                            onLongClickLabel = stringResource(Res.string.media_preview_actions),
-                            onLongClick = if (images.loadOriginal != null && !busy) ({ actions = true }) else null,
-                        ))
+                    ZoomableMedia(bitmap, bitmap.width.toFloat() / bitmap.height, onTap = close,
+                        onLongPress = if (images.loadOriginal != null && !busy && !copies.working) ({ actions = true }) else null,
+                    ) {
+                        Image(bitmap, contentDescription = title, contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize())
+                    }
                 }
-                if (loading || busy) AppProgress(Modifier.size(32.dp))
+                if (loading || busy || copies.working) AppProgress(Modifier.size(32.dp))
                 if (!loading && original == null && (images.loadOriginal != null || bitmap == null)) {
                     AppButton(stringResource(Res.string.avatar_retry), { retry++ },
                         Modifier.align(Alignment.BottomCenter).padding(16.dp))
@@ -238,7 +242,7 @@ private fun AvatarPhotoViewer(
             }
             ChatMediaPreviewActions(actions && original != null, { actions = false },
                 onSaveOriginal = { export(false) }, onForward = if (canForward) ({ forwarding = true }) else null,
-                onSystemShare = { export(true) })
+                onSystemShare = { export(true) }, copies = copies)
         }
     }
     if (canForward && forwarding) original?.let { photo ->
@@ -270,7 +274,7 @@ internal fun ShareToChatsPage(
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf<Job?>(null) }
     var state by remember { mutableStateOf(ChatShareTargetsUiState(1L, listOf(description), forwarding = card != null)) }
-    ImmersivePageDialog(onDismissRequest = onBack, canDismiss = !state.sending) { close ->
+    RinloPageDialog(onDismissRequest = onBack, canDismiss = !state.sending) { close ->
         AppScaffold(topBar = { AppTopBar(title, onBack = close.takeUnless { state.sending }) }) { padding ->
             // Scroll beneath the glass bar. The separate dialog has its own safe area.
             val bottom = padding.calculateBottomPadding()

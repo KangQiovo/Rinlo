@@ -1,4 +1,8 @@
 <resources>
+    <string name="mp_saved_repost">Repost draft · #%1$s</string>
+    <string name="mp_discard_question">Discard this draft?</string>
+    <string name="mp_damaged">This local draft appears damaged. Try again or discard it to start over. Check your profile for any post already sent.</string>
+    <string name="mp_discard_local">This removes your local draft. Any post already sent will stay published.</string>
     <string name="mp_preparing">Preparing media</string>
     <string name="mp_uploading">Uploading</string>
     <string name="mp_processing">Optimizing video</string>
@@ -8,9 +12,18 @@
     <string name="mp_edit">View draft</string>
     <string name="mp_stop">Cancel post</string>
     <string name="mp_keep_question">Keep this post as a draft?</string>
-    <string name="mp_transfer_paused">Upload paused. You can edit a saved draft during this session. Press Back to resume posting.</string>
-    <string name="mp_exit_editor">You can edit a saved draft during this session. Press Back to keep editing.</string>
+    <string name="mp_transfer_paused">Upload paused. Keep the draft on this device or press Back to resume posting.</string>
+    <string name="mp_exit_editor">Keep this draft on this device, or press Back to keep editing.</string>
+    <string name="mp_interrupted">Previous post not confirmed</string>
+    <string name="mp_retry_warning">The last post is unconfirmed. Check its status before editing to avoid posting twice.</string>
+    <string name="mp_check_feed">Check your feed before retrying. Editing this draft will create a new post.</string>
+    <string name="mp_missing_media">Some media is no longer accessible. Remove the listed items and select them again before posting.</string>
+    <string name="mp_storage_error">Couldn’t access encrypted drafts. Keep this page open and check device storage.</string>
     <string name="mp_keep">Keep draft</string>
     <string name="mp_discard">Discard draft</string>
     <string name="mp_hide">Dismiss</string>
+    <string name="mp_review">Check publishing status</string>
+    <string name="mp_confirm_checked">I checked my feed. Continue editing</string>
+    <string name="mp_grant_limit">Draft attachments use read-only access for up to 7 days. Your text stays saved after access expires.</string>
+    <string name="mp_temporary">Some attachments allow temporary access only. You may need to select them again after restarting. Your text stays saved.</string>
 </resources>

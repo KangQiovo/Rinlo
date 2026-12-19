@@ -15,7 +15,13 @@ interface GroupDirectory {
 
     /** Only the gateway can confirm delegated access to an inbox. */
     suspend fun inbox(adminRooms: Set<String>): Set<String> = inbox()
+
+    suspend fun inboxSnapshot(adminRooms: Set<String>): GroupInboxSnapshot =
+        GroupInboxSnapshot(inbox(adminRooms))
 }
+
+/** Opaque per-room versions. Older gateways only report the pending room set. */
+class GroupInboxSnapshot(val rooms: Set<String>, val revisions: Map<String, String> = emptyMap())
 
 enum class GroupDirectoryError { NOT_FOUND, LIMITED, FORBIDDEN, FAILED }
 

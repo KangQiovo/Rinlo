@@ -111,8 +111,12 @@ internal suspend fun uploadPickedMoment(
 ): MomentsMediaReference {
     if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw MomentsRequestFailure(MomentsIssue.MEDIA)
     if (motion) {
-        val bytes = readPickedMotionPhoto(context, uri, companion, publication = true)
+        val original = readPickedMotionPhoto(context, uri, companion, publication = true)
             ?: throw MomentsRequestFailure(MomentsIssue.MOTION)
+        val bytes = if (banner && crop != null) try {
+            editBannerJpeg(original, crop, MOMENTS_MEDIA_LIMIT_BYTES, MOMENTS_MOTION_LIMIT_BYTES)
+                ?: throw MomentsRequestFailure(MomentsIssue.MOTION)
+        } finally { original.fill(0) } else original
         try {
             currentCoroutineContext()[MomentUploadControl]?.checkpoint()
             return api.uploadMedia("image/jpeg", bytes.size.toLong(), { bytes.inputStream() }, onProgress, banner)

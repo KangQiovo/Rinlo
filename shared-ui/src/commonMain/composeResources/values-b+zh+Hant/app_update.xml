@@ -1,4 +1,11 @@
 <resources>
+    <string name="update_save_interrupted">安裝套件未儲存</string>
+    <string name="update_retry_save">重新下載（僅儲存）</string>
+    <string name="update_source_busy">請在目前工作結束後切換下載來源。</string>
+    <string name="update_source_empty">暫無可用的下載來源，請稍後重新檢查更新。</string>
+    <string name="update_install_handoff">驗證通過後，系統會請你確認安裝。首次安裝可能需要先允許 Rinlo 安裝應用程式。</string>
+    <string name="update_install_again">若已關閉系統安裝程式，可點「安裝更新」重新開啟。</string>
+    <string name="update_stale">暫時無法確認最新版本，目前顯示的是快取記錄。</string>
     <string name="app_update_title">應用程式更新</string>
     <string name="app_update_check">檢查更新</string>
     <string name="app_update_checking">正在檢查更新</string>

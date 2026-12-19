@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,12 +48,15 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.kangqiovo.rinlo.ui.resources.*
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 
 internal typealias MomentsImageLoader = suspend (imageId: String, preview: Boolean) -> ImageBitmap?
 /** Memory-only lookup, scoped to the active account and current page. */
 val LocalMomentsVideoCover = staticCompositionLocalOf<(String) -> ImageBitmap?> { { null } }
+internal val LocalMomentsMediaRefresh = compositionLocalOf { 0L }
 
 typealias MomentsPostShare = suspend (post: MomentsPost, caption: String, linksOnly: Boolean, isVisible: () -> Boolean) -> Boolean
 
@@ -529,26 +534,35 @@ internal fun MomentsImageView(
     // A grid cell may be reused for another attachment. Reset the bitmap in the
     // same composition, before a shared transition can pick up its previous frame.
     val cachedCover = if (!preview) LocalMomentsVideoCover.current else null
+    val refreshId by rememberUpdatedState(LocalMomentsMediaRefresh.current)
     val result by key(imageId, preview, cachedCover) {
         // Seed the very first frame on re-entry. A hit skips both the loader queue
         // and the brief blank background before a produceState coroutine starts.
         val initial = remember { cachedCover?.invoke(imageId.removePrefix("cover:"))?.let(::MomentsImageResult) }
         produceState<MomentsImageResult?>(initial) {
             if (initial != null) return@produceState
-            val image = try {
-                loader(imageId, preview)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
+            // A refresh may finish during a slow read. Let that read complete, and
+            // retry only if it failed. Successful tiles never restart their loader.
+            while (true) {
+                val attempt = refreshId
+                val image = try {
+                    loader(imageId, preview)
+                } catch (_: Exception) {
+                    // A cancelled child request can be retried on resume. Leaving
+                    // this composition must still stop the producer immediately.
+                    currentCoroutineContext().ensureActive()
+                    null
+                }
+                value = MomentsImageResult(image)
+                if (image != null || preview) return@produceState
+                snapshotFlow { refreshId }.first { it != attempt }
             }
-            value = MomentsImageResult(image)
         }
     }
     val openActions = onLongClick?.takeIf { result?.image != null }
     val original = LocalMotionLoader.current
     val canPlay = live != null && original != null
-    val gesture = if (canPlay || (onClick == null && openActions == null)) Modifier else Modifier.combinedClickable(
+    val gesture = if (preview || canPlay || (onClick == null && openActions == null)) Modifier else Modifier.combinedClickable(
         onClick = onClick ?: {},
         onLongClick = openActions,
         onLongClickLabel = stringResource(Res.string.media_preview_actions).takeIf { openActions != null },
@@ -562,9 +576,13 @@ internal fun MomentsImageView(
         val image = result?.image
         when {
             result == null -> DelayedPageContent { AppProgress(Modifier.size(28.dp)) }
-            image != null -> Image(
-                image, label, Modifier.fillMaxSize(), contentScale = if (preview) ContentScale.Fit else ContentScale.Crop,
-            )
+            preview && image != null -> ZoomableMedia(
+                imageId, image.width.toFloat() / image.height, onTap = onClick, onLongPress = openActions,
+                motion = if (live != null && original != null) ({ original(live) }) else null,
+            ) {
+                Image(image, label, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            }
+            image != null -> Image(image, label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else -> AppText(
                 stringResource(Res.string.moments_photo_unavailable),
                 style = RinloType.caption,
@@ -572,7 +590,7 @@ internal fun MomentsImageView(
                 modifier = Modifier.padding(4.dp),
             )
         }
-        if (live != null && original != null) {
+        if (!preview && live != null && original != null) {
             MotionPhotoOverlay(live, Modifier.matchParentSize(), { original(live) },
                 onClick = onClick ?: {}, actions = openActions, bottomLabel = bottomLabel)
         }

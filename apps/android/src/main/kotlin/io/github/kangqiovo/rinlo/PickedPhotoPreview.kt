@@ -8,10 +8,10 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.widget.ImageView
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -22,6 +22,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.github.kangqiovo.rinlo.media.AndroidPhotoCropSelection
 import io.github.kangqiovo.rinlo.media.PhotoCropRegion
 import io.github.kangqiovo.rinlo.media.readPhotoCropSelection
+import io.github.kangqiovo.rinlo.ui.ZoomableMedia
 import io.github.kangqiovo.rinlo.ui.resources.Res
 import io.github.kangqiovo.rinlo.ui.resources.photo_preview_title
 import kotlinx.coroutines.CancellationException
@@ -36,6 +37,7 @@ internal fun PickedPhotoPreview(
     uri: Uri,
     modifier: Modifier = Modifier,
     region: PhotoCropRegion? = null,
+    motion: (suspend () -> ByteArray?)? = null,
     onReady: () -> Unit = {},
     onUnavailable: () -> Unit = {},
 ) {
@@ -57,16 +59,17 @@ internal fun PickedPhotoPreview(
             failed()
         }
     }
-    key(uri, region) {
+    val picture = image ?: return
+    ZoomableMedia(picture, picture.intrinsicWidth.toFloat() / picture.intrinsicHeight, modifier, motion = motion) {
         AndroidView(
-            modifier = modifier,
+            modifier = Modifier.fillMaxSize(),
             factory = { context -> ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
             update = { view ->
                 view.contentDescription = label
-                if (view.drawable !== image) {
+                if (view.drawable !== picture) {
                     (view.drawable as? AnimatedImageDrawable)?.stop()
-                    view.setImageDrawable(image)
-                    (image as? AnimatedImageDrawable)?.start()
+                    view.setImageDrawable(picture)
+                    (picture as? AnimatedImageDrawable)?.start()
                 }
             },
             onRelease = { view ->

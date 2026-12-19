@@ -235,7 +235,12 @@ fun DeviceSecuritySection(
         }
     }
     if (prompt == null && trust.issue != null && !trust.busy) {
-        OperationIssueDialog(trust.issue.message(), onDismiss = onDismissFeedback, secure = true)
+        // A timed-out setup may already have reached the server. The only
+        // safe retry here is the same status read as on the underlying page.
+        OperationIssueDialog(
+            trust.issue.message(), onDismiss = onDismissFeedback, secure = true,
+            retry = onCheckBackup.takeIf { trust.status == CurrentDeviceTrust.UNAVAILABLE && !actionPending },
+        )
     }
     val visiblePrompt = prompt
     val busy = if (visiblePrompt == DeviceSecurityPrompt.SavePassword) savingPassword else trust.busy || managingRecovery

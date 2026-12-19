@@ -57,10 +57,10 @@ internal fun ChatLocationPage(actions: ChatLocationActions, roomLabel: String, t
             .padding(start = 16.dp, top = topPadding + 12.dp, end = 16.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AppButton(stringResource(if (showingMap) Res.string.chat_location_map_hide else Res.string.chat_location_map_show), {
+        ComposerAction(stringResource(if (showingMap) Res.string.chat_location_map_hide else Res.string.chat_location_map_show), {
             if (!showingMap) mapStart = selected
             showingMap = !showingMap
-        }, modifier = Modifier.fillMaxWidth(), enabled = ready, primary = false)
+        }, modifier = Modifier.fillMaxWidth(), enabled = ready)
         if (showingMap) {
             key(state.roomId) {
                 ChatLocationMap(mapStart, ready && confirmation == null, { point ->
@@ -71,16 +71,16 @@ internal fun ChatLocationPage(actions: ChatLocationActions, roomLabel: String, t
         } else {
             AppText(mapPrivacyNotice(), color = colors.muted, style = RinloType.caption)
         }
-        AppButton(stringResource(Res.string.chat_location_find), {
+        ComposerAction(stringResource(Res.string.chat_location_find), {
             showingMap = false
             actions.onLocate()
-        }, enabled = ready, primary = false)
+        }, modifier = Modifier.fillMaxWidth(), enabled = ready)
         AppText(stringResource(Res.string.chat_location_manual), color = colors.muted, style = RinloType.caption)
         AppField(state.latitude, { actions.onCoordinates(it, state.longitude) }, stringResource(Res.string.chat_location_latitude),
-            modifier = Modifier.fillMaxWidth(), enabled = ready)
+            modifier = Modifier.fillMaxWidth(), enabled = ready, cornerRadius = 24.dp)
         AppField(state.longitude, { actions.onCoordinates(state.latitude, it) }, stringResource(Res.string.chat_location_longitude),
-            modifier = Modifier.fillMaxWidth(), enabled = ready)
-        if (selected != null) AppCard(Modifier.fillMaxWidth()) {
+            modifier = Modifier.fillMaxWidth(), enabled = ready, cornerRadius = 24.dp)
+        if (selected != null) ComposerPanel(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 AppText(stringResource(Res.string.chat_location_destination, roomLabel), style = RinloType.caption, color = colors.muted)
                 LocationCoordinates(selected)
@@ -94,19 +94,21 @@ internal fun ChatLocationPage(actions: ChatLocationActions, roomLabel: String, t
             }), color = colors.error)
         }
         if (!ready) AppProgress(Modifier.fillMaxWidth())
-        AppButton(stringResource(Res.string.chat_location_send), { confirming = selected },
-            enabled = selected != null && ready && !showingMap)
+        ComposerAction(stringResource(Res.string.chat_location_send), { confirming = selected },
+            modifier = Modifier.fillMaxWidth(), enabled = selected != null && ready && !showingMap, primary = true)
     }
     RinloDialog(
         show = confirmation != null, onDismiss = { confirming = null },
         title = stringResource(Res.string.chat_location_send), summary = stringResource(Res.string.chat_location_destination, roomLabel),
+        translucentGlass = true, scrollContent = true,
     ) {
         confirmation?.let { point ->
             LocationCoordinates(point)
             RinloDialogAction(stringResource(Res.string.chat_location_confirm), {
                 confirming = null
                 actions.onSend(point)
-            }, primary = true, enabled = point == selected && ready)
+            }, primary = true, enabled = point == selected && ready, modifier = Modifier.fillMaxWidth())
+            RinloDialogAction(stringResource(Res.string.nickname_cancel), { confirming = null }, modifier = Modifier.fillMaxWidth())
         }
     }
 }

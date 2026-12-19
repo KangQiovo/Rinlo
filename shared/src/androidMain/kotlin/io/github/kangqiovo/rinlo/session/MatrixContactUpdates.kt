@@ -5,6 +5,7 @@ import de.connect2x.trixnity.client.room
 import de.connect2x.trixnity.client.store.RoomTimelineStore
 import de.connect2x.trixnity.client.store.joinedMemberCount
 import de.connect2x.trixnity.client.user
+import de.connect2x.trixnity.clientserverapi.client.SyncEvents
 import de.connect2x.trixnity.clientserverapi.client.SyncState
 import de.connect2x.trixnity.clientserverapi.model.sync.Sync
 import de.connect2x.trixnity.core.ClientEventEmitter.Priority
@@ -26,8 +27,30 @@ import de.connect2x.trixnity.core.model.events.m.room.PowerLevelsEventContent
 import de.connect2x.trixnity.core.model.events.m.room.TopicEventContent
 import de.connect2x.trixnity.core.model.keys.EncryptionAlgorithm
 import io.github.kangqiovo.rinlo.chat.ContactUpdate
+import io.github.kangqiovo.rinlo.chat.ContactUpdateKind
+import java.util.IdentityHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+
+/** Only the exact batch we send through the SDK can authorize a repair, never a lazy roster
+ * load or a replay carrying the same ID. A wake uses its durable journal queue instead. */
+internal class RepairedContactJoin(
+    val join: StateEvent<*>,
+    private val onForeground: ((ContactUpdate) -> Unit)?,
+) {
+    val batch = SyncEvents(Sync.Response(""), listOf(join))
+
+    fun wakeIds(sync: SyncEvents) =
+        if (sync === batch && onForeground == null) setOf(join.id.full) else emptySet()
+
+    fun offerFresh(sync: SyncEvents, fresh: List<ContactUpdate>, resumed: Boolean, state: SyncState) {
+        if (sync !== batch || onForeground == null || resumed || state != SyncState.RUNNING) return
+        val row = fresh.singleOrNull() ?: return
+        if (row.id == join.id.full && row.kind == ContactUpdateKind.FRIEND_ACCEPTED && row.unread && !row.silent) {
+            onForeground(row)
+        }
+    }
+}
 
 /**
  * Use the SDK's existing authenticated sync, before it replaces the old member / power state or
@@ -37,15 +60,22 @@ import kotlinx.coroutines.flow.first
 internal class MatrixContactUpdates(private val client: MatrixClient, store: CallTimings) {
     val journal = ContactUpdateJournal(client.userId.full, store, client.deviceId)
     @Volatile private var resumed = false
-    @Volatile private var repaired: StateEvent<*>? = null
+    @Volatile private var repaired: RepairedContactJoin? = null
+    @Volatile private var snapshots = emptyMap<StateEvent<*>, ContactUpdate>()
 
     fun beginWake() { resumed = true }
     fun pendingDecisions() = if (resumed) journal.pendingDecisions() else emptyList()
 
+    // The two SDK callbacks share the exact event objects. A later replay with the same ID
+    // must not pick up an unread row from an earlier sync, lazy load or login.
+    val hasFreshSnapshots get() = snapshots.isNotEmpty()
+    fun freshSnapshot(item: StateEvent<*>) = snapshots[item]
+
     /** Serialized by the direct-room repair mutex. Generic lazy roster loads are never eligible. */
-    suspend fun emitRepaired(join: StateEvent<*>, emit: suspend () -> Unit) {
-        repaired = join
-        try { emit() } finally { repaired = null }
+    suspend fun emitRepaired(join: StateEvent<*>, onForeground: ((ContactUpdate) -> Unit)? = null) {
+        val repair = RepairedContactJoin(join, onForeground)
+        repaired = repair
+        try { client.api.sync.emit(repair.batch) } finally { repaired = null }
     }
 
     private val unsubscribe = client.api.sync.subscribe(Priority.FIRST) { sync ->
@@ -70,10 +100,31 @@ internal class MatrixContactUpdates(private val client: MatrixClient, store: Cal
             !resumed || changes.isEmpty() || client.api.sync.currentSyncState.value == SyncState.INITIAL_SYNC -> emptySet()
             rooms != null -> changes.asSequence().filter { RoomId(it.roomId) in rooms.join.orEmpty() }
                 .map { it.id }.toSet()
-            repair != null && sync.any { it == repair } -> setOf(repair.id.full)
-            else -> emptySet()
+            else -> repair?.wakeIds(sync).orEmpty()
         }
-        journal.record(changes, wakeIds)
+        val fresh = journal.recordNew(changes, wakeIds).orEmpty()
+        // Updating the peer projection cancels the flow that started the repair. Queue the
+        // proof here, before that happens. No network or proof checks run on the sync lane.
+        repair?.offerFresh(sync, fresh, resumed, client.syncState.value)
+        if (rooms != null) snapshots = if (resumed) emptyMap() else decisionSnapshots(rooms, fresh)
+    }
+
+    private fun decisionSnapshots(
+        rooms: Sync.Response.Rooms,
+        fresh: List<ContactUpdate>,
+    ): Map<StateEvent<*>, ContactUpdate> {
+        val decisions = fresh.filter {
+            it.kind == ContactUpdateKind.FRIEND_ACCEPTED || it.kind == ContactUpdateKind.FRIEND_DECLINED
+        }
+        if (decisions.isEmpty()) return emptyMap()
+        val result = IdentityHashMap<StateEvent<*>, ContactUpdate>()
+        for (row in decisions) {
+            val batch = rooms.join?.get(RoomId(row.roomId)) ?: continue
+            for (state in listOfNotNull(batch.state, batch.stateAfter)) {
+                state.events.orEmpty().firstOrNull { it.id.full == row.id }?.let { result[it] = row }
+            }
+        }
+        return result
     }
 
     fun close() = unsubscribe()

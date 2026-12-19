@@ -10,6 +10,7 @@ import androidx.media3.datasource.DataSpec
 import io.github.kangqiovo.rinlo.session.MOMENTS_VIDEO_LIMIT_BYTES
 import io.github.kangqiovo.rinlo.session.MOMENTS_VIDEO_RANGE_LIMIT
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
@@ -18,7 +19,6 @@ import kotlinx.coroutines.runBlocking
 private class MovieWindow(
     val total: Long,
     private val fetch: suspend (Long, Int) -> ByteArray,
-    private val lifetime: Job,
     private val thumbnail: Boolean,
 ) {
     init { require(total in 1..MOMENTS_VIDEO_LIMIT_BYTES.toLong()) }
@@ -29,8 +29,9 @@ private class MovieWindow(
 
     // Called only on a media loader thread or MediaMetadataRetriever's data-source callback.
     @Synchronized
-    fun copy(position: Long, output: ByteArray, offset: Int, length: Int): Int {
-        if (!lifetime.isActive || position < 0 || offset < 0 || length < 0 || offset > output.size - length) {
+    fun copy(lifetime: Job, position: Long, output: ByteArray, offset: Int, length: Int): Int {
+        if (!lifetime.isActive) throw IOException("Video source closed")
+        if (position < 0 || offset < 0 || length < 0 || offset > output.size - length) {
             throw IOException("Invalid video read")
         }
         if (length == 0) return 0
@@ -44,6 +45,9 @@ private class MovieWindow(
             requests++
             val data = try {
                 runBlocking(lifetime) { fetch(position, count) }
+            } catch (_: CancellationException) {
+                // MediaDataSource and Media3 report read failures through IOException.
+                throw IOException("Video range cancelled")
             } catch (_: Exception) {
                 throw IOException("Video range unavailable")
             }
@@ -68,14 +72,18 @@ private class MovieWindow(
 }
 
 /** Feed posters get at most 2 MiB per attempt, including seeks to a trailing MP4 index. */
-internal class MomentMovieDataSource(total: Long, read: suspend (Long, Int) -> ByteArray) : MediaDataSource() {
-    private val lifetime = SupervisorJob()
-    private val window = MovieWindow(total, read, lifetime, thumbnail = true)
+internal class MomentMovieDataSource(
+    total: Long, owner: Job, read: suspend (Long, Int) -> ByteArray,
+) : MediaDataSource() {
+    // Validate first. A failed constructor cannot close a child job attached to the decoder.
+    private val window = MovieWindow(total, read, thumbnail = true)
+    // The tile can cancel a running range. Closing the source or a failed fetch must not cancel the tile.
+    private val lifetime = SupervisorJob(owner)
 
     override fun getSize(): Long = window.total
 
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int =
-        window.copy(position, buffer, offset, size)
+        window.copy(lifetime, position, buffer, offset, size)
 
     override fun close() {
         lifetime.cancel()
@@ -85,9 +93,9 @@ internal class MomentMovieDataSource(total: Long, read: suspend (Long, Int) -> B
 
 @OptIn(UnstableApi::class)
 internal class MomentPlayerSource(
-    total: Long, fetch: suspend (Long, Int) -> ByteArray, lifetime: Job,
+    total: Long, fetch: suspend (Long, Int) -> ByteArray, private val lifetime: Job,
 ) : BaseDataSource(true) {
-    private val window = MovieWindow(total, fetch, lifetime, thumbnail = false)
+    private val window = MovieWindow(total, fetch, thumbnail = false)
     private var position = 0L
     private var end = 0L
     private var opened = false
@@ -107,7 +115,7 @@ internal class MomentPlayerSource(
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
         if (!opened || position >= end) return C.RESULT_END_OF_INPUT
-        val count = window.copy(position, buffer, offset, minOf(length.toLong(), end - position).toInt())
+        val count = window.copy(lifetime, position, buffer, offset, minOf(length.toLong(), end - position).toInt())
         if (count > 0) {
             position += count
             bytesTransferred(count)

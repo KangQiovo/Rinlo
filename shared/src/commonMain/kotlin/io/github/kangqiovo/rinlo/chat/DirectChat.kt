@@ -22,6 +22,8 @@ data class DirectRoom(
     val muted: Boolean = false,
     val archivedThrough: String? = null,
     val localHistoryCleared: Boolean = false,
+    /** The first local preview lookup has not returned, even an empty result. */
+    val previewPending: Boolean = false,
 )
 
 enum class DirectMessageStatus { SENDING, SENT, READ, FAILED, ENCRYPTED, REDACTED }
@@ -112,6 +114,10 @@ data class DirectTimeline(
     /** Non-zero only after a search jump has resolved, including a rejected or missing target. */
     val locateRequest: Long = 0L,
     val earlierFolded: Boolean = false,
+    /** Only a transient failure for this quote may resume on reconnection. */
+    val interruptedQuoteRequest: Long = 0L,
+    /** Progress even on a saved page containing only state events. Never a lookup anchor. */
+    val archivedOldest: String? = null,
 )
 
 sealed interface DirectHistoryAction {
@@ -137,7 +143,11 @@ sealed interface DirectHistoryAction {
 /** Read-only compatibility for messages created before AI attribution was separate. */
 const val AutoReplyPrefix = "〔AI〕 "
 
-data class DirectIncoming(val eventId: String, val text: String, val timestamp: Long) {
+data class DirectIncoming(
+    val eventId: String, val text: String, val timestamp: Long,
+    /** Process-local instant of live sync, before any room-key wait. Never serialized. */
+    val observedNanos: Long? = null,
+) {
     override fun toString(): String = "DirectIncoming()"
 }
 

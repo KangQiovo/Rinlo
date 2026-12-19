@@ -25,10 +25,22 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Consumed lazily by WorkManager's enqueuer or system job service. */
 class RinloApplication : Application(), Configuration.Provider {
+    private var homeIconMode = 0
+
     override fun onCreate() {
         super.onCreate()
+        homeIconMode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
         if (BuildConfig.BUILD_TYPE == "debug" && Application.getProcessName() == packageName) {
             DebugServices.install(this)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val next = newConfig.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        if (next != homeIconMode) {
+            homeIconMode = next
+            if (Application.getProcessName() == packageName) RinloHomeIcons.refresh(this)
         }
     }
 
@@ -74,7 +86,7 @@ internal object RinloPushWork {
             try {
                 if (app.getSystemService(UserManager::class.java)?.isUserUnlocked != true ||
                     !RinloSystemNotices(app).allowsWake(envelope.kind) ||
-                    RinloWakeBindings(app).matches(envelope, now) == null
+                    RinloWakeBindings(app).matches(envelope, now)?.let { DeliveryModePreference(app, it).mode.permitsFcm } != true
                 ) return@withContext WakeEnqueueResult.Ignored
 
                 // A live packet may reach a device whose default network fails Android's

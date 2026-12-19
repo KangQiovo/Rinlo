@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -69,6 +70,7 @@ import io.github.kangqiovo.rinlo.ui.DeviceSecuritySection
 import io.github.kangqiovo.rinlo.ui.HistoryVerificationDialog
 import io.github.kangqiovo.rinlo.ui.HistoryPhraseRestoreDialog
 import io.github.kangqiovo.rinlo.ui.AuthenticatorActions
+import io.github.kangqiovo.rinlo.ui.HomeNotificationDestination
 import io.github.kangqiovo.rinlo.ui.HomeRoute
 import io.github.kangqiovo.rinlo.ui.AgentLanding
 import io.github.kangqiovo.rinlo.ui.RinloAction
@@ -95,8 +97,9 @@ import io.github.kangqiovo.rinlo.ui.ChatVoicePhase
 import io.github.kangqiovo.rinlo.ui.MomentsAction
 import io.github.kangqiovo.rinlo.ui.MomentsActivity
 import io.github.kangqiovo.rinlo.ui.MomentsHome
-import io.github.kangqiovo.rinlo.ui.ManagedAnnouncementDialog
+import io.github.kangqiovo.rinlo.ui.TopAnnouncementWindow
 import io.github.kangqiovo.rinlo.ui.MemberFeatureNoticeDialog
+import io.github.kangqiovo.rinlo.ui.RinloBuildNotice
 import io.github.kangqiovo.rinlo.ui.RinloPresenceActions
 import io.github.kangqiovo.rinlo.ui.MomentsPickerTarget
 import io.github.kangqiovo.rinlo.ui.MomentsRoute
@@ -137,8 +140,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -226,6 +228,7 @@ class MainActivity : ComponentActivity() {
         val administration = model.administration
         val adminActions = RinloAdminActions(
             loadMemberFeatures = administration::loadMemberFeatures,
+            announcementRecipients = administration::announcementRecipients,
             setMemberFeatures = administration::setMemberFeatures,
             resolveReport = administration::resolveReport,
             resolveAppeal = administration::resolveAppeal,
@@ -254,7 +257,10 @@ class MainActivity : ComponentActivity() {
             deleteMoment = administration::deleteMoment,
             dismissIssuedInvite = administration::dismissIssuedInvite,
             dismissFeedback = administration::dismissFeedback,
-            copyInvite = ::copySecurityValue,
+            copyInvite = { code ->
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    administration.state.value.issuedInvite?.code == code) copySecurityValue(code)
+            },
         )
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
@@ -288,7 +294,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            val inboxBanners by model.inboxBanners.collectAsStateWithLifecycle()
             val activeAnnouncement by model.activeAnnouncement.collectAsStateWithLifecycle()
+            val openingAnnouncement by model.openingFullScreenAnnouncement.collectAsStateWithLifecycle()
             val trustedSettings by trustedApproval.settings.collectAsStateWithLifecycle()
             val trustedCredential by trustedApproval.credential.collectAsStateWithLifecycle()
             val trustedRequest by trustedApproval.request.collectAsStateWithLifecycle()
@@ -323,40 +331,51 @@ class MainActivity : ComponentActivity() {
             val unreadChatRooms by model.unreadChatRooms.collectAsStateWithLifecycle()
             val noticePreferences by model.noticePreferences.collectAsStateWithLifecycle()
             val deliveryRoute by BackgroundDelivery.route.collectAsStateWithLifecycle()
-            val deliveryConnected by BackgroundDelivery.connected.collectAsStateWithLifecycle()
+            val receiverRunning by BackgroundDelivery.connected.collectAsStateWithLifecycle()
+            val receiverOwner by BackgroundDelivery.continuityNamespace.collectAsStateWithLifecycle()
+            val deliveryLaunch by BackgroundDelivery.launchState.collectAsStateWithLifecycle()
+            val pausedDeliveryOwner by BackgroundDelivery.pausedNamespace.collectAsStateWithLifecycle()
             val deliveryRestore by BackgroundDelivery.resumeOnOpen.collectAsStateWithLifecycle()
+            val deliveryBoot by BackgroundDelivery.resumeOnBoot.collectAsStateWithLifecycle()
             val deliveryCheck by model.deliveryCheck.collectAsStateWithLifecycle()
+            val deliveryMode by model.deliveryMode.collectAsStateWithLifecycle()
+            val selectingDelivery by model.selectingDelivery.collectAsStateWithLifecycle()
+            val registrationFailed by model.registrationFailed.collectAsStateWithLifecycle()
             val pendingNotice by notificationDestination.collectAsStateWithLifecycle()
             val credentialScope = rememberCoroutineScope()
             var appearance by remember { mutableStateOf(preferences.read()) }
             val homeNamespace = state.ownerNamespace
+            val ownsReceiver = homeNamespace != null && receiverOwner == homeNamespace
+            val deliveryConnected = ownsReceiver && receiverRunning
+            val homeLaunch = deliveryLaunch?.takeIf { it.namespace == homeNamespace }?.status
             var resolvedNotice by remember(pendingNotice, homeNamespace) { mutableStateOf(false) }
-            var noticeRoom by remember(pendingNotice, homeNamespace) { mutableStateOf<String?>(null) }
+            var contactRoom by remember(pendingNotice, homeNamespace) { mutableStateOf<String?>(null) }
             var noticeChange by remember(pendingNotice, homeNamespace) { mutableStateOf<String?>(null) }
             var noticeActivity by remember(pendingNotice, homeNamespace) { mutableStateOf<MomentsActivity?>(null) }
-            LaunchedEffect(pendingNotice, homeNamespace, state.phase) {
+            val reviewAllowed = pendingNotice?.let { !it.groupReviews || it.allowsRoom(noticePreferences) } ?: true
+            LaunchedEffect(pendingNotice, homeNamespace, state.phase, reviewAllowed) {
                 val target = pendingNotice ?: return@LaunchedEffect
+                if (target.tab == HomeNotificationDestination.MESSAGES) return@LaunchedEffect
                 if (state.phase != LoginPhase.Ready || homeNamespace == null) return@LaunchedEffect
-                if (!target.accepts(homeNamespace)) {
+                if (!target.accepts(homeNamespace) || !reviewAllowed) {
                     consumeNotice(target)
                     return@LaunchedEffect
                 }
                 // A cold start can finish restoring the account before the first room projection.
-                if (target.tab == io.github.kangqiovo.rinlo.ui.HomeNotificationDestination.CONTACTS &&
-                    target.roomKey != null && target.allowsRoom(noticePreferences)) {
-                    noticeChange = withTimeoutOrNull(1_500L) {
-                        target.updateFor(homeNamespace, model.contactUpdates(homeNamespace).first())
+                if (target.tab == HomeNotificationDestination.CONTACTS && target.roomKey != null &&
+                    target.allowsRoom(noticePreferences)
+                ) {
+                    val match = withTimeoutOrNull(3_000L) {
+                        target.contactTarget(homeNamespace, model.contactUpdates(homeNamespace), model.directChat.map { it.rooms })
                     }
-                }
-                noticeRoom = if (noticeChange != null || target.roomKey == null || !target.allowsRoom(noticePreferences)) null else withTimeoutOrNull(3_000L) {
-                    model.directChat.mapNotNull { target.roomFor(homeNamespace, it.rooms) }.first()
+                    noticeChange = (match as? ContactNoticeTarget.Update)?.eventId
+                    contactRoom = (match as? ContactNoticeTarget.Invitation)?.roomId
                 }
                 noticeActivity = if (target.activityKey == null) null else withTimeoutOrNull(4_000L) {
                     model.resolveActivityNotice(homeNamespace, target)
                 }
                 resolvedNotice = true
             }
-            val readyNotice = pendingNotice.takeIf { resolvedNotice }
             var homeRoute by rememberSaveable(homeNamespace) { mutableStateOf(HomeRoute.TABS) }
             var fromUpdatePrompt by rememberSaveable(homeNamespace) { mutableStateOf(false) }
             fun returnFromUpdates() {
@@ -885,16 +904,30 @@ class MainActivity : ComponentActivity() {
                 openPermissionSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
             }
+            val device = if (homeRoute == HomeRoute.NOTIFICATIONS) {
+                rememberDeliveryDevice(applicationContext, permissionRevision, deliveryCheck)
+            } else null
             fun openDeliveryBatterySettings() {
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
-                openPermissionSettings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                if (permissionSettingsUnavailable) openPermissionSettings(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
-                )
+                // An explicit background restriction is per app and separate from Doze.
+                val restricted = device?.backgroundRestricted == true
+                if (restricted) {
+                    openPermissionSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null)))
+                    if (!permissionSettingsUnavailable) return
+                }
+                val running = !restricted && homeRoute == HomeRoute.NOTIFICATIONS && BackgroundDelivery.connected.value
+                for (intent in deliveryBatteryIntents(applicationContext, running)) {
+                    openPermissionSettings(intent)
+                    if (!permissionSettingsUnavailable) break
+                }
             }
             LaunchedEffect(homeRoute) {
                 if (homeRoute == HomeRoute.PERMISSIONS || homeRoute == HomeRoute.NOTIFICATIONS) model.refreshNoticePermission()
             }
+            val deviceCheck = device?.currentCheck(deliveryCheck, deliveryRoute, deliveryMode, deliveryConnected)
+            val deliveryOptions = device?.options(noticePreferences, features, deviceCheck, deliveryRoute, registrationFailed)
+            val switchFailure = stringResource(Res.string.delivery_mode_failed)
 
             fun viewChatLocation(owner: String, point: DirectLocation) {
                 if (homeRoute != HomeRoute.TABS || model.state.value.ownerNamespace != owner) return
@@ -916,17 +949,37 @@ class MainActivity : ComponentActivity() {
             var signupPassword by remember { mutableStateOf(model.signupPasswordInput()) }
             var signupInviteCode by remember { mutableStateOf(model.signupInviteInput()) }
             var loginVerificationCode by remember { mutableStateOf("") }
-            LaunchedEffect(state.secondFactor != null, state.trustedSecondFactor?.acceptsCode) {
-                if (state.secondFactor == null || state.trustedSecondFactor?.acceptsCode == false) {
+            LaunchedEffect(state.secondFactor, state.trustedSecondFactor?.acceptsCode) {
+                // A waiting device may become approved while the user is typing.
+                // Keep that input, but discard it when the password lease expires.
+                if (state.secondFactor != LoginSecondFactor.Code || state.trustedSecondFactor?.acceptsCode == false) {
                     loginVerificationCode = ""
                 }
             }
             var devicePassword by remember { mutableStateOf("") }
             var deviceSaveEmail by remember { mutableStateOf("") }
-            var authenticatorClearEntryGeneration by remember { mutableStateOf(0) }
-            var agentEpoch by remember { mutableStateOf(0L) }
+            var authenticatorClearEntryGeneration by remember { mutableIntStateOf(0) }
+            var agentEpoch by remember { mutableLongStateOf(0L) }
             var agentLanding by remember(homeNamespace) { mutableStateOf<AgentLanding?>(null) }
             var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+            val chatTap = pendingNotice?.takeIf { it.tab == HomeNotificationDestination.MESSAGES }
+            val coldChat = remember(chatTap, homeNamespace, state.phase) {
+                chatTap != null && !model.homeStartup.revealed
+            }
+            val chatRoute = if (chatTap != null && foreground && state.phase == LoginPhase.Ready && homeNamespace != null) {
+                rememberChatNoticeRoute(
+                    chatTap, homeNamespace, chat, noticePreferences,
+                    chatEnabled = features.chat, coldStart = coldChat, diagnostics = diagnostics,
+                    closeDiagnostics = {
+                        if (notificationDestination.value === chatTap && model.state.value.ownerNamespace == homeNamespace) {
+                            diagnostics = false
+                        }
+                    },
+                    discard = { consumeNotice(chatTap) },
+                )
+            } else null
+            val readyNotice = if (chatTap != null) chatTap.takeIf { chatRoute != null }
+                else pendingNotice.takeIf { resolvedNotice && reviewAllowed }
             LaunchedEffect(state.phase, homeNamespace) {
                 administration.setOwner(homeNamespace?.takeIf { state.phase == LoginPhase.Ready }?.let(model::trustedApprovalOwner))
             }
@@ -960,14 +1013,22 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(homeRoute, foreground) {
                 if (homeRoute != HomeRoute.PROFILE_DETAILS) model.dismissAccountDeletion()
-                if (!foreground && homeRoute == HomeRoute.ADMIN_SECTION) administration.discardCleanupPreview()
-                // Both overview endpoints authenticate each request. A redundant profile call
-                // would be queued behind the full inventory read on every resume.
-                if (foreground && (homeRoute == HomeRoute.ADMIN ||
-                    homeRoute == HomeRoute.ADMIN_SECTION && adminState.section != AdminSection.OVERVIEW)) {
-                    administration.checkAccess()
-                }
                 if (homeRoute != HomeRoute.ADMIN_SECTION) administration.leaveSection()
+            }
+            // A fast pause/resume can be conflated into one foreground frame. Observe the
+            // lifecycle directly so returning to cached records always requires a new check.
+            // Overview already reauthenticates both of its live endpoints on every resume.
+            if (homeRoute == HomeRoute.ADMIN || homeRoute == HomeRoute.ADMIN_SECTION) {
+                DisposableEffect(lifecycle, homeNamespace, homeRoute) {
+                    val menu = homeRoute == HomeRoute.ADMIN
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME &&
+                            (menu || administration.state.value.section != AdminSection.OVERVIEW)
+                        ) administration.checkAccess()
+                    }
+                    lifecycle.addObserver(observer)
+                    onDispose { lifecycle.removeObserver(observer) }
+                }
             }
             val watchOverview = !diagnostics && state.phase == LoginPhase.Ready && homeNamespace != null &&
                 homeRoute == HomeRoute.ADMIN_SECTION && adminState.section == AdminSection.OVERVIEW &&
@@ -1044,12 +1105,13 @@ class MainActivity : ComponentActivity() {
             }
             fun chooseSavedPassword() {
                 if (readingSavedPassword) return
+                val form = model.state.value
                 savedPasswordIssue = null
                 readingSavedPassword = true
                 credentialScope.launch {
                     try {
-                        val account = model.state.value.userId.trim().takeIf { it.matches(Regex("[0-9]{8}")) }
-                        when (val credential = passwordManager.choose(account)) {
+                        val account = form.userId.trim().takeIf { it.matches(Regex("[0-9]{8}")) }
+                        when (val credential = passwordManager.choose(account).forLoginForm(form, model.state.value)) {
                             is StoredPasswordLookup.Found -> {
                                 clearFormSecrets()
                                 if (!model.loginWithSavedPassword(credential.account, credential.password)) {
@@ -1185,6 +1247,7 @@ class MainActivity : ComponentActivity() {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         foreground = true
+                        model.watchAnnouncements(true)
                         model.checkLoginChallengeExpiry()
                         refreshRuntimePermissions()
                         model.chatVoice.setForeground(true)
@@ -1194,6 +1257,8 @@ class MainActivity : ComponentActivity() {
                     }
                     if (event == Lifecycle.Event.ON_PAUSE) {
                         foreground = false
+                        administration.pauseConfirmations()
+                        model.watchAnnouncements(false)
                         agentEpoch++
                         agentLanding = null
                         model.chatFiles.stopVoice()
@@ -1245,16 +1310,20 @@ class MainActivity : ComponentActivity() {
                 )
             }
             val filePreviewRedacted = filePreview?.reference?.let { reference ->
-                reference.roomId == chat.selectedRoomId && (reference.eventId == chat.lastRedactedEventId ||
+                val original = reference.eventId.removePrefix("history:")
+                reference.roomId == chat.selectedRoomId && (original == chat.lastRedactedEventId ||
                     chat.timeline.messages.any {
-                        it.eventId == reference.eventId && it.status == io.github.kangqiovo.rinlo.chat.DirectMessageStatus.REDACTED
+                        it.eventId == original && it.status == io.github.kangqiovo.rinlo.chat.DirectMessageStatus.REDACTED
                     })
             } == true
             LaunchedEffect(filePreviewRedacted, filePreview?.reference) {
                 if (filePreviewRedacted) model.chatFiles.closePreview()
             }
-            LaunchedEffect(homeNamespace, state.phase, foreground, diagnostics) {
-                model.watchAnnouncements(homeNamespace, foreground && state.phase == LoginPhase.Ready && !diagnostics)
+            DisposableEffect(model) {
+                AnnouncementWindows.owner.value = model
+                onDispose {
+                    if (AnnouncementWindows.owner.compareAndSet(model, null)) model.watchAnnouncements(false)
+                }
             }
             val showingSecondFactor = state.phase == LoginPhase.SignIn && state.secondFactor != null
             val canReturnToLogin = state.phase == LoginPhase.SignIn && !state.reauthenticating &&
@@ -1402,8 +1471,20 @@ class MainActivity : ComponentActivity() {
             }
             val buildNotice = if (BuildConfig.BUILD_TYPE == "debug" && state.phase.loadingStatus() == null)
                 firstDebugEntry() else null
+            // A cancelled departure can land on the account picker, the login form or
+            // Home. Mount the message on the window's Miuix host across page transitions.
+            val draftIssue = when (state.issue) {
+                LoginHostIssue.DraftSaveFailed -> Res.string.mp_storage_error
+                LoginHostIssue.Publishing -> Res.string.mp_publishing
+                else -> null
+            }
+            val notice = buildNotice ?: if (foreground && draftIssue != null) RinloBuildNotice(
+                title = stringResource(Res.string.operation_issue_title),
+                message = stringResource(draftIssue), action = stringResource(Res.string.dismiss),
+                enabled = true, onConfirm = model::dismissDraftIssue,
+            ) else null
             NetworkAwareTheme(appearance, showStatus = page != ActivityPage.HOME || homeRoute.usesNetwork(),
-                buildNotice = buildNotice) { health ->
+                buildNotice = notice) { health ->
                 val online = health != NetworkHealth.OFFLINE
                 LaunchedEffect(calls, selectedRoomId, foreground, joinedChatVisible, groupRoster, online) {
                     val manager = calls?.groups ?: return@LaunchedEffect
@@ -1430,6 +1511,9 @@ class MainActivity : ComponentActivity() {
                     val status = if (submitting && state.secondFactor != null) Res.string.auth_verifying else loading
                     SessionLoadingOverlay(stringResource(status), showProgressLabel = submitting ||
                         state.phase == LoginPhase.SwitchingAccount)
+                    if (foreground && openingAnnouncement) {
+                        TopAnnouncementWindow(null, true, true, onClose = model::cancelOpeningAnnouncement)
+                    }
                     return@NetworkAwareTheme
                 }
                 val accountLabel = stringResource(Res.string.host_account_clipboard)
@@ -1455,13 +1539,14 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         ActivityPage.HOME -> if (state.phase == LoginPhase.Ready && homeNamespace != null) {
+                            val homeCall = calls?.state?.collectAsStateWithLifecycle()?.value
                             HomeStartupFrame(
                                 startup = model.homeStartup,
                                 directory = chat.directory,
                                 online = online,
                                 bypass = pendingNotice != null || pendingPost != null || incomingFiles != null ||
                                     homeRoute != HomeRoute.TABS || chat.selectedRoomId != null ||
-                                    calls?.state?.collectAsStateWithLifecycle()?.value != null,
+                                    homeCall != null,
                                 status = stringResource(Res.string.host_starting_sync),
                                 prepareFeed = { model.prepareHomeFeed(homeNamespace) },
                             ) {
@@ -1498,6 +1583,7 @@ class MainActivity : ComponentActivity() {
                                     remember(homeNamespace) { model.contactUpdates(homeNamespace) }
                                         .collectAsStateWithLifecycle(initialValue = emptyList())
                                 }
+                                val groupDirectory = model.groupDirectory(homeNamespace)
                                 val languageState = rememberApplicationLanguage(localeManager, lifecycle)
                                 val avatars = remember(homeNamespace) {
                                     AvatarImageSource(
@@ -1710,10 +1796,11 @@ class MainActivity : ComponentActivity() {
                                 ) else null
                                 val mapRoute = remember(homeNamespace) { model.mapRoute(homeNamespace) }
                                 val webFailure = stringResource(Res.string.chat_web_failed)
-                                val webBrowser = remember(browserChoice, webFailure) {
-                                    ChatWebBrowser(allowed = { messageWebPage(it) != null }) { url ->
+                                val webBrowser = remember(browserChoice, webFailure, appearance.webDestination, homeNamespace) {
+                                    fun navigate(url: String, valid: () -> Boolean) {
                                         fun current() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                                            model.state.value.ownerNamespace == homeNamespace && !model.accountDeletion.value.open
+                                            model.state.value.ownerNamespace == homeNamespace && !model.accountDeletion.value.open &&
+                                            valid()
                                         val host = messageWebPage(url)?.host
                                         if (current() && host != null) {
                                             browserChoice.request(appearance.webDestination, host, false) { internal ->
@@ -1723,6 +1810,14 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     }
+                                    ChatWebBrowser(allowed = { messageWebPage(it) != null }, openBanner = { id, revision, url ->
+                                        navigate(url) {
+                                            model.visibleBanners(homeNamespace, model.inboxBanners.value).any {
+                                                it.id == id && it.revision == revision && it.bannerAction == "url" &&
+                                                    it.bannerUrl == url
+                                            }
+                                        }
+                                    }) { url -> navigate(url) { true } }
                                 }
                                 val platformUri = LocalUriHandler.current
                                 val browserUri = remember(platformUri, webBrowser) {
@@ -1749,6 +1844,14 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 CompositionLocalProvider(LocalRinloMapRoute provides mapRoute,
+                                    io.github.kangqiovo.rinlo.ui.LocalHomeIconPin provides remember {
+                                        { shape: io.github.kangqiovo.rinlo.ui.HomeIconShape ->
+                                            RinloHomeIcons.pin(this@MainActivity, shape)
+                                        }
+                                    },
+                                    io.github.kangqiovo.rinlo.ui.LocalPreviewCopies provides { source ->
+                                        AndroidPreviewCopies(model, homeNamespace, source, chat.selectedRoomId, filePreview)
+                                    },
                                     io.github.kangqiovo.rinlo.ui.LocalMemberFeatures provides features,
                                     LocalChatWebBrowser provides webBrowser, LocalUriHandler provides browserUri,
                                     io.github.kangqiovo.rinlo.ui.LocalMomentsVideoCover provides remember(homeNamespace, model) {
@@ -1759,6 +1862,7 @@ class MainActivity : ComponentActivity() {
                                     }) {
                                   AvatarImageProvider(avatars) {
                                     MessengerHome(
+                                        inboxBanners = model.visibleBanners(homeNamespace, inboxBanners),
                                         chat = chat,
                                         ownId = state.userId,
                                         profileCards = remember(model, homeNamespace, state.userId, adminState.administratorId) {
@@ -1772,13 +1876,14 @@ class MainActivity : ComponentActivity() {
                                         chatStorage = remember(homeNamespace, model, languageState, conversationStyles) {
                                             val sync = portablePreferences(
                                                 homeNamespace, model, preferences, languageState, this@MainActivity,
+                                                conversations = conversationStyles,
                                                 current = { appearance }, apply = { appearance = it },
                                             )
                                             model.chatStorage(homeNamespace, sync.cloud)
                                         },
                                         route = homeRoute,
                                         administration = adminState.takeIf { it.administratorId == state.userId }
-                                            ?.let { RinloAdmin(it, adminActions,
+                                            ?.let { RinloAdmin(if (foreground) it else it.copy(checking = true), adminActions,
                                                 if (watchOverview && foreground) administration.liveStorage else null) },
                                         switchableAccounts = accountsForDisplay,
                                         onSelectSavedAccount = model::chooseSavedAccount,
@@ -1826,6 +1931,13 @@ class MainActivity : ComponentActivity() {
                                         onRecallSelectedMessages = { room, ids -> model.recallSelectedMessages(homeNamespace, room, ids) },
                                         onMoveHistory = { room, action -> model.moveChatHistory(homeNamespace, room, action) },
                                         onTimelineViewport = { room, follow -> model.setChatTimelineViewport(homeNamespace, room, follow) },
+                                        onVisibleEncryptedPreviews = remember(model, homeNamespace, model.homeStartup) {
+                                            model.encryptedPreviewReporter(homeNamespace)
+                                        }.takeIf {
+                                            page == ActivityPage.HOME && model.homeStartup.revealed && openChatRecord == null &&
+                                                filePreview == null && incomingFiles == null && chatShareTargets == null &&
+                                                homeCall?.showsMiniWindow != false
+                                        },
                                         onDismissError = model::dismissChatError,
                                         onDiagnostics = { diagnostics = true },
                                         onCopyAccount = { account -> copyAccount(account, accountLabel) },
@@ -1916,6 +2028,14 @@ class MainActivity : ComponentActivity() {
                                             updated
                                         },
                                         historyLookup = ChatHistoryLookup(
+                                            recalls = { model.inboxRedactions(homeNamespace) },
+                                            inbox = { room, query, after ->
+                                                model.searchChatHistory(homeNamespace, room, query, after, inbox = true)
+                                            },
+                                            groupHistory = io.github.kangqiovo.rinlo.ui.GroupHistoryAccess(
+                                                observe = { model.groupHistory(homeNamespace, it) },
+                                                request = { model.loadGroupHistory(homeNamespace, it) },
+                                            ),
                                             search = { room, query, after ->
                                                 model.searchChatHistory(homeNamespace, room, query, after)
                                             },
@@ -1932,6 +2052,7 @@ class MainActivity : ComponentActivity() {
                                                 moments.ownUserId == state.userId,
                                         ), ::onMomentsAction, { id, preview -> model.loadMomentsImage(homeNamespace, id, preview) },
                                             locate = locateForMoments,
+                                            loadFeedEnd = { model.loadFeedEnd(homeNamespace) },
                                             loadBanner = { media -> model.loadAnimatedBanner(homeNamespace, media) },
                                             mediaPreview = { attachment ->
                                                 NativeMomentsPreview(homeNamespace, attachment, readVideoRange = { offset, length ->
@@ -1982,23 +2103,46 @@ class MainActivity : ComponentActivity() {
                                             noticePreferences, model::setNoticeEnabled, ::configureSystemNotices,
                                             route = deliveryRoute,
                                             connected = deliveryConnected,
-                                            onConnectivityChange = { BackgroundDelivery.setConnected(applicationContext, it) },
-                                            resumeOnOpen = deliveryRestore,
-                                            onResumeChange = { BackgroundDelivery.rememberContinuity(applicationContext, it) },
-                                            check = deliveryCheck,
-                                            onCheck = { model.checkDelivery(homeNamespace) },
-                                            statusChannelAllowed = remember(homeRoute, permissionRevision) {
-                                                homeRoute != HomeRoute.NOTIFICATIONS || BackgroundDelivery.channelAllowed(applicationContext)
+                                            directStarting = homeLaunch == BackgroundDelivery.Launch.STARTING,
+                                            directPaused = pausedDeliveryOwner == homeNamespace,
+                                            directStartDenied = homeLaunch == BackgroundDelivery.Launch.DENIED,
+                                            directStartFailed = homeLaunch == BackgroundDelivery.Launch.FAILED,
+                                            networkOffline = !online,
+                                            onConnectivityChange = { enabled ->
+                                                if (!enabled) model.pauseDelivery(homeNamespace) {
+                                                    Toast.makeText(applicationContext, switchFailure, Toast.LENGTH_SHORT).show()
+                                                }
                                             },
+                                            resumeOnOpen = ownsReceiver && deliveryRestore,
+                                            onResumeChange = { BackgroundDelivery.rememberContinuity(applicationContext, homeNamespace, it) },
+                                            resumeOnBoot = ownsReceiver && deliveryBoot,
+                                            onBootChange = { BackgroundDelivery.rememberBoot(applicationContext, homeNamespace, it) },
+                                            mode = deliveryMode,
+                                            advice = deliveryOptions?.advice,
+                                            onModeChange = { mode ->
+                                                model.chooseDelivery(homeNamespace, mode) {
+                                                    Toast.makeText(applicationContext, switchFailure, Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            selectingMode = selectingDelivery || device == null,
+                                            backgroundRestricted = device?.backgroundRestricted == true,
+                                            canUseDirect = deliveryOptions?.canUseDirect == true,
+                                            blockedChannels = deliveryOptions?.blocked.orEmpty(),
+                                            onOpenNoticeChannel = { kind ->
+                                                openPermissionSettings(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                                    .putExtra(Settings.EXTRA_CHANNEL_ID, kind.systemChannelId))
+                                                if (permissionSettingsUnavailable) configureSystemNotices()
+                                            },
+                                            check = deviceCheck,
+                                            onCheck = { model.checkDelivery(homeNamespace) },
+                                            statusChannelAllowed = device?.channel != false,
                                             onChannel = {
                                                 openPermissionSettings(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                                                     .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                                                     .putExtra(Settings.EXTRA_CHANNEL_ID, MessageContinuityService.CHANNEL))
                                             },
-                                            batteryExempt = remember(homeRoute, permissionRevision) {
-                                                if (homeRoute != HomeRoute.NOTIFICATIONS) null
-                                                else getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName)
-                                            },
+                                            batteryExempt = device?.exempt,
                                             onBattery = ::openDeliveryBatterySettings,
                                             settingsUnavailable = permissionSettingsUnavailable,
                                         ),
@@ -2028,6 +2172,7 @@ class MainActivity : ComponentActivity() {
                                             settingsUnavailable = permissionSettingsUnavailable,
                                         ),
                                         notificationDestination = readyNotice?.tab,
+                                        notificationGroupReviews = readyNotice?.groupReviews == true,
                                         appealNoticeKey = readyNotice?.appealToken,
                                         openAppealNotice = appeal@{
                                             val target = readyNotice ?: return@appeal false
@@ -2042,7 +2187,8 @@ class MainActivity : ComponentActivity() {
                                             requested() && administration.openAppealNotice(active, ::requested)
                                         },
                                         notificationContactUpdateId = noticeChange.takeIf { readyNotice?.allowsRoom(noticePreferences) == true },
-                                        notificationRoomId = noticeRoom.takeIf { readyNotice?.allowsRoom(noticePreferences) == true },
+                                        notificationRoomId = chatRoute?.roomId
+                                            ?: contactRoom.takeIf { readyNotice?.allowsRoom(noticePreferences) == true },
                                         notificationActivity = noticeActivity?.takeIf { resolvedNotice && noticePreferences.systemAllowed &&
                                             it.kind.noticeKind() in noticePreferences.enabled },
                                         onNotificationDestinationConsumed = { readyNotice?.let(::consumeNotice) },
@@ -2168,8 +2314,12 @@ class MainActivity : ComponentActivity() {
                                         onOpenChatFile = { room, event, action ->
                                             if (action == ChatFileAction.Choosing) closeFilePreview()
                                             else fileSelection.select {
-                                                model.chatFiles.reference(room, event)?.let { reference ->
-                                                    openAttachment(reference, action)
+                                                if (model.state.value.ownerNamespace == homeNamespace &&
+                                                    model.directChat.value.selectedRoomId == room && homeRoute == HomeRoute.TABS
+                                                ) {
+                                                    val reference = model.chatFiles.reference(room, event)
+                                                    if (reference != null) openAttachment(reference, action)
+                                                    else model.chatFiles.report(ChatFileFeedback.Unavailable)
                                                 }
                                             }
                                         },
@@ -2187,7 +2337,14 @@ class MainActivity : ComponentActivity() {
                                             }
                                         },
                                         groupRoster = groupRoster,
-                                        groupDirectory = model.groupDirectory(homeNamespace),
+                                        groupDirectory = groupDirectory,
+                                        onGroupReviewsViewed = { snapshot ->
+                                            val owner = model.readyOwner(homeNamespace)
+                                            if (owner != null && owner.session.groupDirectory === groupDirectory &&
+                                                foreground && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                                                !diagnostics && homeRoute == HomeRoute.CONTACT_REQUESTS
+                                            ) GroupReviewNotices.viewed(this@MainActivity, owner, snapshot)
+                                        },
                                         contactDiscovery = model.contactDiscovery(homeNamespace),
                                         contactUpdates = contactUpdates,
                                         onReadContactUpdates = { model.readContactUpdates(homeNamespace, it) },
@@ -2276,11 +2433,6 @@ class MainActivity : ComponentActivity() {
                                             val historyStep = historyVerifier?.state?.collectAsStateWithLifecycle()?.value
                                             historyVerifier?.let { transfer ->
                                                 key(transfer) {
-                                                    LaunchedEffect(historyStep) {
-                                                        if (historyStep?.phase == io.github.kangqiovo.rinlo.session.HistoryVerificationPhase.FINISHED) {
-                                                            model.refreshAfterVerification(transfer)
-                                                        }
-                                                    }
                                                     HistoryVerificationDialog(
                                                         historyStep?.takeIf { canShowHistory && !it.minimized },
                                                         restoreWithPhrase = openHistoryPhrase?.let { open ->
@@ -2330,7 +2482,7 @@ class MainActivity : ComponentActivity() {
                                                     homeRoute != HomeRoute.ACCOUNT_SWITCHER
                                             }?.let { notice ->
                                                 key(notice) {
-                                                    MemberFeatureNoticeDialog(notice.policy) {
+                                                    MemberFeatureNoticeDialog(notice.policy, notice.restored) {
                                                         model.acknowledgeFeatures(notice)
                                                     }
                                                 }
@@ -2338,9 +2490,14 @@ class MainActivity : ComponentActivity() {
                                             val canPrompt = canShowNotice && featureNotice == null &&
                                                 homeRoute == HomeRoute.TABS && chat.selectedRoomId == null
                                             io.github.kangqiovo.rinlo.ui.DeliveryReminder(
-                                                homeNamespace, canPrompt && offer == null, noticePreferences, deliveryRoute, deliveryConnected,
+                                                homeNamespace, canPrompt && offer == null && !selectingDelivery &&
+                                                    !openingAnnouncement &&
+                                                    homeLaunch != BackgroundDelivery.Launch.STARTING,
+                                                noticePreferences, deliveryRoute, deliveryConnected,
+                                                paused = pausedDeliveryOwner == homeNamespace,
                                                 onSettings = { changeHomeRoute(HomeRoute.NOTIFICATIONS) },
                                                 onBattery = ::openDeliveryBatterySettings,
+                                                mode = deliveryMode,
                                             )
                                             offer?.takeIf { canPrompt }?.let { target ->
                                                 AppUpdateAvailableDialog(target, aboutInfo,
@@ -2352,13 +2509,6 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                     },
                                                 )
-                                            }
-                                            if (canShowHistory && historyStep == null && !showHistoryPhrase) {
-                                                activeAnnouncement?.let { notice ->
-                                                    ManagedAnnouncementDialog(notice.announcement, notice.canClose) {
-                                                        model.dismissAnnouncement(homeNamespace, notice.announcement)
-                                                    }
-                                                }
                                             }
                                         },
                                         currentDeviceSecurity = {
@@ -2388,7 +2538,9 @@ class MainActivity : ComponentActivity() {
                                                 onVerifyTrust = model::verifyDeviceTrust,
                                                 onUseBackupPhrase = model::useBackupPhrase,
                                                 clearEntryGeneration = authenticatorClearEntryGeneration,
-                                                onCheckBackup = { historyVerifier?.let(model::refreshAfterVerification) },
+                                                onCheckBackup = historyVerifier?.let { verifier ->
+                                                    { model.refreshAfterVerification(verifier) }
+                                                },
                                                 onTransferHistory = historyVerifier?.let { transfer ->
                                                     {
                                                         if (model.historyVerifier.value === transfer && foreground && !deviceTrust.busy) {
@@ -2581,8 +2733,8 @@ class MainActivity : ComponentActivity() {
                                                     { onLongPress -> ChatPreviewImage(file, details.name, onLongPress) }
                                                 else -> null
                                             } else null,
-                                            onForward = {
-                                                if (model.chatFiles.stageForward(preview.reference)) closeFilePreview()
+                                            onForward = if (preview.reference.historyCopy) null else {
+                                                { if (model.chatFiles.stageForward(preview.reference)) closeFilePreview() }
                                             },
                                             onSystemShare = {
                                                 fileSelection.select { exportAttachment(preview.reference, source = preview) }
@@ -2740,6 +2892,23 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                // Outside the page animation, account panels, media viewers and call overlays.
+                // A cold notification tap gets a blank loading surface until the audience is verified.
+                if (foreground && (openingAnnouncement || activeAnnouncement != null)) {
+                    val call = calls?.state?.collectAsStateWithLifecycle()?.value
+                    key(call?.id, call?.showsMiniWindow) {
+                        val visible = activeAnnouncement
+                        if (openingAnnouncement) {
+                            TopAnnouncementWindow(null, true, true, onClose = model::cancelOpeningAnnouncement)
+                        } else if (visible != null && homeNamespace != null && state.phase == LoginPhase.Ready &&
+                            model.ownsAnnouncement(homeNamespace, visible)
+                        ) {
+                            RoutedAnnouncementWindow(visible, appearance.webDestination) {
+                                model.dismissAnnouncement(homeNamespace, visible.announcement)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -2809,6 +2978,8 @@ class MainActivity : ComponentActivity() {
             receivePostLink(intent)
             return
         }
+        val login = model.state.value
+        if (intent.isStaleAccountNotice(login.ownerNamespace.takeIf { login.phase == LoginPhase.Ready })) return
         setIntent(intent)
         readNotificationIntent(intent)
         captureShare(intent)
@@ -2831,6 +3002,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readNotificationIntent(intent: Intent?) {
+        if (intent?.action == AnnouncementReminders.OPEN) {
+            notificationDestination.value = null
+            updateNoticeOwner.value = null
+            postInbox.clearPending()
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0)
+                intent.identifier?.takeIf { it.length == 43 }?.let(model::openAnnouncement)
+            setIntent(Intent.makeMainActivity(componentName))
+            return
+        }
         if (UpdateDownloadNotice.consumeOpen(intent)) {
             notificationDestination.value = null
             updateNoticeOwner.value = model.state.value.ownerNamespace

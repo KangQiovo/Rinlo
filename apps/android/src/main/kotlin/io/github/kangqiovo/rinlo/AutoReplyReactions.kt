@@ -21,7 +21,7 @@ internal fun automaticReactionUrl(emotion: String?): String? {
 /** Scoped to one active conversation. A failed download also consumes this opportunity. */
 internal class AutoReplyReactions(
     private val permitted: () -> Boolean,
-    private val send: suspend (body: String, gif: ByteArray?, current: () -> Boolean) -> Boolean,
+    private val send: suspend (message: AutoReplyMessage, gif: ByteArray?, current: () -> Boolean) -> Boolean,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val load: suspend (String) -> AiReactionMedia? = {
         AiReactionMediaLoader(timeoutMs = 4_500L).loadNoto(it)
@@ -38,7 +38,7 @@ internal class AutoReplyReactions(
         }
         val url = automaticReactionUrl(draft.reaction) ?: return draft
         if (clock() < limitedUntil) return draft
-        return AutoReplyDraft(draft.text, draft.reaction, deliver = sendReaction@{ body, current ->
+        return AutoReplyDraft(draft.text, draft.reaction, deliver = sendReaction@{ message, current ->
             if (!current() || !permitted()) return@sendReaction false
             limitedUntil = clock() + 5 * 60_000L
             repliesUntilNext = 4
@@ -54,7 +54,7 @@ internal class AutoReplyReactions(
                 val bytes = media?.takeIf {
                     it.host == "fonts.gstatic.com" && it.mimeType == "image/gif" && it.bytes.size in 1..3_145_728
                 }?.bytes
-                stillAllowed() && send(body, bytes, stillAllowed)
+                stillAllowed() && send(message, bytes, stillAllowed)
             } finally {
                 media?.bytes?.fill(0)
             }

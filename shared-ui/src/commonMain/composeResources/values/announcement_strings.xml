@@ -1,4 +1,20 @@
 <resources>
+    <string name="announcement_loading">Loading announcement…</string>
     <string name="announcement_close">Close</string>
+    <string name="announcement_page_remaining">Closes in %1$d s</string>
     <string name="announcement_close_after">Available to close after %1$s</string>
+    <string name="announcement_html">HTML body</string>
+    <string name="announcement_html_invalid">Check the document structure, attributes and visible content. Scripts and remote images are disabled.</string>
+    <string name="announcement_html_hint">Use HTML documents or fragments with CSS, tables, links and embedded Base64 images.</string>
+    <string name="announcement_remind">Send a notification</string>
+    <string name="announcement_remind_hint">Subject to the recipient’s notification settings and system scheduling.</string>
+    <string name="announcement_remind_time">Reminder time</string>
+    <string name="announcement_remind_start">Leave blank to notify at the start.</string>
+    <string name="announcement_remind_invalid">Choose a time from the start up to, but excluding, the end.</string>
+    <string name="announcement_new_year">New Year fireworks</string>
+    <string name="announcement_effect_hint">Choose the message and duration for the full-screen fireworks and shooting stars.</string>
+    <string name="announcement_effect_text">Fireworks message</string>
+    <string name="announcement_effect_text_hint">Up to 24 characters. Leave blank for 2027.</string>
+    <string name="announcement_effect_duration">Duration in seconds (1–300)</string>
+    <string name="announcement_effect_play">Preview full screen</string>
 </resources>

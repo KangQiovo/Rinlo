@@ -2,7 +2,8 @@
     <string name="chat_settings_title">Chat settings</string>
     <string name="chat_settings_input">Typing and sending</string>
     <string name="chat_settings_enter_to_send">Enter to send</string>
-    <string name="chat_settings_enter_to_send_summary">Hide the Send button. Press Enter to send messages or attachments and Shift + Enter for a new line.</string>
+    <string name="chat_settings_enter_to_send_summary">Hide the Send button and use the keyboard to send messages or attachments.</string>
+    <string name="chat_settings_enter_to_send_hardware_summary">Hide the Send button. Press Enter to send messages or attachments and Shift + Enter for a new line.</string>
     <string name="chat_settings_ctrl_enter_to_send">Ctrl + Enter to send</string>
     <string name="chat_settings_ctrl_enter_to_send_summary">Use this shortcut independently on a physical keyboard.</string>
     <string name="chat_settings_share_typing">Share typing status</string>

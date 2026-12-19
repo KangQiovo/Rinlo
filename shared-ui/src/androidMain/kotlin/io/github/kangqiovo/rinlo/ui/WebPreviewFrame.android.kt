@@ -85,6 +85,7 @@ internal actual fun WebPreviewFrame(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onChooseAgent: () -> Unit,
+    onOpenExternal: () -> Unit,
     compatibilityRendering: Boolean,
     onToggleRendering: (() -> Unit)?,
     onGo: (() -> Unit)?,
@@ -192,6 +193,8 @@ internal actual fun WebPreviewFrame(
                             else Res.string.chat_web_use_compatibility), icon = SettingsIcon.APPEARANCE,
                             showArrow = false, onClick = { select(onToggleRendering) })
                     }
+                    SettingsRow(stringResource(Res.string.chat_web_external_open), icon = SettingsIcon.EXTERNAL_BROWSER,
+                        showArrow = false, onClick = { select(onOpenExternal) })
                 }
             }
         }

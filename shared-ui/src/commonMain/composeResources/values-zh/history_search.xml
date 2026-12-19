@@ -9,6 +9,7 @@
     <string name="history_search_more">更多结果</string>
     <string name="history_search_exit">退出搜索</string>
     <string name="history_search_locating">定位中…</string>
+    <string name="history_quote_interrupted">原消息加载中断</string>
     <string name="history_search_missing">原消息已撤回或不可用</string>
     <string name="history_search_open">定位到原消息</string>
 </resources>

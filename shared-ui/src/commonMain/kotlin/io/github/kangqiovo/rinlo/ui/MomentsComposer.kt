@@ -52,9 +52,36 @@ internal fun LazyListScope.momentsComposer(
     active: Boolean,
 ) {
     val draft = state.postDraft
+    if (state.draftBlocked || state.interruptedDraft) {
+        item(key = "review-draft") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppText(stringResource(when {
+                    state.damagedDraft != null -> Res.string.mp_damaged
+                    state.draftBlocked -> Res.string.mp_storage_error
+                    state.manualReview -> Res.string.mp_check_feed
+                    else -> Res.string.mp_retry_warning
+                }))
+                if (state.manualReview && !state.draftBlocked) {
+                    AppButton(stringResource(Res.string.mp_confirm_checked),
+                        { onAction(MomentsAction.ReviewDraft(state.ownUserId, route, manual = true)) },
+                        enabled = !state.busy, modifier = Modifier.fillMaxWidth(), primary = false)
+                }
+                AppButton(stringResource(if (state.draftBlocked) Res.string.host_retry else Res.string.mp_review),
+                    { onAction(MomentsAction.ReviewDraft(state.ownUserId, route)) },
+                    enabled = !state.busy, modifier = Modifier.fillMaxWidth())
+                state.damagedDraft?.let { entry ->
+                    DiscardLocalDraft(entry, !state.busy) { onAction(MomentsAction.DiscardDamagedDraft(entry)) }
+                }
+                if (!state.draftBlocked) AppButton(stringResource(Res.string.back), { onAction(MomentsAction.Back) },
+                    enabled = !state.busy, modifier = Modifier.fillMaxWidth(), primary = false)
+            }
+        }
+        return
+    }
     item(key = "write-post") {
         var previewMarkdown by remember { mutableStateOf(false) }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (state.draftStorageFailed) AppText(stringResource(Res.string.mp_storage_error), style = RinloType.detail)
             route.repost?.let { source ->
                 AppCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -101,7 +128,7 @@ internal fun LazyListScope.momentsComposer(
     }
     audienceSelection(state, onAction)
     item(key = "publish-post") {
-        val canPublish = !state.busy && !state.inspectingMedia &&
+        val canPublish = !state.busy && !state.inspectingMedia && draft.localMedia.none { it.unavailable } &&
             (route.repost != null || draft.text.isNotBlank() || draft.attachmentCount > 0 || draft.location != null) &&
             state.audienceReady()
         if (state.busy) AppProgress(Modifier.fillMaxWidth())
@@ -446,8 +473,18 @@ private fun DraftAttachments(
         onRemove = { imageId -> if (enabled) onAction(MomentsAction.RemoveImage(target, imageId)) },
         previewEnabled = enabled,
     )
-    androidx.compose.runtime.key(state.ownUserId, state.route, target) {
+    if (draft.localMedia.any { it.unavailable }) {
+        AppText(stringResource(Res.string.mp_missing_media), style = RinloType.detail)
+        draft.localMedia.forEachIndexed { index, item ->
+            if (item.unavailable) AppButton(stringResource(Res.string.moments_draft_remove, index + 1),
+                { onAction(MomentsAction.RemoveImage(target, item.id)) }, enabled = enabled, primary = false, compact = true)
+        }
+    } else androidx.compose.runtime.key(state.ownUserId, state.route, target) {
         MomentsDraftGrid(draft.localMedia, target, enabled, onAction, viewport)
+    }
+    if (target == MomentsPickerTarget.POST && draft.localMedia.isNotEmpty()) {
+        AppText(stringResource(if (state.temporaryDraftMedia) Res.string.mp_temporary else Res.string.mp_grant_limit),
+            style = RinloType.caption, color = LocalRinloColors.current.muted)
     }
     AppButton(
         if (state.inspectingMedia) stringResource(Res.string.moments_draft_reading)

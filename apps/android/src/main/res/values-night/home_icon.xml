@@ -1,0 +1,4 @@
+<resources>
+    <item type="drawable" name="home_icon_plate">@drawable/rinlo_icon_background_dark</item>
+    <item type="drawable" name="home_icon_mark">@drawable/rinlo_icon_foreground_dark</item>
+</resources>

@@ -16,7 +16,7 @@
     <string name="cs_delete">刪除手動備份</string>
     <string name="cs_delete_detail">只刪除此副本，自動備份和聊天記錄會保留。此操作無法復原。</string>
     <string name="cs_config">個人設定</string>
-    <string name="cs_options">外觀、語言、聊天、隱私、通知與更新偏好</string>
+    <string name="cs_options">外觀、語言、聊天、聯絡人排序、視訊通話小視窗位置、隱私、通知與更新偏好</string>
     <string name="cs_export">儲存設定到雲端</string>
     <string name="cs_export_detail">取代此帳號的雲端設定。伺服器可讀取這些偏好，不含聊天、憑證或系統權限。</string>
     <string name="cs_import">還原此設定</string>

@@ -1,6 +1,6 @@
 <resources>
     <string name="voice_auto_transcribe">自动转文字</string>
-    <string name="voice_auto_transcribe_summary">查看聊天时，在收到的语音下方显示文字。仅在本机识别，不上传语音。</string>
+    <string name="voice_auto_transcribe_summary">Rinlo 运行时，未打开聊天也能自动转写收到的语音。下载语音可能使用流量，识别仅在本机完成。</string>
     <string name="voice_transcript_copy">复制转写文字</string>
     <string name="voice_transcript_hide">收起转写文字</string>
     <string name="voice_transcript_retry">未能识别，点按重试</string>

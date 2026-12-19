@@ -58,11 +58,12 @@ internal object RinloHarnessWork {
     fun remove(context: Context, confirmed: Boolean) = schedule(context, if (confirmed) REMOVE else CANCEL)
 
     private fun schedule(context: Context, operation: String) {
+        val downloading = operation == DOWNLOAD || operation == VERIFY
+        if (downloading && !RinloHarnessFiles.supportsRuntime()) return
         val request = OneTimeWorkRequest.Builder(RinloHarnessWorker::class.java)
             .setInputData(Data.Builder().putString(MODE, operation).build())
             .addTag(operation)
             .setBackoffCriteria(BackoffPolicy.LINEAR, 15L, TimeUnit.SECONDS)
-        val downloading = operation == DOWNLOAD || operation == VERIFY
         if (operation == DOWNLOAD) {
             request.addTag("rinlo-harness-transfer")
             request.setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -73,35 +74,45 @@ internal object RinloHarnessWork {
     }
 
     internal fun localStorage(root: File, spec: HarnessPackage?, downloadFailed: Boolean = false): HarnessStorage {
+        val interrupted = RinloHarnessFiles.interruptedBytes(root)
         if (spec != null && RinloHarnessFiles.installed(root, spec) != null) {
-            return HarnessStorage(HarnessInstall.INSTALLED, spec.installedSize, spec.archive.size)
+            return HarnessStorage(HarnessInstall.INSTALLED, spec.installedSize + interrupted, spec.archive.size)
         }
-        val bytes = RinloHarnessFiles.removableBytes(root)
+        val installed = RinloHarnessFiles.installedBytes(root)
         val state = when {
             spec == null -> HarnessInstall.UNSUPPORTED
             downloadFailed -> HarnessInstall.DOWNLOAD_FAILED
-            bytes > 0 -> HarnessInstall.UPDATE_REQUIRED
+            installed > 0 -> HarnessInstall.UPDATE_REQUIRED
+            interrupted > 0 -> HarnessInstall.DOWNLOAD_FAILED
             else -> HarnessInstall.ABSENT
         }
-        return HarnessStorage(state, bytes, spec?.archive?.size ?: 0L)
+        return HarnessStorage(state, installed + interrupted, spec?.archive?.size ?: 0L)
+    }
+
+    internal fun storage(root: File, spec: HarnessPackage?, jobs: List<WorkInfo>): HarnessStorage {
+        val work = jobs.firstOrNull { !it.state.isFinished }
+        if (work != null) {
+            if (REMOVE in work.tags || CANCEL in work.tags) return HarnessStorage(HarnessInstall.REMOVING)
+            // A transfer queued by an earlier build may still be waiting for a network.
+            // On an unsupported device it must not hide the storage removal action.
+            if (spec != null && (DOWNLOAD in work.tags || VERIFY in work.tags)) {
+                return HarnessStorage(HarnessInstall.DOWNLOADING,
+                    work.progress.getLong(RECEIVED, RinloHarnessFiles.partialBytes(root, spec)), spec.archive.size)
+            }
+        }
+        val failed = jobs.firstOrNull { it.state == WorkInfo.State.FAILED }
+        if (failed != null && REMOVE in failed.tags) {
+            return HarnessStorage(HarnessInstall.REMOVE_FAILED,
+                RinloHarnessFiles.installedBytes(root) + RinloHarnessFiles.interruptedBytes(root))
+        }
+        return localStorage(root, spec, downloadFailed = failed != null)
     }
 
     fun observe(context: Context): Flow<HarnessStorage> = flow {
         val spec = RinloHarnessFiles.descriptor(context)
         val root = context.noBackupFilesDir.canonicalFile
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(LANE).collect { jobs ->
-            val work = jobs.firstOrNull { !it.state.isFinished }
-            val failed = jobs.firstOrNull { it.state == WorkInfo.State.FAILED }
-            val storage = when {
-                work != null && spec != null && (DOWNLOAD in work.tags || VERIFY in work.tags) ->
-                    HarnessStorage(HarnessInstall.DOWNLOADING,
-                        work.progress.getLong(RECEIVED, RinloHarnessFiles.partialBytes(root, spec)), spec.archive.size)
-                work != null -> HarnessStorage(HarnessInstall.REMOVING)
-                failed != null && REMOVE in failed.tags ->
-                    HarnessStorage(HarnessInstall.REMOVE_FAILED, RinloHarnessFiles.removableBytes(root))
-                else -> localStorage(root, spec, downloadFailed = failed != null)
-            }
-            emit(storage)
+            emit(storage(root, spec, jobs))
         }
     }.flowOn(Dispatchers.IO)
 }

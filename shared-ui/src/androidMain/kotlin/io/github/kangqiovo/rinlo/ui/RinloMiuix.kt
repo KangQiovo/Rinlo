@@ -95,6 +95,8 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.glass.GlassTextFieldDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
@@ -291,29 +293,35 @@ internal actual fun AppField(
     val colors = LocalRinloColors.current
     // Keep focus requesters and password semantics on the editable node.
     Column(modifier) {
-        TextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = label,
-            modifier = Modifier.fillMaxWidth().then(fieldModifier).then(
-                if (invalid && helper != null) Modifier.semantics { error(helper) } else Modifier,
-            ),
-            enabled = enabled,
-            singleLine = maxLines == 1,
-            maxLines = maxLines,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            visualTransformation = visualTransformation,
-            cornerRadius = cornerRadius ?: TextFieldDefaults.CornerRadius,
-            trailingIcon = trailing,
-            colors = TextFieldDefaults.textFieldColors(
-                backgroundColor = if (cornerRadius != null && LocalPageBackdrop.current != null) {
-                    colors.panel.copy(alpha = 0.36f)
-                } else MiuixTheme.colorScheme.surfaceVariant,
-                labelColor = if (invalid) colors.error else colors.muted,
-                borderColor = if (invalid) colors.error else colors.primary,
-            ),
+        val field = Modifier.fillMaxWidth().then(fieldModifier).then(
+            if (invalid && helper != null) Modifier.semantics { error(helper) } else Modifier,
         )
+        val labelColor = if (invalid) colors.error else colors.muted
+        val borderColor = if (invalid) colors.error else colors.primary
+        if (cornerRadius != null && LocalPageBackdrop.current != null) {
+            GlassTextField(
+                value = value, onValueChange = onValueChange, label = label, modifier = field,
+                enabled = enabled, singleLine = maxLines == 1, maxLines = maxLines,
+                keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+                visualTransformation = visualTransformation, cornerRadius = cornerRadius, trailingIcon = trailing,
+                colors = GlassTextFieldDefaults.textFieldColors(
+                    backgroundColor = colors.panel.copy(alpha = 0.36f),
+                    labelColor = labelColor, borderColor = borderColor,
+                ),
+            )
+        } else {
+            TextField(
+                value = value, onValueChange = onValueChange, label = label, modifier = field,
+                enabled = enabled, singleLine = maxLines == 1, maxLines = maxLines,
+                keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+                visualTransformation = visualTransformation,
+                cornerRadius = cornerRadius ?: TextFieldDefaults.CornerRadius, trailingIcon = trailing,
+                colors = TextFieldDefaults.textFieldColors(
+                    backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
+                    labelColor = labelColor, borderColor = borderColor,
+                ),
+            )
+        }
         if (helper != null) {
             Text(
                 text = helper,

@@ -14,6 +14,7 @@ data class AndroidReleasePage(
     val origin: AndroidReleaseOrigin = AndroidReleaseOrigin.MIRROR,
     val syncedAt: Long? = null,
     val syncing: Boolean = false,
+    val fallback: Boolean = false,
 )
 
 data class AndroidReleaseStatus(val syncedAt: Long, val syncing: Boolean)
@@ -61,6 +62,7 @@ data class AndroidReleaseAsset(
 private val debugMarker = Regex("""(?:^|[-_.])debug(?:[-_.]|$)""", RegexOption.IGNORE_CASE)
 private val validReleaseHash = Regex("[0-9a-f]{64}")
 private val releaseVersion = Regex("""(?:^|[^0-9.])(\d{1,9})\.(\d{1,9})\.(\d{1,9})(?![0-9.])""")
+private val releaseStage = Regex("""(?:android-v)?\d+\.\d+\.\d+(?:-rc([1-9]\d{0,8})(?:v([1-9]\d{0,8}))?)?(?:-debug)?(?:-archived)?""")
 
 /** Never compare semantic versions lexicographically. Archive identity is checked again before install. */
 fun AndroidAppRelease.newerThan(version: String, build: Long): Boolean {
@@ -69,5 +71,14 @@ fun AndroidAppRelease.newerThan(version: String, build: Long): Boolean {
     val here = components(version) ?: return false
     val there = components(tag) ?: components(name) ?: return false
     for (index in here.indices) if (there[index] != here[index]) return there[index] > here[index]
-    return false
+    // Older mirrors can omit versionCode. Within a single version only compare
+    // exact Rinlo RC/revision names, with the final release after every RC.
+    fun stage(value: String): Pair<Int, Int>? {
+        val match = releaseStage.matchEntire(value) ?: return null
+        return (match.groups[1]?.value?.toInt() ?: Int.MAX_VALUE) to
+            (match.groups[2]?.value?.toInt() ?: 1)
+    }
+    val installed = stage(version) ?: return false
+    val offered = stage(tag) ?: return false
+    return offered.first > installed.first || offered.first == installed.first && offered.second > installed.second
 }

@@ -23,6 +23,7 @@ import de.connect2x.trixnity.core.model.RoomId
 import de.connect2x.trixnity.core.model.UserId
 import de.connect2x.trixnity.core.model.events.ClientEvent.RoomEvent
 import de.connect2x.trixnity.core.model.events.ClientEvent.RoomEvent.StateEvent
+import de.connect2x.trixnity.core.model.events.ClientEvent.StateBaseEvent
 import de.connect2x.trixnity.core.model.events.InitialStateEvent
 import de.connect2x.trixnity.core.model.events.m.DirectEventContent
 import de.connect2x.trixnity.core.model.events.m.Mentions
@@ -56,6 +57,7 @@ import io.github.kangqiovo.rinlo.chat.DirectChatFailureReason
 import io.github.kangqiovo.rinlo.chat.DirectHistoryAction
 import io.github.kangqiovo.rinlo.chat.DirectIncoming
 import io.github.kangqiovo.rinlo.chat.DirectLocation
+import io.github.kangqiovo.rinlo.chat.ContactUpdateKind
 import io.github.kangqiovo.rinlo.chat.DirectContactCard
 import io.github.kangqiovo.rinlo.chat.MomentsMediaLink
 import io.github.kangqiovo.rinlo.chat.MomentsPostLink
@@ -67,6 +69,7 @@ import io.github.kangqiovo.rinlo.chat.DirectRoomOption
 import io.github.kangqiovo.rinlo.chat.isPendingDirectInvitation
 import io.github.kangqiovo.rinlo.chat.DirectTimeline
 import io.github.kangqiovo.rinlo.chat.GroupMessageReader
+import io.github.kangqiovo.rinlo.chat.GroupHistoryState
 import io.github.kangqiovo.rinlo.chat.ForwardedRecord
 import io.github.kangqiovo.rinlo.chat.MergedForwardFailure
 import io.github.kangqiovo.rinlo.chat.MergedForwardResult
@@ -75,6 +78,7 @@ import io.github.kangqiovo.rinlo.chat.MessageRecallStatus
 import io.github.kangqiovo.rinlo.chat.MessageForwardResult
 import io.ktor.http.Url
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
@@ -84,6 +88,9 @@ import kotlin.time.Duration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -92,6 +99,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
@@ -104,11 +112,13 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -122,11 +132,48 @@ data class ChatUploadProgress(
     override fun toString() = "ChatUploadProgress(redacted)"
 }
 
+/** A null attachment signals a withdrawal. */
+class IncomingVoiceUpdate(val roomId: String, val eventId: String, val details: ChatFileDetails?) {
+    override fun toString() = "IncomingVoiceUpdate(redacted)"
+}
+
+/** Only an explicit direct JOIN by this account can substitute for an absent m.direct entry.
+ * A conflicting mapping must never fall back to heroes. */
+internal fun directInvitePeer(
+    owner: UserId, roomId: RoomId, mappedPeers: Set<UserId>, own: StateBaseEvent<MemberEventContent>?,
+    joinedCount: Long?, heroes: List<UserId>,
+): UserId? {
+    val peer = if (mappedPeers.isNotEmpty()) mappedPeers.singleOrNull() else {
+        if (joinedCount != 2L || own == null || own.roomId != roomId || own.sender != owner ||
+            own.stateKey != owner.full || own.unsigned?.redactedBecause != null ||
+            own.content.membership != Membership.JOIN || own.content.isDirect != true
+        ) return null
+        heroes.distinct().singleOrNull { it != owner }
+    }
+    return peer?.takeIf { it != owner && it.domain == owner.domain }
+}
+
+/** Retry only the roster read within the original lock and deadline. Cold wakes have their
+ * own retry policy. A failed authorization or an error applying a JOIN is never replayed. */
+internal suspend fun <T : Any> readDirectInviteMembers(
+    wake: Boolean, stillPending: suspend () -> Boolean, read: suspend () -> T,
+): T? {
+    if (!stillPending()) return null
+    return try {
+        read()
+    } catch (failure: IOException) {
+        if (wake || failure is javax.net.ssl.SSLException || failure is java.net.ProtocolException) throw failure
+        delay(350)
+        if (stillPending()) read() else null
+    }
+}
+
 /** Reads and writes through the one SDK owner. No second history or contacts database. */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class MatrixDirectChat(
     private val sdk: MatrixClient,
     ciphertextScratchDirectory: File,
+    ownerJob: Job,
     val timings: CallTimings? = null,
     private val recallClock: MessageRecallClock = MessageRecallClock(),
     private val sessionAcceptsForwarding: () -> Boolean = { false },
@@ -138,6 +185,8 @@ internal class MatrixDirectChat(
         if (RoomId.isValid(id)) groups.roster(RoomId(id)).first() else null
     }
     private val peerRefresh = Mutex()
+    private val inviteRepairs = InviteRepairs(ownerJob)
+    private val pendingPeerReads = InviteReadCooldown()
     private val localHistory = LocalChatHistory(sdk)
     private val historyLimits = timings?.historyLimits ?: MutableStateFlow(LocalHistoryLimits())
     private fun cutoff(room: RoomId) = historyLimits.map { it[room.full] }.distinctUntilChanged()
@@ -149,12 +198,24 @@ internal class MatrixDirectChat(
         retryOriginal = { roomId, txn -> sdk.room.retrySendMessage(roomId, txn) },
     )
     private val membershipUpdates = timings?.let { MatrixContactUpdates(sdk, it) }
-    private val contactDecisions = MatrixContactDecisions(sdk) { room, id ->
+    private val contactDecisions = MatrixContactDecisions(sdk, membershipUpdates, ::ownsForwarding) { room, id ->
         // A declined DM may no longer appear in roomList(). Read the actual SDK mute tag.
         sdk.room.getAccountData(room, TagEventContent::class).first()?.tags?.containsKey(MutedRoomTag) != true &&
             membershipUpdates?.journal?.updates?.value?.none { it.id == id && (!it.unread || it.silent) } != false
     }
     private val sessionOpen = MutableStateFlow(true)
+    private val historyCopies = MatrixGroupHistory(
+        sdk, ownerJob, groupTransport, historyLimits, ::ownsForwarding,
+        access = { id ->
+            check(joinedAudience(id).first() == RoomAudience.Group)
+            groups.requireJoined(id)
+        },
+        decrypt = { id, item ->
+            if (!RoomAudience.Group.authorizes(id, item)) null
+            else localPreview(id, item).first().content?.getOrNull() as? RoomMessageEventContent
+        },
+        project = ::historyCopy,
+    )
     val calls = MatrixCallSessions(sdk, ::ownsForwarding, ::requireJoinedPeer,
         local = { room, stored -> localPreview(room, stored).first() },
         limits = historyLimits,
@@ -198,6 +259,43 @@ internal class MatrixDirectChat(
 
     fun rooms(): Flow<List<DirectRoom>> = roomList(withPreviews = true)
 
+    fun rooms(visiblePreviews: Flow<Set<String>>): Flow<List<DirectRoom>> = channelFlow {
+        val viewport = PreviewViewport()
+        val changes = launch { visiblePreviews.collect(viewport::update) }
+        try {
+            roomList(withPreviews = true, viewport = viewport).collect { send(it) }
+        } finally {
+            changes.cancel()
+        }
+    }.buffer(0)
+
+    // One subscription per inbox. A scroll touches only entering/leaving locked rows,
+    // without rebuilding the room list or waking every offscreen key observer.
+    private class PreviewViewport {
+        private var visible = emptySet<String>()
+        private val locked = mutableMapOf<String, MutableStateFlow<Boolean>>()
+
+        fun update(next: Set<String>) = synchronized(locked) {
+            val before = visible
+            visible = next
+            for (id in before - next) locked[id]?.value = false
+            for (id in next - before) locked[id]?.value = true
+        }
+
+        suspend fun watch(id: String, recover: suspend (() -> Boolean) -> Unit) {
+            val shown = synchronized(locked) {
+                MutableStateFlow(id in visible).also { locked[id] = it }
+            }
+            try {
+                shown.collectLatest { if (it) recover { shown.value } }
+            } finally {
+                synchronized(locked) { locked.remove(id, shown) }
+            }
+        }
+    }
+
+    fun reviewRooms(): Flow<List<DirectRoom>> = roomList(withOptions = true)
+
     suspend fun changeLocalHistory(room: String, restore: Boolean, selected: () -> Boolean): Boolean {
         val store = timings ?: return false
         fun current() = ownsForwarding() && selected()
@@ -216,19 +314,21 @@ internal class MatrixDirectChat(
     }
 
     @Volatile private var coldResume = false
+    @Volatile private var resumedNotifications = false
 
     fun beginNotificationWake(resume: Boolean = true, cold: Boolean = false) {
+        resumedNotifications = resume
         coldResume = resume && cold
         contactDecisions.beginWake(allowRepair = coldResume)
         if (resume) membershipUpdates?.beginWake()
     }
 
     suspend fun notificationSnapshot(
-        chat: Boolean, contacts: Boolean, readCounts: suspend () -> Map<String, Int>,
+        chat: Boolean, contacts: Boolean, unread: ChatNoticeSnapshot,
     ): MatrixWakeSnapshot {
         val snapshot = wakeRoomProjection(
-            sdk.userId, { roomList(withOptions = true).first() }, readCounts,
-            checkContactDecisions = contacts && coldResume,
+            sdk.userId, { roomList(withOptions = true).first() }, { unread.counts },
+            checkContactDecisions = contacts && resumedNotifications,
         ) { room ->
             val id = RoomId(room.id)
             // Never fetch the roster of every pending invite on a cold wake.
@@ -249,13 +349,17 @@ internal class MatrixDirectChat(
         // The normal UI subscription starts with empty previews. Resolve only unread
         // local entries here, with no timeline fetch and no outgoing outbox preview.
         val previews = mutableMapOf<String, DirectMessage>()
+        val resolved = mutableSetOf<String>()
         withTimeoutOrNull(3_500L) {
             for (room in rooms) {
                 val audience = room.joinedAudience() ?: continue
                 val id = RoomId(room.id)
                 try {
-                    val event = sdk.room.getById(id).first()?.lastRelevantEventId ?: continue
-                    roomPreview(id, event, audience, includePending = false).first()?.let { previews[room.id] = it }
+                    val event = sdk.room.getById(id).first()?.lastRelevantEventId
+                    if (event != null) roomPreview(id, event, audience, includePending = false).first()?.let {
+                        previews[room.id] = it
+                    }
+                    resolved.add(room.id)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -272,19 +376,35 @@ internal class MatrixDirectChat(
         }
         val verified = decisions.mapTo(mutableSetOf()) { it.eventId }
         val retired = membershipUpdates?.journal?.settleDecisions(settled - verified) != false
-        val retry = !retired || candidates.any { it.id !in settled }
+        val retry = !retired || candidates.any { it.id !in settled } || contactDecisions.hasPendingWake()
         val limits = historyLimits.value
-        return MatrixWakeSnapshot(rooms.map { room ->
+        val projected = rooms.map { room ->
             room.copy(localHistoryCleared = limits[room.id] != null,
+                previewPending = room.membership == DirectMembership.JOINED &&
+                    limits[room.id] != null && room.id !in resolved,
                 preview = previews[room.id]?.takeIf { limits.allows(room.id, it.timestamp) })
-        } + allRooms.filter { it.muted }, counts, decisions, snapshot.retryPendingChats, retry) { published ->
+        }
+        // A count can precede the local member directory. Never project an alert
+        // from that count alone. A live receiver can check the directory once more.
+        val missing = counts.filterValues { it > 0 }.keys.toMutableSet()
+        if (missing.isNotEmpty()) allRooms.forEach { missing.remove(it.id) }
+        return MatrixWakeSnapshot(projected + allRooms.filter { it.muted }, counts, decisions,
+            unprojectedUnread = missing,
+            retryPendingChats = snapshot.retryPendingChats || !unread.indexLoaded || projected.any { it.previewPending },
+            retryPendingDecisions = retry, chatsReady = unread.indexLoaded) { published ->
             val confirmed = published && membershipUpdates?.journal?.settleDecisions(verified) != false
-            if (!confirmed) contactDecisions.retryDelivery(verified)
+            contactDecisions.finishDelivery(verified, confirmed)
             confirmed
         }
     }
 
-    fun contactInvitationDecisions() = contactDecisions.observe()
+    private fun foregroundJournal() = membershipUpdates?.journal?.takeUnless { resumedNotifications }
+
+    fun contactInvitationDecisions() = contactDecisions.observe(foregroundJournal())
+
+    fun pendingContactDecision(id: String) = foregroundJournal()?.isPendingDecision(id) == true
+
+    fun confirmContactDecisions(ids: Set<String>) = foregroundJournal()?.settleDecisions(ids) == true
 
     fun contactUpdates(): Flow<List<io.github.kangqiovo.rinlo.chat.ContactUpdate>> =
         membershipUpdates?.journal?.updates ?: flowOf(emptyList())
@@ -294,9 +414,14 @@ internal class MatrixDirectChat(
     fun recordAdminUpdates(events: List<io.github.kangqiovo.rinlo.chat.ContactUpdate>) =
         membershipUpdates?.journal?.recordAdminUpdates(events) == true
 
-    fun pauseContactInvitationDecisions() = contactDecisions.pause()
+    fun pauseContactInvitationDecisions() {
+        contactDecisions.pause()
+        foregroundJournal()?.discardPendingDecisions()
+    }
 
-    private fun roomList(withPreviews: Boolean = false, withOptions: Boolean = withPreviews): Flow<List<DirectRoom>> =
+    private fun roomList(
+        withPreviews: Boolean = false, withOptions: Boolean = withPreviews, viewport: PreviewViewport? = null,
+    ): Flow<List<DirectRoom>> =
         combine(sdk.room.getAll(), directMappings()) { rooms, mappings ->
             val mappedPeers = buildMap<RoomId, Set<UserId>> {
                 mappings.forEach { (peer, roomIds) ->
@@ -306,12 +431,22 @@ internal class MatrixDirectChat(
             rooms.map { (id, room) ->
                 val profiles = room.distinctUntilChanged().flatMapLatest { item ->
                     if (item == null) flowOf(MatrixRoomProfile(null, null))
-                    else roomProjection(item, mappedPeers[id].orEmpty()).map { MatrixRoomProfile(it, item.lastRelevantEventId) }
+                    else roomProjection(item, mappedPeers[id].orEmpty(), observeInvites = withPreviews)
+                        .map { MatrixRoomProfile(it, item.lastRelevantEventId) }
                 }
                 val displayed = cutoff(id).flatMapLatest { through ->
                     val rows = if (!withPreviews) profiles.map { it.room }
                     else profiles.withRoomPreview { conversation, eventId ->
-                        roomPreview(id, eventId, checkNotNull(conversation.joinedAudience()))
+                        val audience = checkNotNull(conversation.joinedAudience())
+                        val previews = roomPreview(id, eventId, audience)
+                        if (viewport == null || through != null) previews else previews.transformLatest { message ->
+                            emit(message)
+                            if (message?.status == DirectMessageStatus.ENCRYPTED && message.eventId != null) {
+                                viewport.watch(id.full) { visible ->
+                                    recoverPreview(id, EventId(message.eventId), audience, message, visible)
+                                }
+                            }
+                        }.buffer(0)
                     }
                     if (through == null) rows else rows.map { row ->
                         row?.copy(localHistoryCleared = true,
@@ -337,6 +472,29 @@ internal class MatrixDirectChat(
                 )
             }
         }.distinctUntilChanged()
+
+    private suspend fun recoverPreview(
+        room: RoomId, id: EventId, audience: RoomAudience, preview: DirectMessage, visible: () -> Boolean,
+    ) {
+        try {
+            // The displayed event may precede the timeline head (for example, a call invite).
+            // Check its stored ciphertext, sender, visibility and local clear boundary again.
+            sdk.di.get<RoomTimelineStore>().get(id, room).collectLatest { item ->
+                if (item == null || item.event.id != id || item.event.sender.full != preview.senderId ||
+                    item.event.originTimestamp != preview.timestamp || item.event.unsigned?.redactedBecause != null ||
+                    item.content?.isSuccess == true || !audience.authorizes(room, item)
+                ) return@collectLatest
+                val encrypted = item.event.content as MegolmEncryptedMessageEventContent
+                historyRetries.recoverPreview(room, encrypted.sessionId, sdk.historyKeyReader(room)) {
+                    ownsForwarding() && visible() && historyLimits.value[room.full] == null && audience.authorizes(room, item)
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A failed optional backup lookup must not take down the local inbox.
+        }
+    }
 
     suspend fun setRoomOption(room: String, option: DirectRoomOption, enabled: Boolean) {
         val roomId = RoomId(room)
@@ -409,33 +567,97 @@ internal class MatrixDirectChat(
 
     fun searchHistory(
         room: String, query: ChatHistoryQuery, after: String?, allowedLink: (String) -> Boolean,
+        inbox: Boolean = false,
     ): Flow<ChatHistorySearchPage> {
         val roomId = RoomId(room)
         val empty = flowOf(ChatHistorySearchPage(emptyList(), complete = true))
         if (!query.canSearch) return empty
         return joinedAudience(roomId).flatMapLatest { audience ->
             if (audience == null) return@flatMapLatest empty
+            val includeCopies = audience == RoomAudience.Group && query.highlightedEvents == null &&
+                !query.announcementsOnly && historyLimits.value[room] == null
+            if (after?.startsWith(HistoryCopyPrefix) == true) return@flatMapLatest when {
+                !includeCopies -> empty
+                inbox && query.includeOlder -> historyCopies.scanInbox(roomId, after, query, allowedLink)
+                else -> flow {
+                    val page = historyCopies.search(roomId, after, query, allowedLink)
+                    // The second inbox pass retries incomplete moderator pages.
+                    emit(if (inbox && page.partial) page.copy(partial = false) else page)
+                }
+            }
             suspend fun match(item: TimelineEvent): DirectMessage? {
                 if (!sessionOpen.value || !audience.authorizes(roomId, item)) return null
                 val event = if (item.content?.isSuccess == true) item else localPreview(roomId, item).first()
                 return displayEvent(event, roomId, audience, emptySet())?.takeIf { query.matches(it, allowedLink) }
             }
-            scanLocalChatHistory(after, { cursor, maximum ->
-                if (query.includeOlder) sdk.room.readJoinedHistoryBatch(roomId, cursor, maximum, historyLimits.value[room])
-                else localHistory.loadBatch(roomId, cursor, maximum)
+            val scan = if (query.includeOlder) {
+                sdk.room.scanJoinedChatHistory(roomId, after, { historyLimits.value[room] }, ::match)
+            } else scanLocalChatHistory(after, { cursor, maximum ->
+                localHistory.loadBatch(roomId, cursor, maximum)
             }, ::match)
+            scan.map { page ->
+                if (includeCopies && page.complete && page.nextCursor == null)
+                    page.copy(nextCursor = historyCopies.searchStart(roomId, query.includeOlder))
+                else page
+            }
         }.flowOn(Dispatchers.Default).buffer(0).transformWhile { page ->
             emit(page)
             !page.complete
         }
     }
 
-    private fun roomProjection(room: Room, mappedPeers: Set<UserId>): Flow<DirectRoom?> {
+    fun searchArchivedInbox(
+        room: String, query: ChatHistoryQuery, after: String?,
+    ): Flow<ChatHistorySearchPage> {
+        val empty = ChatHistorySearchPage(emptyList(), complete = true)
+        if (!query.canSearch || query.includeOlder) return flowOf(empty)
+        val roomId = RoomId(room)
+        val store = sdk.di.get<RoomTimelineStore>()
+        val access = combine(projectedRoom(roomId), cutoff(roomId), sessionOpen) { projected, through, open ->
+            val leave = projected?.archivedThrough
+            if (!open || projected?.membership != DirectMembership.ARCHIVED || leave == null) null
+            else Triple(EventId(leave), UserId(projected.peerId), through)
+        }.distinctUntilChanged()
+        return flow<ChatHistorySearchPage> {
+            // Archived readers never fill gaps. Invalidate this walk before sync can change
+            // an already traversed link. Typing, receipts and traffic in other rooms are safe.
+            val changed = MutableStateFlow(false)
+            val unsubscribe = sdk.api.sync.subscribe(Priority.FIRST) { sync ->
+                val rooms = sync.syncResponse.room
+                if (rooms?.leave?.containsKey(roomId) == true ||
+                    !rooms?.join?.get(roomId)?.timeline?.events.isNullOrEmpty()) changed.value = true
+            }
+            try {
+                access.flatMapLatest { archive ->
+                    if (archive == null) return@flatMapLatest flowOf(empty)
+                    val (boundary, peer, through) = archive
+                    val audience = RoomAudience.Direct(peer)
+                    val links = ArchivedRoomLinks(roomId, sdk.userId, peer, boundary, through) { store.get(it, roomId).first() }
+                    store.get(boundary, roomId).distinctUntilChanged().flatMapLatest { anchor ->
+                        links.search(anchor, after, stillValid = {
+                            !changed.value && sessionOpen.value && through == historyLimits.value[room]
+                        }) { item ->
+                            if (!audience.authorizes(roomId, item)) null
+                            else displayEvent(localPreview(roomId, item).first(), roomId, audience, emptySet())
+                                ?.copy(replyTo = null, recallDeadline = null)?.takeIf { query.matches(it) }
+                        }
+                    }.buffer(0)
+                }.buffer(0).collect { emit(it) }
+            } finally {
+                unsubscribe()
+            }
+        }.flowOn(Dispatchers.Default).buffer(0).transformWhile { page ->
+            emit(page)
+            !page.complete
+        }
+    }
+
+    private fun roomProjection(room: Room, mappedPeers: Set<UserId>, observeInvites: Boolean = false): Flow<DirectRoom?> {
         fun project(create: CreateEventContent): Flow<DirectRoom?> = when (create.type) {
             RINLO_GROUP_ROOM_TYPE -> groups.room(room)
             SELF_CHAT_ROOM_TYPE -> if (mappedPeers.isEmpty() && room.membership == Membership.JOIN) selfRoom(room)
                 else flowOf(null)
-            null -> directRoom(room, mappedPeers)
+            null -> directRoom(room, mappedPeers, observeInvites)
             else -> flowOf(null)
         }
         return room.createEventContent?.let(::project)
@@ -449,44 +671,81 @@ internal class MatrixDirectChat(
     private fun observedPeer(room: Room, peer: UserId) =
         sdk.user.getById(room.roomId, peer).flatMapLatest { user ->
             val invite = user?.event as? StateEvent<*>
-            if (room.joinedMemberCount != 2L || invite == null ||
+            val staleCount = room.joinedMemberCount == 1L && invite != null &&
+                isPendingWakeInvite(sdk.userId, room.roomId, peer, invite)
+            if ((!staleCount && room.joinedMemberCount != 2L) || invite == null ||
                 user.event.content.membership != Membership.INVITE ||
                 invite.sender != sdk.userId || invite.stateKey != peer.full
             ) flowOf(user)
-            else sdk.syncState.map { it == SyncState.RUNNING }.distinctUntilChanged().transformLatest { online ->
-                emit(user)
-                if (online) {
-                    delay(700)
-                    reconcileDirectInvite(room.roomId, peer, invite)
+            else {
+                val declined = contactUpdates().map { rows ->
+                    rows.firstOrNull { row ->
+                        row.kind == ContactUpdateKind.FRIEND_DECLINED && row.roomId == room.roomId.full &&
+                            row.actorId == peer.full && row.memberId == peer.full && row.timestamp >= invite.originTimestamp &&
+                            EventId.isValid(row.id)
+                    }?.let { EventId(it.id) }
+                }.distinctUntilChanged()
+                combine(sdk.syncState, declined) { state, decision ->
+                    if (state == SyncState.RUNNING && !resumedNotifications) {
+                        inviteRepairs.schedule(room.roomId, invite.id, staleCount, decision) {
+                            if (!ownsForwarding() || resumedNotifications || sdk.syncState.value != SyncState.RUNNING) return@schedule
+                            if (decision == null) {
+                                reconcileDirectInvite(room.roomId, peer, invite, staleCount = staleCount)
+                            } else if (sdk.user.getById(room.roomId, peer).first()?.event == invite) {
+                                contactDecisions.reconcileDecline(invite, decision)
+                            }
+                        }
+                    }
+                    user
                 }
             }
         }.distinctUntilChanged()
 
     /** A cold syncOnce has already stopped when its notification snapshot is read.
      * True means recheck the SDK projection, never permission to post on its own. */
-    private suspend fun reconcileDirectInvite(id: RoomId, peer: UserId, invite: StateEvent<*>, wake: Boolean = false): Boolean {
+    private suspend fun reconcileDirectInvite(
+        id: RoomId, peer: UserId, invite: StateEvent<*>, wake: Boolean = false, staleCount: Boolean = false,
+    ): Boolean {
+        if (staleCount && (wake || !isPendingWakeInvite(sdk.userId, id, peer, invite))) return false
+        val expectedCount = if (staleCount) 1L else 2L
         suspend fun stillPending(): Boolean {
             val room = sdk.room.getById(id).first() ?: return false
             val state = sdk.syncState.value
-            return sessionOpen.value && (state == SyncState.RUNNING || wake && state == SyncState.STOPPED) &&
-                room.encrypted && room.membership == Membership.JOIN && room.joinedMemberCount == 2L &&
-                directMappings().first().filterValues { it?.contains(id) == true }.keys == setOf(peer) &&
+            val canRead = state == SyncState.RUNNING || wake && state == SyncState.STOPPED
+            if (!ownsForwarding() || !canRead || (!wake && resumedNotifications) ||
+                room.roomId != id || !room.encrypted || room.membership != Membership.JOIN || room.joinedMemberCount != expectedCount
+            ) return false
+            val mapped = directMappings().first().filterValues { id in it.orEmpty() }.keys
+            val own = ownMembership(id).first()
+            if (own != null && own.content.membership != Membership.JOIN) return false
+            if (mapped.isEmpty() && !isPendingWakeInvite(sdk.userId, id, peer, invite)) return false
+            val candidate = directInvitePeer(sdk.userId, id, mapped, own, room.joinedMemberCount, room.name?.heroes.orEmpty())
+            if (candidate != peer) return false
+            val creation = room.createEventContent ?: sdk.room.getState(id, CreateEventContent::class).first()?.content
+                ?: return false
+            return creation.type == null &&
+                sdk.room.getState(id, EncryptionEventContent::class).first()?.content?.algorithm == EncryptionAlgorithm.Megolm &&
                 sdk.user.getById(id, peer).first()?.event == invite
         }
         return try {
             withTimeoutOrNull(6_000) {
                 peerRefresh.withLock {
-                    if (!stillPending()) return@withLock false
-                    val joined = if (wake) sdk.api.room.getMembers(id, notMembership = Membership.LEAVE).getOrThrow()
+                    if (staleCount && !pendingPeerReads.claim(id, setOf(invite.id))) return@withLock false
+                    val joined = readDirectInviteMembers(wake, ::stillPending) {
+                        if (wake) sdk.api.room.getMembers(id, notMembership = Membership.LEAVE).getOrThrow()
                         else sdk.api.room.getMembers(id, membership = Membership.JOIN).getOrThrow()
+                    } ?: return@withLock false
                     if (joined.size != 2 || joined.map { it.stateKey }.toSet() != setOf(sdk.userId.full, peer.full) ||
                         joined.any { it.roomId != id || it.content.membership != Membership.JOIN ||
                             it.stateKey != it.sender.full || it.unsigned?.redactedBecause != null }
                     ) return@withLock false
                     val member = joined.single { it.sender == peer }
-                    val accepted = if (wake) {
+                    val foreground = !wake && membershipUpdates != null && isPendingWakeInvite(sdk.userId, id, peer, invite)
+                    val accepted = if (wake || foreground) {
                         resolveWakeJoin(invite, member) {
-                            sdk.api.room.getEvent(id, member.id).getOrThrow() as? StateEvent<*>
+                            readDirectInviteMembers(wake, ::stillPending) {
+                                sdk.api.room.getEvent(id, member.id).getOrThrow()
+                            } as? StateEvent<*>
                         } ?: return@withLock false
                     } else member
                     val replaced = accepted.unsigned?.replacesState
@@ -494,15 +753,16 @@ internal class MatrixDirectChat(
                     if (accepted.originTimestamp < invite.originTimestamp || (replaced != null && replaced != invite.id) ||
                         (stored != null && stored.id != invite.id && stored.id != accepted.id) || !stillPending()
                     ) return@withLock false
-                    val fresh = wake && sdk.syncState.value == SyncState.STOPPED &&
+                    val freshWake = wake && resumedNotifications &&
                         membershipUpdates?.journal?.updates?.value?.none { it.id == accepted.id.full } == true
-                    // Feed the full original event. A generic lazy load never creates a decision candidate.
-                    suspend fun emitJoin() {
-                        sdk.api.sync.emit(SyncEvents(Sync.Response(""), listOf(accepted)))
+                    when {
+                        freshWake -> membershipUpdates.emitRepaired(accepted)
+                        foreground && replaced == invite.id -> membershipUpdates.emitRepaired(accepted) { row ->
+                            if (sessionOpen.value) contactDecisions.offerForegroundJoin(invite, accepted, row)
+                        }
+                        else -> sdk.api.sync.emit(SyncEvents(Sync.Response(""), listOf(accepted)))
                     }
-                    if (fresh) membershipUpdates.emitRepaired(accepted, ::emitJoin)
-                    else emitJoin()
-                    if (fresh && sessionOpen.value && sdk.syncState.value == SyncState.STOPPED) {
+                    if (freshWake && sessionOpen.value && sdk.syncState.value == SyncState.STOPPED) {
                         contactDecisions.offerRepairedJoin(invite, accepted)
                     }
                     true
@@ -516,7 +776,7 @@ internal class MatrixDirectChat(
         }
     }
 
-    private fun directRoom(room: Room, mappedPeers: Set<UserId>): Flow<DirectRoom?> {
+    private fun directRoom(room: Room, mappedPeers: Set<UserId>, observeInvites: Boolean): Flow<DirectRoom?> {
         if (!room.encrypted || (room.joinedMemberCount ?: 0L) > 2L) return flowOf(null)
         val encryption = sdk.room.getState(room.roomId, EncryptionEventContent::class)
         return when (room.membership) {
@@ -539,19 +799,16 @@ internal class MatrixDirectChat(
             }
             Membership.JOIN -> {
                 val ownState = ownMembership(room.roomId)
-                val peerIds = if (mappedPeers.isNotEmpty()) flowOf(mappedPeers.singleOrNull())
-                else ownState.map { own ->
-                    // Restored sessions can have a direct join without the optional m.direct entry.
-                    // Only this account's explicit direct join can recover an untyped legacy room.
-                    if (own?.sender == sdk.userId && own.content.membership == Membership.JOIN &&
-                        own.content.isDirect == true && room.joinedMemberCount == 2L
-                    ) room.name?.heroes.orEmpty().distinct().singleOrNull { it != sdk.userId }
-                    else null
+                val proof = if (mappedPeers.isEmpty()) ownState else flowOf(null)
+                val peerIds = proof.map { own ->
+                    directInvitePeer(sdk.userId, room.roomId, mappedPeers, own,
+                        room.joinedMemberCount, room.name?.heroes.orEmpty())
                 }.distinctUntilChanged()
-                peerIds.flatMapLatest { candidate ->
-                    val peer = candidate?.takeIf { it != sdk.userId && it.domain == sdk.userId.domain }
+                peerIds.flatMapLatest { peer ->
                     if (peer == null) flowOf(null)
-                    else combine(encryption, ownState, observedPeer(room, peer)) { state, own, member ->
+                    else combine(encryption, ownState,
+                        if (observeInvites) observedPeer(room, peer) else sdk.user.getById(room.roomId, peer)
+                    ) { state, own, member ->
                         // Lazy sync may omit this account's membership event until room state is loaded.
                         if (state?.content?.algorithm == EncryptionAlgorithm.Megolm &&
                             (own == null || own.content.membership == Membership.JOIN)
@@ -716,6 +973,32 @@ internal class MatrixDirectChat(
 
     fun groupRoster(room: String) = groups.roster(RoomId(room))
 
+    fun groupHistory(room: String): Flow<GroupHistoryState> {
+        val id = RoomId(room)
+        return joinedAudience(id).flatMapLatest { audience ->
+            if (audience != RoomAudience.Group) {
+                historyCopies.forget(id)
+                flowOf(GroupHistoryState(canLoadOlder = false))
+            } else historyCopies.observe(room).combine(cutoff(id)) { state, through ->
+                if (through == null) state else state.copy(
+                    messages = state.messages.filter { it.timestamp > through }, canLoadOlder = false,
+                )
+            }
+        }.distinctUntilChanged()
+    }
+
+    fun requestGroupHistory(room: String) = historyCopies.request(room)
+
+    fun historyFileDetails(room: String, id: String, entry: Int?, retainForPicker: Boolean): ChatFileDetails? {
+        if (!RoomId.isValid(room) || !id.startsWith(HistoryCopyPrefix)) return null
+        val roomId = RoomId(room)
+        val row = historyCopies.row(roomId, id) ?: return null
+        val details = if (entry == null) (row.content.directContent() as? FileMessage)?.chatFileDetails()
+            else (row.content.forwardedBundle()?.getOrNull(entry)?.content as? ForwardBundleContent.Media)?.details
+        if (details != null && retainForPicker) historyCopies.selectFile(roomId, id, row)
+        return details
+    }
+
     suspend fun createGroup(name: String, invited: Set<String>): String {
         val accepted = withTimeoutOrNull(groupContactCheckBudget(invited.size)) { acceptedContacts(invited) }
             ?: fail(DirectChatFailureReason.CHAT_NOT_READY)
@@ -829,6 +1112,7 @@ internal class MatrixDirectChat(
             sdk.room.getById(roomId).first { it?.membership == Membership.JOIN }
         } ?: fail(DirectChatFailureReason.CHAT_NOT_READY)
         sdk.user.loadMembers(roomId, wait = false)
+        if (group) historyCopies.request(roomId.full, firstOnly = true)
     }
 
     suspend fun sendPostReference(room: String, peerId: String, link: MomentsPostLink) =
@@ -865,9 +1149,63 @@ internal class MatrixDirectChat(
         }
     }
 
-    /** An automated reply is authorized for one specific DM, even if the UI still has an older room snapshot. */
-    suspend fun sendAutoReply(
-        room: String, expectedPeerId: String, message: String, gif: ByteArray? = null, isCurrent: suspend () -> Boolean,
+    suspend fun validAutoReplySources(room: String, peerId: String, sourceEventIds: List<String>): Boolean {
+        if (!RoomId.isValid(room) || !UserId.isValid(peerId) || !ownsForwarding()) return false
+        val roomId = RoomId(room)
+        val peer = requireJoinedPeer(roomId)
+        if (peer == sdk.userId || peer.full != peerId) return false
+        val sources = autoReplySources(roomId, peer, sourceEventIds) ?: return false
+        return currentAutoReplySources(roomId, peer, sources)
+    }
+
+    /** Every input has already been decrypted on this device. Never fetch history or request a key
+     * to revive a missing input. Keep just the encrypted events while checking a pending send. */
+    private suspend fun autoReplySources(
+        roomId: RoomId, peer: UserId, ids: List<String>,
+    ): List<RoomEvent<*>>? {
+        if (ids.isEmpty() || ids.any { !EventId.isValid(it) } || ids.toSet().size != ids.size) return null
+        val store = sdk.di.get<RoomTimelineStore>()
+        val audience = RoomAudience.Direct(peer)
+        return ids.map { rawId ->
+            currentCoroutineContext().ensureActive()
+            val id = EventId(rawId)
+            val item = store.get(id, roomId).first() ?: return null
+            val event = item.event
+            if (event.id != id || event.sender != peer || !ownsForwarding() ||
+                !audience.authorizes(roomId, item) || !event.freshAutoReplySource(System.currentTimeMillis())
+            ) return null
+            val text = localPreview(roomId, item).first().content?.getOrNull() as? Text ?: return null
+            if (!text.isVisibleChatContent() || text.autoReplyBody() == null) return null
+            event
+        }
+    }
+
+    private fun RoomEvent<*>.freshAutoReplySource(now: Long): Boolean =
+        originTimestamp > now - AUTO_REPLY_MAX_EVENT_AGE && originTimestamp <= now + 30_000L
+
+    /** A peer may recall an earlier line while a later line decrypts or a GIF is staged. */
+    private suspend fun currentAutoReplySources(
+        roomId: RoomId, peer: UserId, sources: List<RoomEvent<*>>,
+    ): Boolean {
+        if (!ownsForwarding() || requireJoinedPeer(roomId) != peer) return false
+        val store = sdk.di.get<RoomTimelineStore>()
+        for (source in sources) {
+            currentCoroutineContext().ensureActive()
+            val current = store.get(source.id, roomId).first()?.event
+            if (!matchesReplyTarget(roomId, source.id, source, current)) return false
+        }
+        val now = System.currentTimeMillis()
+        val limits = historyLimits.value
+        return ownsForwarding() && sources.all {
+            it.freshAutoReplySource(now) && limits.allows(roomId.full, it.originTimestamp)
+        }
+    }
+
+    /** A reviewed action can start a conversation. An automatic turn always references its peer's input.
+     * Older clients ignore Matrix replies even when they don't recognize the AI attribution format. */
+    suspend fun sendAiMessage(
+        room: String, expectedPeerId: String, message: String, sourceEventId: String?,
+        gif: ByteArray? = null, sourceEventIds: List<String> = listOfNotNull(sourceEventId), isCurrent: suspend () -> Boolean,
     ): Boolean {
         if (message.isBlank() || message.encodeToByteArray().size > 16_384) {
             fail(DirectChatFailureReason.INVALID_MESSAGE)
@@ -878,6 +1216,20 @@ internal class MatrixDirectChat(
         currentCoroutineContext().ensureActive()
         // Resolving the session mutex and the joined peer can suspend while the user changes models.
         if (!isCurrent()) return false
+        if (sourceEventId != sourceEventIds.lastOrNull() || (sourceEventId == null && gif != null)) {
+            fail(DirectChatFailureReason.INVALID_MESSAGE)
+        }
+        val sources = sourceEventId?.let {
+            autoReplySources(roomId, peer, sourceEventIds) ?: fail(DirectChatFailureReason.INVALID_MESSAGE)
+        }
+        suspend fun checkSources() {
+            if (sources != null && !currentAutoReplySources(roomId, peer, sources)) {
+                fail(DirectChatFailureReason.INVALID_MESSAGE)
+            }
+        }
+        val reply = sources?.let { RelatesTo.Reply(RelatesTo.ReplyTo(it.last().id)) }
+        checkSources()
+        if (reply != null && !isCurrent()) return false
         if (gif != null && gif.size in 14..3_145_728 &&
             gif.decodeToString(0, 6) in setOf("GIF89a", "GIF87a")
         ) {
@@ -887,13 +1239,15 @@ internal class MatrixDirectChat(
                 // stages encrypted bytes before dispatch and cleans them if authorization changes.
                 val details = ChatFileDetails("Noto-Emoji-Google-CC-BY-4.0.gif", "image/gif", gif.size.toLong())
                 return files.enqueue({ gif.inputStream() }, details, message, null, { _, _ -> }) { file ->
-                    if (requireJoinedPeer(roomId) != peer || !isCurrent()) {
+                    checkSources()
+                    if (!isCurrent()) {
                         fail(DirectChatFailureReason.CHAT_NOT_READY)
                     }
                     currentCoroutineContext().ensureActive()
                     dispatchStarted = true
                     sdk.room.sendMessage(roomId) {
-                        content(file.copy(mentions = Mentions(), format = RinloAiFormat, formattedBody = message))
+                        content(file.copy(mentions = Mentions(), format = RinloAiFormat, formattedBody = message,
+                            relatesTo = reply))
                     }
                     true
                 }
@@ -902,9 +1256,11 @@ internal class MatrixDirectChat(
                 if (dispatchStarted || failure is DirectChatFailure) throw failure
             }
             // Only an unsubmitted preparation failure may degrade to the original text.
-            if (requireJoinedPeer(roomId) != peer || !isCurrent()) return false
+            checkSources()
+            if (!isCurrent()) return false
         }
-        sdk.room.sendMessage(roomId) { content(matrixChatText(message, aiGenerated = true)) }
+        currentCoroutineContext().ensureActive()
+        sdk.room.sendMessage(roomId) { content(matrixChatText(message, aiGenerated = true, reply = reply)) }
         return true
     }
 
@@ -993,6 +1349,8 @@ internal class MatrixDirectChat(
 
     suspend fun close() {
         sessionOpen.value = false
+        historyCopies.close()
+        inviteRepairs.close()
         historyRetries.close()
         membershipUpdates?.close()
         timings?.close()
@@ -1049,7 +1407,10 @@ internal class MatrixDirectChat(
                 fail(DirectChatFailureReason.OPERATION_FAILED)
         }
         checkGroupUpload()
-        return files.enqueue(source, details, caption, poster, onProgress) { file ->
+        return files.enqueue(source, details, caption, poster, onProgress, authorizeParts = {
+            checkGroupUpload()
+            requireJoinedRoom(roomId) == audience && (externalShare == null || externalShare.matches(room, peer))
+        }) { file ->
             if (requireJoinedRoom(roomId) != audience) fail(DirectChatFailureReason.CHAT_NOT_READY)
             val reply = resolveReply(roomId, audience, replyTo)
             // A large encrypted attachment can outlive a role or policy change.
@@ -1127,7 +1488,9 @@ internal class MatrixDirectChat(
         return true
     }
 
-    private suspend fun resolveReply(roomId: RoomId, audience: RoomAudience, eventId: String?): RelatesTo.Reply? {
+    private suspend fun resolveReply(
+        roomId: RoomId, audience: RoomAudience, eventId: String?,
+    ): RelatesTo.Reply? {
         if (eventId == null) return null
         if (!EventId.isValid(eventId)) fail(DirectChatFailureReason.INVALID_MESSAGE)
         val target = EventId(eventId)
@@ -1210,6 +1573,11 @@ internal class MatrixDirectChat(
         }
     }
 
+    /** One subscription for an open inbox search, independent of the number of matched rooms. */
+    fun inboxRedactions(): Flow<Pair<String, String>> =
+        sdk.api.sync.subscribeContentAsFlow<RedactionEventContent>(Priority.AFTER_DEFAULT)
+            .mapNotNull { event -> event.roomIdOrNull?.let { it.full to event.content.redacts.full } }
+
     fun messageRedactions(room: String): Flow<String> {
         val roomId = RoomId(room)
         return sdk.api.sync.subscribeContentAsFlow<RedactionEventContent>(Priority.AFTER_DEFAULT)
@@ -1217,11 +1585,66 @@ internal class MatrixDirectChat(
             .map { it.content.redacts.full }
     }
 
-    private class Attachment(val item: TimelineEvent, val stillAllowed: suspend () -> Boolean)
+    /** One subscription for the whole account. Never block SDK sync on media or speech recognition.
+     * Only inspect locally decryptable joined events. History display also catches delayed keys. */
+    fun incomingVoices(): Flow<IncomingVoiceUpdate> {
+        val clips = flow {
+            val pending = Channel<Pair<RoomId, EventId>>(512, BufferOverflow.DROP_OLDEST)
+            val unsubscribe = sdk.api.sync.subscribe(Priority.AFTER_DEFAULT) { sync ->
+                for ((room, batch) in sync.syncResponse.room?.join.orEmpty()) {
+                    for (event in batch.timeline?.events.orEmpty()) {
+                        if (event.roomId == room && event.sender != sdk.userId &&
+                            event.content is MegolmEncryptedMessageEventContent
+                        ) pending.trySend(room to event.id)
+                    }
+                }
+            }
+            try {
+                for ((room, id) in pending) {
+                    val details = try {
+                        withTimeoutOrNull(5.seconds) { incomingVoice(room, id) }
+                    } catch (_: Exception) {
+                        currentCoroutineContext().ensureActive()
+                        null
+                    }
+                    if (details != null) emit(IncomingVoiceUpdate(room.full, id.full, details))
+                }
+            } finally {
+                unsubscribe()
+                pending.cancel()
+            }
+        }
+        // Keep withdrawals independent of a busy candidate queue.
+        val withdrawals = sdk.api.sync.subscribeContentAsFlow<RedactionEventContent>(Priority.AFTER_DEFAULT)
+            .mapNotNull { event ->
+                event.roomIdOrNull?.let { IncomingVoiceUpdate(it.full, event.content.redacts.full, null) }
+            }
+        return merge(clips, withdrawals)
+    }
+
+    private suspend fun incomingVoice(room: RoomId, id: EventId): ChatFileDetails? {
+        val item = sdk.di.get<RoomTimelineStore>().get(id, room).first() ?: return null
+        if (!sessionOpen.value || item.event.id != id || item.event.sender == sdk.userId) return null
+        val audience = joinedAudience(room).first() ?: return null
+        if (!audience.authorizes(room, item)) return null
+        val content = localPreview(room, item).first().content?.getOrNull() as? FileMessage ?: return null
+        val details = content.chatFileDetails()?.takeIf { it.isRinloVoiceClip } ?: return null
+        return details.takeIf { sessionOpen.value }
+    }
+
+    private class Attachment(val content: Any?, val own: Boolean, val stillAllowed: suspend () -> Boolean)
 
     private suspend fun attachment(room: String, rawEventId: String, cacheOnly: Boolean): Attachment? {
-        if (!ownsForwarding() || !RoomId.isValid(room) || !EventId.isValid(rawEventId)) return null
+        if (!ownsForwarding() || !RoomId.isValid(room)) return null
         val roomId = RoomId(room)
+        if (rawEventId.startsWith(HistoryCopyPrefix)) {
+            val row = historyCopies.row(roomId, rawEventId) ?: return null
+            if (joinedAudience(roomId).first() != RoomAudience.Group) return null
+            return Attachment(row.content, row.sender == sdk.userId.full) {
+                historyCopies.row(roomId, rawEventId) === row && joinedAudience(roomId).first() == RoomAudience.Group
+            }
+        }
+        if (!EventId.isValid(rawEventId)) return null
         val eventId = EventId(rawEventId)
         val audience = joinedAudience(roomId).first() ?: return null
         val store = sdk.di.get<RoomTimelineStore>()
@@ -1232,7 +1655,7 @@ internal class MatrixDirectChat(
             localPreview(roomId, stored).first()
         } else decryptedEvent(roomId, eventId, fetch = ZERO) ?: return null
         if (item.event.id != eventId || !audience.authorizes(roomId, item) || !ownsForwarding()) return null
-        return Attachment(item) {
+        return Attachment(item.content?.getOrNull(), item.event.sender == sdk.userId) {
             val current = store.get(eventId, roomId).first()
             current != null && current.event.id == eventId && current.event.sender == item.event.sender &&
                 current.event.content == item.event.content && audience.authorizes(roomId, current) &&
@@ -1242,7 +1665,7 @@ internal class MatrixDirectChat(
 
     suspend fun loadImage(room: String, rawEventId: String, preview: Boolean, cacheOnly: Boolean): ByteArray? {
         val source = attachment(room, rawEventId, cacheOnly) ?: return null
-        val image = source.item.content?.getOrNull() as? Image ?: return null
+        val image = source.content as? Image ?: return null
         val bytes = images.load(image, preview, cacheOnly) ?: return null
         var usable = false
         try {
@@ -1255,7 +1678,7 @@ internal class MatrixDirectChat(
 
     suspend fun loadFilePoster(room: String, rawEventId: String, cacheOnly: Boolean): ByteArray? {
         val source = attachment(room, rawEventId, cacheOnly) ?: return null
-        val message = source.item.content?.getOrNull() as? FileMessage ?: return null
+        val message = source.content as? FileMessage ?: return null
         return files.loadPoster(message, source.stillAllowed, cacheOnly)
     }
 
@@ -1264,8 +1687,8 @@ internal class MatrixDirectChat(
     ): Boolean {
         // Resolve only an already available room event. A speculative read never requests keys or history.
         val source = attachment(room, eventId, cacheOnly = true) ?: return false
-        if (source.item.event.sender == sdk.userId) return false
-        val file = source.item.content?.getOrNull() as? FileMessage ?: return false
+        if (source.own || eventId.startsWith(HistoryCopyPrefix)) return false
+        val file = source.content as? FileMessage ?: return false
         return files.cacheIncoming(file, details) { source.stillAllowed() && visible() }
     }
 
@@ -1273,11 +1696,20 @@ internal class MatrixDirectChat(
         room: String, rawEventId: String, destination: () -> OutputStream?, onProgress: (Long, Long?) -> Unit, cacheOnly: Boolean,
     ): Boolean {
         val source = attachment(room, rawEventId, cacheOnly) ?: return false
-        val file = source.item.content?.getOrNull() as? FileMessage ?: return false
+        val file = source.content as? FileMessage ?: return false
         return files.save(file, destination, onProgress, source.stillAllowed, cacheOnly)
     }
 
     fun observeForwardedRecord(rawRoomId: String, rawEventId: String): Flow<ForwardedRecord?> {
+        if (RoomId.isValid(rawRoomId) && rawEventId.startsWith(HistoryCopyPrefix)) {
+            val room = RoomId(rawRoomId)
+            return joinedAudience(room).flatMapLatest { audience ->
+                if (audience != RoomAudience.Group) flowOf(null)
+                else historyCopies.observeRow(room, rawEventId).map { row ->
+                    row?.content.forwardedBundle()?.toForwardedRecord()
+                }
+            }
+        }
         if (!RoomId.isValid(rawRoomId) || !EventId.isValid(rawEventId)) return flowOf(null)
         val roomId = RoomId(rawRoomId)
         val eventId = EventId(rawEventId)
@@ -1294,6 +1726,7 @@ internal class MatrixDirectChat(
     }
 
     suspend fun readForwardedRecord(rawRoomId: String, rawEventId: String): ForwardedRecord? {
+        if (rawEventId.startsWith(HistoryCopyPrefix)) return observeForwardedRecord(rawRoomId, rawEventId).first()
         if (!RoomId.isValid(rawRoomId) || !EventId.isValid(rawEventId) || !ownsForwarding()) return null
         val roomId = RoomId(rawRoomId)
         val eventId = EventId(rawEventId)
@@ -1336,6 +1769,13 @@ internal class MatrixDirectChat(
         posterOnly: Boolean = false,
         action: suspend (ForwardBundleContent.Media, suspend () -> Boolean) -> T,
     ): T? {
+        if (rawEventId.startsWith(HistoryCopyPrefix)) {
+            val source = attachment(rawRoomId, rawEventId, cacheOnly = true) ?: return null
+            val media = source.content.forwardedBundle()?.getOrNull(entryIndex)?.content as? ForwardBundleContent.Media
+                ?: return null
+            if (posterOnly && media.poster == null || !source.stillAllowed()) return null
+            return action(media, source.stillAllowed)
+        }
         if (!RoomId.isValid(rawRoomId) || !EventId.isValid(rawEventId) || entryIndex !in 0 until MatrixForwardBundleItemLimit ||
             !ownsForwarding()
         ) return null
@@ -1445,8 +1885,10 @@ internal class MatrixDirectChat(
         val roomId = RoomId(room)
         return joinedPeer(roomId).flatMapLatest { peer ->
             if (peer == null || peer == sdk.userId || peer.full != expectedPeerId) emptyFlow()
-            else flow<EventId> {
+            else flow<DirectIncoming> {
                 val pending = AutoReplyEventIds<EventId>()
+                val store = sdk.di.get<RoomTimelineStore>()
+                val audience = RoomAudience.Direct(peer)
                 // Observe only subsequent joined-room timelines after the SDK has stored the ciphertext.
                 val unsubscribe = sdk.api.sync.subscribe(Priority.AFTER_DEFAULT) { sync ->
                     val events = sync.syncResponse.room?.join?.get(roomId)?.timeline?.events.orEmpty()
@@ -1459,24 +1901,40 @@ internal class MatrixDirectChat(
                     }
                 }
                 try {
-                    while (true) emit(pending.next() ?: break)
+                    while (true) {
+                        val entry = pending.next() ?: break
+                        val id = entry.id
+                        val stored = store.get(id, roomId).first()
+                        if (stored == null) {
+                            // A sync callback can precede the timeline store update.
+                            pending.retry(entry)
+                            continue
+                        }
+                        val event = stored.event
+                        val encrypted = event.content as? MegolmEncryptedMessageEventContent ?: continue
+                        if (event.id != id || event.sender != peer || event.originTimestamp < notBefore ||
+                            !audience.authorizes(roomId, stored)) continue
+                        val item = withTimeoutOrNull(7.seconds) {
+                            val local = localPreview(roomId, stored).first()
+                            if (local.content?.isSuccess == true ||
+                                !pending.shouldRequestKey(encrypted.sessionId, entry)
+                            ) local else decryptedEvent(roomId, id, fetch = ZERO)
+                        }
+                        if (item?.content?.isSuccess != true) {
+                            pending.retry(entry)
+                            continue
+                        }
+                        val body = (item.content?.getOrNull() as? Text)?.autoReplyBody() ?: continue
+                        if (item.event != event || requireJoinedPeer(roomId) != peer ||
+                            !matchesReplyTarget(roomId, id, event, store.get(id, roomId).first()?.event) ||
+                            !audience.authorizes(roomId, item) || !ownsForwarding() ||
+                            System.currentTimeMillis() >= entry.expires) continue
+                        emit(DirectIncoming(id.full, body, event.originTimestamp, entry.observedNanos))
+                    }
                 } finally {
                     pending.close()
                     unsubscribe()
                 }
-            }.mapNotNull { eventId ->
-                val item = decryptedEvent(roomId, eventId, fetch = ZERO) ?: return@mapNotNull null
-                val event = item.event
-                val content = item.content?.getOrNull() as? Text ?: return@mapNotNull null
-                val body = content.body.trim()
-                if (event.content !is MegolmEncryptedMessageEventContent || event.sender != peer ||
-                    content.relatesTo != null || content.format == ContactCardFormat ||
-                    content.aiAttributed || body.isEmpty() || body.startsWith(AutoReplyPrefix.trimEnd()) ||
-                    body.startsWith("rinlo://") ||
-                    event.originTimestamp < System.currentTimeMillis() - AUTO_REPLY_MAX_EVENT_AGE ||
-                    requireJoinedPeer(roomId) != peer
-                ) return@mapNotNull null
-                DirectIncoming(event.id.full, body.take(3_000), event.originTimestamp)
             }
         }
     }
@@ -1533,7 +1991,7 @@ internal class MatrixDirectChat(
     }
 
     private fun RoomAudience.historyEntry(roomId: RoomId, source: Flow<TimelineEvent>) =
-        sdk.observeHistoryDecryption(roomId, source, historyRetries) { sessionOpen.value && authorizes(roomId, it) }
+        sdk.observeHistoryDecryption(roomId, source, historyRetries) { ownsForwarding() && authorizes(roomId, it) }
 
     fun timeline(room: String, limit: Int): Flow<DirectTimeline> {
         require(limit in 1 until Int.MAX_VALUE)
@@ -1571,6 +2029,7 @@ internal class MatrixDirectChat(
         actions: Flow<DirectHistoryAction>,
         followsLatest: StateFlow<Boolean>,
         recentSince: Long? = null,
+        visibleConnection: StateFlow<Boolean?>? = null,
     ): Flow<DirectTimeline> {
         val roomId = RoomId(room)
         return projectedRoom(roomId).map { conversation ->
@@ -1579,6 +2038,7 @@ internal class MatrixDirectChat(
         }.distinctUntilChanged().combine(cutoff(roomId)) { audience, _ -> audience }
             .flatMapLatest { (audience, archive) ->
             if (archive != null) return@flatMapLatest archivedHistoryWindow(roomId, archive.first, archive.second, actions)
+            if (audience == RoomAudience.Group) historyCopies.request(room, firstOnly = true)
             if (audience == null) actions.mapNotNull { action ->
                 (action as? DirectHistoryAction.Locate)?.let {
                     DirectTimeline(historyLoadFailed = true, locateRequest = it.requestId)
@@ -1589,7 +2049,9 @@ internal class MatrixDirectChat(
                 // requests for a membership line, even while receipts or decryption are updating.
                 val previousById = mutableMapOf<EventId, StateEvent<*>>()
                 val events = channelFlow {
-                    val windows = sdk.room.observeHistoryWindow(roomId, actions, followsLatest, historyLimits.value[room], recentSince) { target ->
+                    val windows = sdk.room.observeHistoryWindow(
+                        roomId, actions, followsLatest, historyLimits.value[room], recentSince, visibleConnection,
+                    ) { target ->
                         sessionOpen.value && audience.authorizes(roomId, target) && target.canMarkRead(audience)
                     }.shareIn(this, SharingStarted.Eagerly, replay = 1)
                     val entries = windows.map { it.entries }.distinctUntilChanged().flatMapLatest { active ->
@@ -1623,6 +2085,7 @@ internal class MatrixDirectChat(
                         historyLoadFailed = window.failed,
                         latestJump = window.latestJump,
                         locateRequest = target?.requestId ?: 0L,
+                        interruptedQuoteRequest = window.interruptedQuoteRequest,
                     )
                 }
             }
@@ -1658,6 +2121,7 @@ internal class MatrixDirectChat(
                     canLoadNewer = page.canLoadNewer,
                     atLatest = !page.canLoadNewer,
                     archivedThrough = boundary.full,
+                    archivedOldest = page.newestFirst.lastOrNull()?.full,
                     locateRequest = page.rejectedLocate,
                     historyLoadFailed = page.rejectedLocate != 0L,
                 )
@@ -1782,6 +2246,23 @@ internal class MatrixDirectChat(
     }
 
     private val groupNoticeFormat = "io.github.kangqiovo.rinlo.group.announcement.v1"
+
+    private fun historyCopy(room: RoomId, row: HistoryRow): DirectMessage? {
+        val message = row.content.directContent()
+        val recordCount = row.content.forwardedBundle()?.size
+        val call = (row.content as? RoomMessageEventContent.Unknown)?.groupCallSummary(room.full, row.sender, row.time)
+        if (message == null && recordCount == null && call == null) return null
+        val id = HistoryCopyPrefix + row.id
+        return DirectMessage(
+            id = id, own = row.sender == sdk.userId.full, text = message.visibleBody(), timestamp = row.time,
+            status = DirectMessageStatus.SENT, eventId = id, senderId = row.sender, image = message is Image,
+            originalPhoto = message is Image && message.sentAsOriginal,
+            thumbnailRatio = (message as? Image)?.thumbnailRatio(), motionPhoto = message is Image && message.motionHint,
+            file = (message as? FileMessage)?.chatFileDetails(), location = (message as? MatrixLocation)?.validatedLocation(),
+            contactCard = message.contactCard(sdk.userId.domain), forwardedRecordCount = recordCount, call = call,
+            aiGenerated = message?.aiAttributed == true,
+        )
+    }
 
     private fun displayEvent(
         item: TimelineEvent, roomId: RoomId, audience: RoomAudience, readEvents: Set<EventId>, readAt: Long? = null,
@@ -1995,9 +2476,9 @@ internal fun RoomMessageEventContent?.visibleBody(): String {
     if (this == null) return ""
     val authored = body.withoutForwardReplyFallback(relatesTo)
     return when (this) {
-        is Text -> if (format != ContactCardFormat && authored.hasLegacyAiPrefix()) authored.removePrefix(AutoReplyPrefix) else authored
-        is Image -> authored.takeIf { fileName != null && it != fileName }.orEmpty()
-        is FileMessage -> authored.takeIf { fileName != null && it != fileName }.orEmpty()
+        is Text -> if (hasLegacyAiMarker(authored)) authored.removePrefix(AutoReplyPrefix) else authored
+        is Image -> visibleCaption(authored)
+        is FileMessage -> visibleCaption(authored)
         else -> ""
     }
 }

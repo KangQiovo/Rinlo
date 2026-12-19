@@ -28,6 +28,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -35,18 +39,22 @@ import org.jetbrains.compose.resources.getString
 
 internal const val OPEN_CHAT_NOTICES = "io.github.kangqiovo.rinlo.action.CHAT_NOTICES"
 internal const val OPEN_MOMENT_NOTICES = "io.github.kangqiovo.rinlo.action.MOMENT_NOTICES"
+internal const val OPEN_PUBLICATION_NOTICE = "io.github.kangqiovo.rinlo.action.OPEN_PUBLICATION"
 internal const val OPEN_CONTACT_NOTICES = "io.github.kangqiovo.rinlo.action.CONTACT_NOTICES"
 internal const val OPEN_APPEAL_NOTICES = "io.github.kangqiovo.rinlo.action.APPEAL_NOTICES"
 internal const val NoticeScope = "io.github.kangqiovo.rinlo.notice.SCOPE"
 internal const val NoticeCountOnly = "io.github.kangqiovo.rinlo.notice.COUNT_ONLY"
+
+internal val RinloNoticeKind.systemChannelId: String get() = "rinlo." + name.lowercase()
 
 /** Retire existing previews, including old app versions. Preserve unread state and delivery
  * receipts, and do not cancel calls, transfers, foreground services or other channels. */
 internal suspend fun dismissVisibleNoticePreviews(context: Context) = withContext(Dispatchers.IO) {
     val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
     val settings = AppearancePreferences(context)
-    val channels = RinloNoticeKind.entries.mapTo(mutableSetOf()) { "rinlo." + it.name.lowercase() } + MissedChannel
-    if (settings.hideNoticePreviews()) SubmittedMatrixNotices.retire(manager) { !it.hidden }
+    val channels = RinloNoticeKind.entries.mapTo(mutableSetOf()) { it.systemChannelId } +
+        MissedChannel + AnnouncementReminders.CHANNEL
+    if (settings.hideNoticePreviews()) SubmittedNotices.retire(manager) { !it.hidden }
     // notify() can still be queued in system_server when the user changes this preference.
     repeat(2) { pass ->
         if (pass > 0) delay(400L)
@@ -90,13 +98,18 @@ internal fun singleActivityKey(
     return hashedActivityKey(scope, item)
 }
 
+internal sealed interface ContactNoticeTarget {
+    data class Update(val eventId: String) : ContactNoticeTarget
+    data class Invitation(val roomId: String) : ContactNoticeTarget
+}
+
 internal class NoticeDestination(
     val tab: HomeNotificationDestination, val scope: String?, val roomKey: String?, val activityKey: String? = null,
-    val appealToken: String? = null,
+    val appealToken: String? = null, val publicationId: String? = null, val groupReviews: Boolean = false,
 ) {
-    fun accepts(owner: String): Boolean = if (tab == HomeNotificationDestination.ADMIN_APPEALS) {
-        scope == owner && !appealToken.isNullOrBlank()
-    } else scope == null || owner == scope
+    fun accepts(owner: String): Boolean = scope == owner && owner.isNotBlank() &&
+        (tab != HomeNotificationDestination.ADMIN_APPEALS || !appealToken.isNullOrBlank()) &&
+        (publicationId == null || MomentPublicationNotice.isCurrent(owner, publicationId))
 
     fun allowsRoom(preferences: RinloNoticePreferences): Boolean = preferences.systemAllowed && when (tab) {
         HomeNotificationDestination.MESSAGES -> RinloNoticeKind.CHAT in preferences.enabled
@@ -107,6 +120,20 @@ internal class NoticeDestination(
     fun updateFor(owner: String, events: List<ContactUpdate>): String? {
         if (scope != owner || tab != HomeNotificationDestination.CONTACTS || roomKey == null) return null
         return events.firstOrNull { it.unread && noticeRoomKey(owner, it.id) == roomKey }?.id
+    }
+
+    // Invitations and journal entries use the same opaque key. Either source can
+    // be empty on cold start. Resolve the first authorized match, not the first snapshot.
+    suspend fun contactTarget(
+        owner: String,
+        updates: Flow<List<ContactUpdate>>,
+        rooms: Flow<List<DirectRoom>>,
+    ): ContactNoticeTarget? {
+        if (tab != HomeNotificationDestination.CONTACTS || roomKey == null || !accepts(owner)) return null
+        return merge(
+            updates.mapNotNull { updateFor(owner, it)?.let(ContactNoticeTarget::Update) },
+            rooms.mapNotNull { roomFor(owner, it)?.let(ContactNoticeTarget::Invitation) },
+        ).firstOrNull()
     }
 
     fun roomFor(owner: String, rooms: List<DirectRoom>): String? {
@@ -135,6 +162,7 @@ internal class NoticeDestination(
 }
 
 internal fun Intent.noticeDestination(): NoticeDestination? {
+    if (action == OPEN_PUBLICATION_NOTICE) return MomentPublicationNotice.destination(identifier)
     if (action == OPEN_APPEAL_NOTICES) {
         val scope = getStringExtra(NoticeScope)?.takeIf { it.isNotBlank() } ?: return null
         val key = identifier?.takeIf { it.length == 36 } ?: return null
@@ -146,10 +174,24 @@ internal fun Intent.noticeDestination(): NoticeDestination? {
         OPEN_MOMENT_NOTICES -> HomeNotificationDestination.MOMENTS
         else -> return null
     }
-    val scope = getStringExtra(NoticeScope)
-    val key = if (tab != HomeNotificationDestination.MOMENTS && scope != null) getStringExtra(NoticeRoom) else null
-    val activity = if (tab == HomeNotificationDestination.MOMENTS && scope != null) getStringExtra(NoticeActivity) else null
+    val scope = getStringExtra(NoticeScope)?.takeIf { it.isNotBlank() } ?: return null
+    val key = if (tab != HomeNotificationDestination.MOMENTS) getStringExtra(NoticeRoom) else null
+    if (tab == HomeNotificationDestination.CONTACTS && key == GroupReviewNotices.TARGET) {
+        return NoticeDestination(tab, scope, null, groupReviews = true)
+    }
+    val activity = if (tab == HomeNotificationDestination.MOMENTS) getStringExtra(NoticeActivity) else null
     return NoticeDestination(tab, scope, key, activity)
+}
+
+/** Ignore stale deliveries before changing the current Activity's pending navigation.
+ * During cold restore the owner is still unknown and is checked once ready. */
+internal fun Intent.isStaleAccountNotice(readyOwner: String?): Boolean {
+    when (action) {
+        OPEN_CHAT_NOTICES, OPEN_CONTACT_NOTICES, OPEN_MOMENT_NOTICES, OPEN_APPEAL_NOTICES, OPEN_PUBLICATION_NOTICE -> Unit
+        else -> return false
+    }
+    val target = noticeDestination() ?: return true
+    return readyOwner != null && !target.accepts(readyOwner)
 }
 
 internal fun noticeIntent(context: Context, kind: RinloNoticeKind, scope: String?, targetKey: String?): Intent {
@@ -180,7 +222,7 @@ internal object NotificationPacing {
     private val mutex = Mutex()
     private var next = 0L
 
-    suspend fun <T> deliver(action: () -> T): T = mutex.withLock {
+    suspend fun <T> deliver(action: suspend () -> T): T = mutex.withLock {
         delay((next - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
         currentCoroutineContext().ensureActive()
         action().also { next = SystemClock.elapsedRealtime() + GapMillis }
@@ -246,9 +288,14 @@ internal class RinloSystemNotices(context: Context) {
             clearColdCallsForOwner(context, owner)
         }
         hidden.forEach { if (published[it]?.scope == owner) published.remove(it) }
-        SubmittedMatrixNotices.retire(manager) { it.owner == owner && it.id in ids }
+        SubmittedNotices.retire(manager) {
+            it.owner == owner && (it.id in ids || !access.canCall && it.call)
+        }
         manager.activeNotifications.forEach { row ->
-            if (row.id in ids && row.notification.extras.getString(NoticeScope) == owner) {
+            val extras = row.notification.extras
+            if (extras.getString(NoticeScope) == owner &&
+                (row.id in ids || !access.canCall && extras.getBoolean(NoticeCallSummary))
+            ) {
                 manager.cancel(row.tag, row.id)
             }
         }
@@ -258,13 +305,13 @@ internal class RinloSystemNotices(context: Context) {
         owner: String, rooms: List<DirectRoom>, unread: Map<String, Int>, decisions: List<RinloNoticePreview>,
         decisionCount: Int, options: RinloNoticePreferences, authorization: WakeAuthorization,
         clearDecisions: Boolean = false, activeRoomId: String? = null, ownId: String = owner,
-        updates: List<ContactUpdate> = emptyList(),
+        updates: List<ContactUpdate> = emptyList(), chatsReady: Boolean = true,
     ): Boolean {
         val version = ++generation
         val effective = options.forMember(context.cachedMemberFeatures(ownId))
         return matrix.deliver(owner, rooms, unread, decisions, decisionCount, effective,
             WakeAuthorization { commit -> generation == version && authorization.runIfCurrent(commit) },
-            clearDecisions, activeRoomId, ownId, updates)
+            clearDecisions, activeRoomId, ownId, updates, chatsReady)
     }
 
     fun read(): RinloNoticePreferences = RinloNoticePreferences(
@@ -289,7 +336,12 @@ internal class RinloSystemNotices(context: Context) {
             generation++
             clear(kind)
             matrix.clear(kind)
-            if (kind == RinloNoticeKind.CONTACT) AdminAppealNotices.clear(context)
+            if (kind == RinloNoticeKind.CONTACT) {
+                AnnouncementReminders.clear(context)
+                AdminAppealNotices.clear(context)
+                MemberRestrictionNotices.clear(context)
+                GroupReviewNotices.clear(context)
+            }
         }
         return read()
     }
@@ -453,7 +505,7 @@ internal class RinloSystemNotices(context: Context) {
             delivered != null && (delivered.extras.getString(NoticeEvent) == fingerprint ||
                 delivered.number > count || delivered.number == count && current.latestActivityId == null &&
                     current.previewIds.none(String::isNotBlank))
-        val channelId = "rinlo." + kind.name.lowercase()
+        val channelId = kind.systemChannelId
         val channel = NotificationChannel(channelId, title, NotificationManager.IMPORTANCE_DEFAULT)
         channel.lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         manager.createNotificationChannel(channel)
@@ -462,6 +514,7 @@ internal class RinloSystemNotices(context: Context) {
             context, notificationId, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val publicNotice = Notification.Builder(context, channelId)
+            .setGroup(channelId)
             .setContentTitle(title)
             .setContentText(summary)
             .setSmallIcon(R.drawable.ic_rinlo_notice)
@@ -470,6 +523,7 @@ internal class RinloSystemNotices(context: Context) {
             .setContentIntent(destination)
             .build()
         val privateNotice = Notification.Builder(context, channelId)
+            .setGroup(channelId)
             .setContentTitle(title)
             .setContentText(lines.firstOrNull()?.text ?: summary)
             .setSmallIcon(R.drawable.ic_rinlo_notice)
@@ -494,7 +548,7 @@ internal class RinloSystemNotices(context: Context) {
             })
         }
         try {
-            manager.notify(notificationId, privateNotice.build())
+            SubmittedNotices.post(manager, null, notificationId, privateNotice.build())
             receipt?.record()
             published[kind] = current
         } catch (_: SecurityException) {
@@ -507,7 +561,10 @@ internal class RinloSystemNotices(context: Context) {
         generation++
         RinloNoticeKind.entries.forEach(::clear)
         matrix.clear()
+        AnnouncementReminders.clear(context)
         AdminAppealNotices.clear(context)
+        MemberRestrictionNotices.clear(context)
+        GroupReviewNotices.clear(context)
     }
 
     private fun clear(kind: RinloNoticeKind) {
@@ -516,7 +573,7 @@ internal class RinloSystemNotices(context: Context) {
     }
 
     private fun dismiss(kind: RinloNoticeKind) {
-        manager.cancel(notificationId(kind))
+        SubmittedNotices.cancel(manager, notificationId(kind))
         published.remove(kind)
     }
 

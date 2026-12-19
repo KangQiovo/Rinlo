@@ -1,8 +1,13 @@
 <resources>
+    <string name="mt_invite_title">Transfer settings from Debug?</string>
+    <string name="mt_invite_message">This account has used Rinlo Debug. If you’re still signed in to the same account in Debug on this device, you can transfer settings, contact and group notes, and conversation preferences. Encrypted chat history syncs separately.</string>
+    <string name="mt_invite_open">Go to local data transfer</string>
+    <string name="mt_invite_later">Remind me in a week</string>
+    <string name="mt_invite_never">Don’t ask again for this account</string>
     <string name="mt_title">Local data transfer</string>
     <string name="mt_from">From Debug to the official app</string>
     <string name="mt_start_info">Sign in to the same account in both apps on this device and wait for your chats to load.</string>
-    <string name="mt_scope">Copy appearance, language, chat and notification settings, contact and group notes, conversation preferences and ordering. Existing notes and stronger privacy settings are preserved.</string>
+    <string name="mt_scope">Copy appearance, language, chat and notification settings, video call window position, contact and group notes, conversation preferences and ordering. Existing notes and stronger privacy settings are preserved.</string>
     <string name="mt_history">Chat history syncs separately. If messages are unreadable, use the old device or backup passphrase in the official app. Sign-in data, keys, drafts and downloaded caches stay here.</string>
     <string name="mt_start">Start transfer</string>
     <string name="mt_receive">Receive from Debug</string>

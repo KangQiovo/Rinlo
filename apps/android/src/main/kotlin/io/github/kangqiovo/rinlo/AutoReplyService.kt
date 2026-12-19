@@ -37,12 +37,12 @@ internal data class AutoReplyState(
     override fun toString(): String = "AutoReplyState(active=${roomId != null}, working=$working)"
 }
 
-/** One in-memory session shared with the signed-in account. All methods run on the main thread. */
+/** All mutations run on Main. The SDK also checks the current request on IO before enqueueing. */
 internal object AutoReplySession {
     private val current = MutableStateFlow(AutoReplyState())
     val state = current.asStateFlow()
     private var nextSessionId = SystemClock.elapsedRealtimeNanos()
-    internal var request: AutoReplyRequest? = null
+    @Volatile internal var request: AutoReplyRequest? = null
         private set
 
     fun start(
@@ -51,8 +51,9 @@ internal object AutoReplySession {
         incoming: Flow<DirectIncoming>,
         isAllowed: () -> Boolean,
         generate: suspend (String) -> AutoReplyDraft?,
-        send: suspend (String, () -> Boolean) -> Boolean,
+        send: suspend (AutoReplyMessage, () -> Boolean) -> Boolean,
         report: (AiIssue?) -> Unit = {},
+        sourcesCurrent: suspend (List<String>) -> Boolean = { true },
     ): Boolean {
         if (request != null || roomId.isBlank() || !isAllowed()) return false
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
@@ -61,7 +62,7 @@ internal object AutoReplySession {
         channel.lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         manager.createNotificationChannel(channel)
         if (!context.canShowAutoReplyNotification(manager)) return false
-        val activation = AutoReplyRequest(++nextSessionId, roomId, incoming, isAllowed, generate, send, report)
+        val activation = AutoReplyRequest(++nextSessionId, roomId, incoming, isAllowed, generate, send, report, sourcesCurrent)
         request = activation
         publish(activation, working = false)
         return try {
@@ -98,7 +99,7 @@ internal object AutoReplySession {
 internal class AutoReplyService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val manager by lazy { checkNotNull(getSystemService(NotificationManager::class.java)) }
-    private var active: AutoReplyRequest? = null
+    @Volatile private var active: AutoReplyRequest? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 

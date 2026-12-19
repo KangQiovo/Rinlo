@@ -30,6 +30,7 @@ internal fun ChatSettingsPage(
     openStorage: ((HomeRoute) -> Unit)?,
     onChange: (RinloChatSettings) -> Unit,
 ) {
+    val edit = rememberSettingsEditor(settings, onChange)
     val hasKeyboard = hasHardwareTypingKeyboard()
     LazyColumn(
         state = listState,
@@ -39,23 +40,24 @@ internal fun ChatSettingsPage(
     ) {
         item("input") {
             SettingsGroup(stringResource(Res.string.chat_settings_input)) {
+                AppSwitchItem(
+                    stringResource(Res.string.chat_settings_enter_to_send),
+                    stringResource(if (hasKeyboard) Res.string.chat_settings_enter_to_send_hardware_summary
+                        else Res.string.chat_settings_enter_to_send_summary),
+                    settings.enterToSend,
+                ) { edit { copy(enterToSend = it) } }
                 if (hasKeyboard) {
-                    AppSwitchItem(
-                        stringResource(Res.string.chat_settings_enter_to_send),
-                        stringResource(Res.string.chat_settings_enter_to_send_summary),
-                        settings.enterToSend,
-                    ) { onChange(settings.copy(enterToSend = it)) }
                     AppSwitchItem(
                         stringResource(Res.string.chat_settings_ctrl_enter_to_send),
                         stringResource(Res.string.chat_settings_ctrl_enter_to_send_summary),
                         settings.ctrlEnterToSend,
-                    ) { onChange(settings.copy(ctrlEnterToSend = it)) }
+                    ) { edit { copy(ctrlEnterToSend = it) } }
                 }
                 AppSwitchItem(
                     stringResource(Res.string.chat_settings_share_typing),
                     stringResource(Res.string.chat_settings_share_typing_summary),
                     settings.shareTyping,
-                ) { onChange(settings.copy(shareTyping = it)) }
+                ) { edit { copy(shareTyping = it) } }
             }
         }
         item("media") {
@@ -64,7 +66,7 @@ internal fun ChatSettingsPage(
                     stringResource(Res.string.chat_settings_original_media),
                     stringResource(Res.string.chat_settings_original_media_summary),
                     settings.originalMedia,
-                ) { onChange(settings.copy(originalMedia = it)) }
+                ) { edit { copy(originalMedia = it) } }
             }
         }
         item("playback") {
@@ -73,13 +75,13 @@ internal fun ChatSettingsPage(
                     stringResource(Res.string.voice_auto_transcribe),
                     stringResource(Res.string.voice_auto_transcribe_summary),
                     settings.autoTranscribe,
-                ) { onChange(settings.copy(autoTranscribe = it)) }
+                ) { edit { copy(autoTranscribe = it) } }
                 SettingsChoice(
                     title = stringResource(Res.string.chat_voice_speed),
                     icon = SettingsIcon.PLAYBACK_SPEED,
                     options = ChatVoiceSpeed.entries.map { it.label },
                     selectedIndex = settings.voiceSpeed.ordinal,
-                    onSelect = { onChange(settings.copy(voiceSpeed = ChatVoiceSpeed.entries[it])) },
+                    onSelect = { edit { copy(voiceSpeed = ChatVoiceSpeed.entries[it]) } },
                 )
             }
         }
@@ -108,7 +110,7 @@ internal fun ChatSettingsPage(
                         })
                     },
                     selectedIndex = sizes.indexOf(settings.textSize),
-                    onSelect = { onChange(settings.copy(textSize = sizes[it])) },
+                    onSelect = { edit { copy(textSize = sizes[it]) } },
                 )
                 ChatTextPreview(settings.textSize)
             }
@@ -119,12 +121,12 @@ internal fun ChatSettingsPage(
                     stringResource(Res.string.chat_settings_show_message_time),
                     stringResource(Res.string.chat_settings_show_message_time_summary),
                     settings.showMessageTime,
-                ) { onChange(settings.copy(showMessageTime = it)) }
+                ) { edit { copy(showMessageTime = it) } }
                 AppSwitchItem(
                     stringResource(Res.string.chat_settings_show_read_time),
                     stringResource(Res.string.chat_settings_show_read_time_summary),
                     settings.showReadTime,
-                ) { onChange(settings.copy(showReadTime = it)) }
+                ) { edit { copy(showReadTime = it) } }
             }
         }
     }

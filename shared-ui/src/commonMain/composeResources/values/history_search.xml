@@ -9,6 +9,7 @@
     <string name="history_search_more">More results</string>
     <string name="history_search_exit">Exit search</string>
     <string name="history_search_locating">Locating message…</string>
+    <string name="history_quote_interrupted">Loading the original message was interrupted.</string>
     <string name="history_search_missing">The original message was recalled or is unavailable.</string>
     <string name="history_search_open">Jump to message</string>
 </resources>

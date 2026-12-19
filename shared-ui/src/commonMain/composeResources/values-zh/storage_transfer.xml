@@ -1,8 +1,13 @@
 <resources>
+    <string name="mt_invite_title">从 Debug 版迁移设置？</string>
+    <string name="mt_invite_message">这个账号使用过 Debug 版。如果本机的 Debug 版仍登录着同一账号，你可以将设置、备注和会话偏好迁移到正式版。聊天记录通过加密同步单独恢复。</string>
+    <string name="mt_invite_open">前往本地数据迁移</string>
+    <string name="mt_invite_later">一周后再提醒</string>
+    <string name="mt_invite_never">此账号不再提醒</string>
     <string name="mt_title">本地数据迁移</string>
     <string name="mt_from">从 Debug 迁移到正式版</string>
     <string name="mt_start_info">请先在同一台设备的两个版本中登录同一账号，并等待会话列表加载完成。</string>
-    <string name="mt_scope">迁移外观、语言、聊天与通知设置、好友和群备注、会话偏好及排序。已填写的备注会保留，隐私保护不会降低。</string>
+    <string name="mt_scope">迁移外观、语言、聊天与通知设置、视频通话小窗位置、好友和群备注、会话偏好及排序。保留已有备注和更严格的隐私设置。</string>
     <string name="mt_history">聊天记录由加密同步恢复。迁移后如有消息无法读取，请在正式版用旧设备或备份口令恢复。登录信息、密钥、草稿和下载缓存不会复制。</string>
     <string name="mt_start">开始迁移</string>
     <string name="mt_receive">从 Debug 接收</string>

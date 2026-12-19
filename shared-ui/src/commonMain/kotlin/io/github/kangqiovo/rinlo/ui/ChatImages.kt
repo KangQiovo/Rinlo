@@ -116,29 +116,30 @@ internal fun ChatImageViewer(
     var actions by remember(eventId) { mutableStateOf(false) }
     val title = stringResource(Res.string.chat_image_preview)
     RinloPageDialog(onDismissRequest = onBack) { close ->
+        val copies = if (image.bitmap != null) key(eventId) {
+            LocalPreviewCopies.current?.invoke(PreviewSource.ChatPhoto(eventId))
+        } else null
+        if (copies?.editing == true) return@RinloPageDialog
         AppScaffold(topBar = {
             AppTopBar(title, onBack = close)
         }) { padding ->
             PreviewWithSource(image.source, Modifier.fillMaxSize().background(background).padding(padding)) {
                 val bitmap = image.bitmap
                 if (bitmap != null) {
-                    Box(Modifier.fillMaxSize()) {
-                        val gesture = if (image.motion) Modifier else Modifier.combinedClickable(
-                            role = Role.Button, onClick = close,
-                            onLongClickLabel = stringResource(Res.string.media_preview_actions),
-                            onLongClick = { actions = true },
-                        )
-                        Image(bitmap, contentDescription = title, modifier = Modifier.fillMaxSize().then(gesture),
+                    ZoomableMedia(eventId, bitmap.width.toFloat() / bitmap.height, onTap = close,
+                        onLongPress = if (copies.working) null else ({ actions = true }),
+                        motion = if (image.motion) ({ load(eventId, true) }) else null,
+                    ) {
+                        Image(bitmap, contentDescription = title, modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit)
-                        if (image.motion) MotionPhotoOverlay(eventId, Modifier.matchParentSize(), { load(eventId, true) },
-                            onClick = close, actions = { actions = true })
                     }
+                    if (copies?.busy == true) AppProgress(Modifier.size(32.dp))
                 } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     ChatImagePlaceholder(image.loading)
                     if (!image.loading) AppButton(stringResource(Res.string.file_preview_retry), { retry++ }, primary = false)
                 }
             }
-            ChatMediaPreviewActions(actions, { actions = false }, onSaveOriginal, onForward, onSystemShare)
+            ChatMediaPreviewActions(actions, { actions = false }, onSaveOriginal, onForward, onSystemShare, copies = copies)
         }
     }
 }
@@ -173,7 +174,7 @@ internal fun ChatDraftPhoto(
             }
             AppText(stringResource(Res.string.chat_image_attachment_ready), Modifier.weight(1f), style = RinloType.detail)
         }
-        AppButton(stringResource(Res.string.chat_image_remove), onRemove, enabled = enabled, compact = true, primary = false)
+        ComposerAction(stringResource(Res.string.chat_image_remove), onRemove, enabled = enabled)
     }
 }
 

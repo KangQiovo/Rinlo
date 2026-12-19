@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 
 internal enum class NetworkHealth { HEALTHY, WEAK, OFFLINE }
 
@@ -35,9 +36,19 @@ internal object NetworkHealthMonitor {
     val capabilityChanges = capabilityRevision.asStateFlow()
 
     /** Only observe while collected. No probes, polling, or access to network identifiers. */
-    fun observe(context: Context): Flow<NetworkHealth> = callbackFlow<NetworkHealth> {
+    fun observe(context: Context): Flow<NetworkHealth> =
+        snapshots(context, publishChanges = true).map { it.health }.distinctUntilChanged()
+
+    /** No network IDs leave this observer. Do not restart a live sync on a signal-strength
+     * change, a slow HTTP response, or an unrelated UI observer registering. */
+    fun receiverRoutes(context: Context): Flow<Any?> =
+        snapshots(context, publishChanges = false).map { it.route }.distinctUntilChanged()
+
+    private data class Snapshot(val health: NetworkHealth, val route: Any?)
+
+    private fun snapshots(context: Context, publishChanges: Boolean) = callbackFlow<Snapshot> {
         val manager = context.applicationContext.getSystemService(ConnectivityManager::class.java)
-        val route = DefaultRoute { trySend(it) }
+        val route = DefaultRoute(publishChanges) { trySend(it) }
         val registered = try {
             manager?.registerDefaultNetworkCallback(route, main)
             manager != null
@@ -90,13 +101,13 @@ internal object NetworkHealthMonitor {
     }
 
     // Callbacks, request observations and one-shot deadlines share the main queue.
-    private class DefaultRoute(private val send: (NetworkHealth) -> Unit) :
+    private class DefaultRoute(private val publishChanges: Boolean, private val send: (Snapshot) -> Unit) :
         ConnectivityManager.NetworkCallback(), Runnable {
-        val tracker = NetworkHealthTracker()
+        val tracker = NetworkHealthTracker(receiving = !publishChanges)
         private var lastEpoch = tracker.epoch
 
         override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) {
-            if (this in observers) routeRevision.value = Any()
+            if (publishChanges && this in observers) routeRevision.value = Any()
         }
 
         override fun onAvailable(network: Network) {
@@ -105,7 +116,7 @@ internal object NetworkHealthMonitor {
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            if (this in observers) capabilityRevision.value = Any()
+            if (publishChanges && this in observers) capabilityRevision.value = Any()
             tracker.capabilities(network, capabilities.linkQuality())
             run()
         }
@@ -124,11 +135,11 @@ internal object NetworkHealthMonitor {
             if (this !in observers) return
             if (lastEpoch !== tracker.epoch) {
                 lastEpoch = tracker.epoch
-                routeRevision.value = Any()
+                if (publishChanges) routeRevision.value = Any()
             }
             main.removeCallbacks(this)
             val now = SystemClock.elapsedRealtime()
-            send(tracker.read(now))
+            send(Snapshot(tracker.read(now), tracker.receiverRoute))
             tracker.nextChangeAt?.let { main.postDelayed(this, (it - now).coerceAtLeast(1)) }
         }
     }
@@ -156,7 +167,7 @@ private const val EvidenceLifetimeMs = 90_000L
 private const val BurstMs = 1_000L
 
 /** Monotonic timestamps only. Call read after each input and once at the returned deadline, if any. */
-internal class NetworkHealthTracker {
+internal class NetworkHealthTracker(private val receiving: Boolean = true) {
     private var route: Any? = null
     private var link = DefaultLink.PENDING
     private var blocked = false
@@ -171,11 +182,18 @@ internal class NetworkHealthTracker {
 
     @Volatile var epoch = Any()
         private set
+    // Independent of epoch: revalidating the same Wi-Fi should not discard
+    // in-flight request samples or broadcast a route change to other services.
+    private var resumedListener: Any? = null
+    // A missing callback provider is PENDING. Allow normal requests and retry in that
+    // case. Only an explicit loss or system block suspends the background receiver.
+    val receiverRoute: Any? get() = (resumedListener ?: epoch).takeUnless { blocked || link == DefaultLink.DISCONNECTED }
     var nextChangeAt: Long? = null
         private set
 
     private fun resetObservations() {
         epoch = Any()
+        resumedListener = null
         lastStart = -1L
         badStart = -1L
         badEnd = -1L
@@ -205,6 +223,12 @@ internal class NetworkHealthTracker {
     fun capabilities(network: Any, value: DefaultLink) {
         if (route != network || link == value) return
         if (link == DefaultLink.DISCONNECTED || value == DefaultLink.DISCONNECTED) resetObservations()
+        // WEAK also has NET_CAPABILITY_VALIDATED. Wake a parked listener once
+        // per failure streak, never on signal changes or a healthy long poll.
+        if (receiving && !blocked && link == DefaultLink.UNVALIDATED &&
+            (value == DefaultLink.VALIDATED || value == DefaultLink.WEAK)) {
+            RinloDirectPush.stalledListener?.let { resumedListener = it }
+        }
         link = value
     }
 

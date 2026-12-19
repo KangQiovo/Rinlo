@@ -1,5 +1,5 @@
 <resources>
-    <string name="notifications_contacts">Friend requests and invitations</string>
+    <string name="notifications_contacts">Friend requests, invitations and announcements</string>
     <string name="notifications_contacts_count">Contact updates (%1$d)</string>
     <string name="notice_contact_requested_by">%1$s sent you a friend request.</string>
     <string name="notice_contact_requested">You have a new friend request.</string>

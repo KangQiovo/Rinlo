@@ -14,12 +14,17 @@ import io.github.kangqiovo.rinlo.session.RINLO_SERVER_NAME
 import io.github.kangqiovo.rinlo.session.RINLO_SERVER_URL
 import io.github.kangqiovo.rinlo.session.SessionFailureReason
 import io.github.kangqiovo.rinlo.session.SessionIdentity
+import io.github.kangqiovo.rinlo.session.SessionStage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -32,6 +37,18 @@ import java.util.Locale
 import java.util.UUID
 
 internal const val PRIMARY_NAMESPACE = "primary-account"
+
+/** A terminal SDK logout can arrive while syncOnce is waiting for a commit that will
+ * never happen. Subscribe before the work can acquire the SDK's session mutex. */
+internal suspend fun <T> AndroidMatrixSession.whileWakeSessionValid(
+    work: suspend () -> T,
+): T = coroutineScope {
+    val invalidation = launch(start = CoroutineStart.UNDISPATCHED) {
+        awaitSessionInvalidation()
+        throw MatrixSessionFailure(SessionStage.LIFECYCLE, SessionFailureReason.SESSION_INVALIDATED)
+    }
+    try { work() } finally { invalidation.cancel() }
+}
 
 internal enum class HostFailureReason { INVALID_ENDPOINT, STORAGE_PRESERVED, OWNER_BUSY }
 internal class LoginHostFailure(val reason: HostFailureReason) : IllegalStateException("Login host unavailable")
@@ -56,8 +73,14 @@ internal class LoginSessionOwner private constructor(
 
     fun ready(
         awaitMatrix: suspend () -> Boolean = { false },
+        announcements: suspend (WakeAuthorization) -> Boolean = { false },
         refreshMoments: suspend (WakeAuthorization) -> Boolean,
-    ) = ownership.foregroundReady(lease, checkNotNull(identity), awaitMatrix, refreshMoments)
+    ) {
+        val expected = checkNotNull(identity)
+        ownership.foregroundReady(lease, expected, awaitMatrix,
+            awaitPeriodicSync = { session.awaitForegroundSyncResponse(expected) },
+            announcements = announcements, refreshMoments = refreshMoments)
+    }
 
     fun ifReadyForPush(expected: SessionIdentity, action: () -> Unit): Boolean =
         ownership.runIfForegroundReady(lease, expected, action)
@@ -104,8 +127,9 @@ internal class LoginSessionOwner private constructor(
             if (app.getSystemService(UserManager::class.java)?.isUserUnlocked != true) return@withContext WakeResult.RetryLater
             if (!RinloSystemNotices(app).allowsWake(envelope.kind)) return@withContext WakeResult.Stale
             val bindings = RinloWakeBindings(app)
-            val account = bindings.matches(envelope) ?: return@withContext WakeResult.Stale
-            handleWake(app, WakeRequest(account, envelope.kind)) { bindings.matches(envelope) }
+            fun allowed() = bindings.matches(envelope)?.takeIf { DeliveryModePreference(app, it).mode.permitsFcm }
+            val account = allowed() ?: return@withContext WakeResult.Stale
+            handleWake(app, WakeRequest(account, envelope.kind)) { allowed() }
         }
 
         internal suspend fun handleWake(
@@ -122,18 +146,32 @@ internal class LoginSessionOwner private constructor(
                         host != null && !host.needsSignIn && !host.userSignedOut &&
                             bound.namespace == host.namespace && bound.endpoint == host.endpoint
                     }
+                }, onInvalidated = { authority ->
+                    BackgroundDelivery.sessionInvalidated(app, request.account, authority)
                 }) {
                     val account = request.account
                     val cold = AndroidMatrixSession(app, account.namespace, account.endpoint)
                     ColdWakeSession(
                         resume = cold::resume,
-                        syncMatrix = cold::syncExistingSessionForWake,
+                        syncMatrix = { identity ->
+                            cold.whileWakeSessionValid { cold.syncExistingSessionForWake(identity) }
+                        },
                         finishWake = { _, authority ->
-                            val posted = completeColdWakeNotice(app, cold, request, authority)
-                            if (renewProvider && authority.runIfCurrent {}) {
-                                RinloPushEnrollment(app, RinloSystemNotices(app)).refreshReceiver(cold, account, authority)
+                            cold.whileWakeSessionValid {
+                                if (request.announcementOnly) return@whileWakeSessionValid AnnouncementReminders.refresh(
+                                    app, cold, account.namespace, account.identity, authority,
+                                )
+                                val posted = completeColdWakeNotice(app, cold, request, authority)
+                                if (renewProvider && authority.runIfCurrent {}) {
+                                    RinloPushEnrollment(app, RinloSystemNotices(app)).refreshReceiver(cold, account, authority)
+                                }
+                                if (posted && request.periodic && request.kind == WakeKind.Matrix) {
+                                    withTimeoutOrNull(5_000) {
+                                        AnnouncementReminders.refresh(app, cold, account.namespace, account.identity, authority)
+                                    }
+                                }
+                                posted
                             }
-                            posted
                         },
                         close = cold::close,
                     )

@@ -1,0 +1,8 @@
+<resources>
+    <string name="preview_edit_copy">编辑后另存</string>
+    <string name="preview_save_copy">另存到相册</string>
+    <string name="preview_save_gallery">保存到相册</string>
+    <string name="preview_gallery_saved">已保存到系统相册，清理 Rinlo 缓存不会删除这份副本。</string>
+    <string name="preview_gallery_failed">无法保存到相册，请检查访问权限和剩余空间。</string>
+    <string name="preview_edit_unavailable">无法打开编辑器，请检查原文件和访问权限。</string>
+</resources>

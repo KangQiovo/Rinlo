@@ -26,16 +26,24 @@ private val featureLabels = mapOf(
 )
 
 @Composable
-fun MemberFeatureNoticeDialog(policy: MemberFeatures, onRead: () -> Unit) {
+fun MemberFeatureNoticeDialog(policy: MemberFeatures, restored: Set<String> = emptySet(), onRead: () -> Unit) {
     DismissUnderlyingKeyboard()
+    val title = when {
+        restored.isEmpty() -> Res.string.af_notice_title
+        policy.restrictions.isEmpty() -> Res.string.af_notice_restored
+        else -> Res.string.af_notice_updated
+    }
     RinloDialog(
-        show = true, title = stringResource(Res.string.af_notice_title),
+        show = true, title = stringResource(title),
         onDismiss = onRead, secure = true, placement = DialogPlacement.Center,
         scrollContent = true, translucentGlass = true, dismissOnOutside = false,
     ) {
         val muted = LocalRinloColors.current.muted
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             for ((name, label) in featureLabels) {
+                if (name in restored) {
+                    AppText(stringResource(Res.string.af_notice_restored_item, stringResource(label)), style = RinloType.body)
+                }
                 val rule = policy.restrictions[name] ?: continue
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AppText(stringResource(label), style = RinloType.section)

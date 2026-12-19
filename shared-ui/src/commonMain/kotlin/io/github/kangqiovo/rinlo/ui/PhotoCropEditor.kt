@@ -57,6 +57,7 @@ fun PhotoCropEditor(
     startEditing: Boolean = false,
     initialRegion: PhotoCropRegion? = null,
     useLabel: String? = null,
+    previewMotion: (suspend () -> ByteArray?)? = null,
 ) {
     var viewport by remember(image, shape) { mutableStateOf(IntSize.Zero) }
     var window by remember(image, shape) { mutableStateOf(initialWindow) }
@@ -117,8 +118,7 @@ fun PhotoCropEditor(
                 if (discard) discard = false else back()
             }
         } else Modifier
-        Canvas(
-            modifier.fillMaxSize().then(editorBack).clipToBounds().background(colors.panel)
+        val canvas = modifier.fillMaxSize().then(editorBack).clipToBounds().background(colors.panel)
                 .onSizeChanged { size ->
                     if (size.width > 0 && size.height > 0 && size != viewport) {
                         window = if (!editing) initialFit(size)
@@ -127,8 +127,18 @@ fun PhotoCropEditor(
                     }
                 }
                 .semantics { contentDescription = description }
-                .pointerInput(image, shape, busy, editing, handleRadius, minimumSide) {
-                    if (busy || !editing) return@pointerInput
+        if (!editing) {
+            // Looking closer must never modify the crop or the region returned by “Use”.
+            ZoomableMedia(image, image.width.toFloat() / image.height, canvas, motion = previewMotion) {
+                Canvas(Modifier.fillMaxSize()) {
+                    window?.let { drawCropPhoto(image, it, shape, false, filter) }
+                }
+            }
+            return@PhotoEditorFrame
+        }
+        Canvas(
+            canvas.pointerInput(image, shape, busy, handleRadius, minimumSide) {
+                    if (busy) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val handle = window?.hit(down.position.x, down.position.y, handleRadius) ?: return@awaitEachGesture

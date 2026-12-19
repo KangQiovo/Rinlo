@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 internal enum class SettingsIcon {
-    CALL_VOICE, CALL_VIDEO, PLAYBACK_SPEED,
+    CALL_VOICE, CALL_VIDEO, PLAYBACK_SPEED, EXTERNAL_BROWSER, DELETE,
     ADMIN, OVERVIEW, MEMBERS, RANK, ROOMS, INVITES, RECALLS, ANNOUNCEMENTS, MOMENTS, ADD, PROFILE, EDIT, COPY, EMAIL, DEVICES, APPEARANCE, AI, PERMISSIONS, NOTIFICATIONS, DIAGNOSTICS, ABOUT,
     SIGN_OUT, RESET, THEME, LANGUAGE, COLOR, FONT, NAVIGATION, SEARCH, ACCOUNT_ID, SWITCH_ACCOUNT, SERVICES, APP_UPDATE, CHAT_SETTINGS, PRIVACY_SETTINGS,
 }
@@ -32,6 +32,8 @@ internal expect fun SettingsRow(
     enabled: Boolean = true,
     showArrow: Boolean = true,
     destructive: Boolean = false,
+    modifier: Modifier = Modifier,
+    radioSelected: Boolean? = null,
     onClick: (() -> Unit)? = null,
 )
 

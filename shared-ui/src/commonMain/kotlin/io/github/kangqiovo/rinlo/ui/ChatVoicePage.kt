@@ -104,7 +104,7 @@ internal fun ChatVoiceControls(
         } else {
             VoiceInputBar(state, actions, onKeyboard, onReleaseChange, toggleButton)
             if (!state.microphoneGranted) actions.openMicrophoneSettings?.let {
-                AppButton(stringResource(Res.string.chat_voice_microphone_settings), it, primary = false)
+                ComposerAction(stringResource(Res.string.chat_voice_microphone_settings), it, Modifier.fillMaxWidth())
             }
         }
         if (state.reachedLimit) AppText(stringResource(Res.string.chat_voice_limit), color = colors.muted)
@@ -138,12 +138,17 @@ private fun RecordingControls(
     // Updating recorder/model/player state must never insert a transient row.
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(18.dp))
-            .combinedClickable(enabled = available, role = Role.Button, onClickLabel = play,
-                onLongClickLabel = convert,
-                onLongClick = {
-                    if (state.canTranscribe) actions.transcribe?.invoke() else modelOptions = true
-                }, onClick = actions.togglePlayback), contentAlignment = Alignment.Center) {
+        ComposerPanel(
+            modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp))
+                .combinedClickable(
+                    enabled = available, role = Role.Button, onClickLabel = play,
+                    onLongClickLabel = convert,
+                    onLongClick = {
+                        if (state.canTranscribe) actions.transcribe?.invoke() else modelOptions = true
+                    },
+                    onClick = actions.togglePlayback,
+                ),
+        ) {
             when {
                 converting -> AppText(stringResource(Res.string.chat_voice_transcribing), style = RinloType.detail)
                 state.phase == ChatVoicePhase.STARTING || state.phase == ChatVoicePhase.FINISHING ||
@@ -159,21 +164,21 @@ private fun RecordingControls(
         horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
         when {
             review -> {
-                AppButton(play, actions.togglePlayback, Modifier.weight(1f), enabled = available, primary = false, compact = true)
-                AppButton(stringResource(Res.string.voice_review_discard), actions.discard, Modifier.weight(1f),
-                    enabled = available, primary = false, compact = true)
-                AppButton(stringResource(Res.string.chat_send), actions.send, Modifier.weight(1f),
-                    enabled = available, compact = true)
+                ComposerAction(play, actions.togglePlayback, Modifier.weight(1f), enabled = available)
+                ComposerAction(stringResource(Res.string.voice_review_discard), actions.discard, Modifier.weight(1f),
+                    enabled = available, destructive = true)
+                ComposerAction(stringResource(Res.string.chat_send), actions.send, Modifier.weight(1f),
+                    enabled = available, primary = true)
             }
             converting -> actions.stopTranscribing?.let {
-                AppButton(stringResource(Res.string.voice_stop_recognition), it, Modifier.fillMaxWidth(), primary = false)
+                ComposerAction(stringResource(Res.string.voice_stop_recognition), it, Modifier.fillMaxWidth())
             }
             else -> {
                 val enabled = state.phase != ChatVoicePhase.FINISHING
-                AppButton(stringResource(Res.string.chat_voice_cancel), actions.cancelRecording,
-                    Modifier.weight(1f), enabled = enabled, primary = false, compact = true)
-                AppButton(stringResource(Res.string.chat_voice_stop), actions.endTap, Modifier.weight(1f),
-                    enabled = enabled, compact = true)
+                ComposerAction(stringResource(Res.string.chat_voice_cancel), actions.cancelRecording,
+                    Modifier.weight(1f), enabled = enabled, destructive = true)
+                ComposerAction(stringResource(Res.string.chat_voice_stop), actions.endTap, Modifier.weight(1f),
+                    enabled = enabled, primary = true)
             }
         }
     }
@@ -201,7 +206,7 @@ private fun VoiceInputBar(
 ) {
     val ready = state.phase == ChatVoicePhase.READY
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val gap = composerButtonGap(maxWidth)
+        val gap = ComposerButtonGap
         val scale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
         val controlsWidth = (ComposerButtonSize + gap) * (if (state.microphoneGranted) 3 else 2)
         val labelWidth = if (state.microphoneGranted) 104.dp else 170.dp
@@ -211,11 +216,11 @@ private fun VoiceInputBar(
             if (state.microphoneGranted) {
                 VoiceHoldControl(state, actions, modifier, onReleaseChange)
             } else {
-                AppButton(stringResource(Res.string.chat_voice_allow_microphone), actions.requestPermission,
-                    modifier = modifier, compact = true)
+                ComposerAction(stringResource(Res.string.chat_voice_allow_microphone), actions.requestPermission,
+                    modifier = modifier, enabled = ready, primary = true)
             }
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (stacked) center(Modifier.fillMaxWidth())
             Row(
                 Modifier.fillMaxWidth(),
@@ -249,9 +254,8 @@ private fun VoiceHoldControl(
     val changeRelease by rememberUpdatedState(onReleaseChange)
     val holding = state.mode == ChatVoiceMode.HOLD
     val tapLabel = stringResource(Res.string.chat_voice_tap_start)
-    Box(
-        modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(26.dp))
-            .background(if (holding) colors.primaryContainer else colors.panel.copy(alpha = 0.52f))
+    ComposerPanel(
+        modifier = modifier.heightIn(min = 48.dp)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 onClick(tapLabel) { if (enabled) { actions.beginTap(); true } else false }
@@ -288,11 +292,12 @@ private fun VoiceHoldControl(
                         if (!released) end(VoiceRelease.CANCEL)
                     }
                 }
-            }.padding(horizontal = 4.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center,
+            },
+        tint = if (holding) colors.primaryContainer.copy(alpha = 0.88f) else Color.Unspecified,
     ) {
         AppText(
             if (holding) formatVoiceDuration(state.elapsedMs) else stringResource(Res.string.chat_voice_hold),
+            modifier = Modifier.padding(4.dp),
             style = RinloType.section.copy(textAlign = TextAlign.Center),
             color = if (holding) colors.onPrimaryContainer else colors.content,
         )
@@ -328,9 +333,10 @@ internal fun VoiceRecordingOverlay(state: ChatVoiceUiState, release: VoiceReleas
             verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 28.dp)) {
             Box(contentAlignment = Alignment.BottomCenter) {
                 Box(Modifier.size(18.dp).rotate(45f).background(bubble, RoundedCornerShape(3.dp)))
-                Box(Modifier.padding(bottom = 7.dp).background(bubble, RoundedCornerShape(24.dp))
-                    .padding(horizontal = 24.dp, vertical = if (compact) 5.dp else 18.dp)) {
-                    VoiceWaveform(state.waveform, foreground)
+                ComposerPanel(Modifier.padding(bottom = 7.dp), tint = bubble.copy(alpha = 0.94f)) {
+                    Box(Modifier.padding(horizontal = 24.dp, vertical = if (compact) 5.dp else 18.dp)) {
+                        VoiceWaveform(state.waveform, foreground)
+                    }
                 }
             }
             Row(Modifier.widthIn(max = 500.dp).fillMaxWidth().padding(horizontal = 18.dp),
@@ -339,11 +345,11 @@ internal fun VoiceRecordingOverlay(state: ChatVoiceUiState, release: VoiceReleas
                     else listOf(VoiceRelease.CANCEL)
                 actions.forEach { action ->
                     val selected = release == action
-                    Box(Modifier.weight(1f).background(if (selected) bubble else Color.White.copy(alpha = 0.16f),
-                        RoundedCornerShape(32.dp)).padding(horizontal = 8.dp, vertical = if (compact) 8.dp else 16.dp),
-                        contentAlignment = Alignment.Center) {
+                    ComposerPanel(Modifier.weight(1f),
+                        tint = if (selected) bubble.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.16f)) {
                         AppText(stringResource(if (action == VoiceRelease.CANCEL) Res.string.chat_voice_cancel_slide
                             else Res.string.chat_voice_transcribe), color = if (selected) foreground else Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = if (compact) 8.dp else 16.dp),
                             style = RinloType.body.copy(textAlign = TextAlign.Center))
                     }
                 }

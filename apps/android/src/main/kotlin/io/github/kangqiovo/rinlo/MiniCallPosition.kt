@@ -9,6 +9,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
+import org.json.JSONObject
+
+/** Fractions of available travel in ten-thousandths. Never send display size or absolute pixels. */
+internal data class VideoWindowPlacement(val x: Int, val y: Int) {
+    init { require(x in 0..10_000 && y in 0..10_000) }
+
+    fun encode(): JSONObject = JSONObject().put("x", x).put("y", y)
+
+    companion object {
+        fun parse(value: JSONObject): VideoWindowPlacement {
+            require(value.length() == 2)
+            return VideoWindowPlacement(value.get("x") as Int, value.get("y") as Int)
+        }
+    }
+}
 
 /** Fractions of the available travel, measured from the physical top left of the safe area. */
 internal class MiniCallPosition private constructor(
@@ -33,6 +48,13 @@ internal class MiniCallPosition private constructor(
         if (preferences == null || saved == fraction) return
         saved = fraction
         preferences.edit().putFloat("x", saved.x).putFloat("y", saved.y).apply()
+    }
+
+    fun placement() = VideoWindowPlacement((saved.x * 10_000).roundToInt(), (saved.y * 10_000).roundToInt())
+
+    fun restore(value: VideoWindowPlacement) {
+        fraction = Offset(value.x / 10_000f, value.y / 10_000f)
+        save()
     }
 
     companion object {

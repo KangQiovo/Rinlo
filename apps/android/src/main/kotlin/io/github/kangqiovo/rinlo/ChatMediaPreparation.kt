@@ -4,7 +4,6 @@ import android.app.Application
 import android.net.Uri
 import io.github.kangqiovo.rinlo.chat.ChatFileDetails
 import io.github.kangqiovo.rinlo.chat.ChatMediaCompression
-import io.github.kangqiovo.rinlo.session.ChatFileLimit
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -13,6 +12,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+/** A large original can still stream through the attachment pipeline without a local transcode. */
+internal fun ChatFileDetails.canCompressForChat(): Boolean = when (compression) {
+    ChatMediaCompression.GIF -> (size ?: 0L) <= ChatImageWorkLimit
+    ChatMediaCompression.VIDEO -> (size ?: 0L) <= ChatVideoInputLimit
+    null -> false
+}
 
 internal class ChatMediaPreparation(private val app: Application) {
     private val gifCache = File(app.cacheDir, "rinlo-gif-compression")
@@ -59,8 +65,9 @@ internal class ChatMediaPreparation(private val app: Application) {
                                 currentCoroutineContext().ensureActive()
                                 val count = stream.read(buffer)
                                 if (count < 0) break
+                                if (count == 0) throw IOException("Empty GIF read")
                                 total += count
-                                if (total > ChatFileLimit) throw IOException("GIF exceeds the attachment limit")
+                                if (total > ChatImageWorkLimit) return@withContext null
                                 sink.write(buffer, 0, count)
                             }
                         } finally { buffer.fill(0) }
@@ -68,7 +75,7 @@ internal class ChatMediaPreparation(private val app: Application) {
                     temporary
                 }
             } ?: return null
-            val compressed = ChatGifOptimizer.optimize(file, gifCache, ChatFileLimit)?.also { output = it } ?: return null
+            val compressed = ChatGifOptimizer.optimize(file, gifCache, ChatImageWorkLimit)?.also { output = it } ?: return null
             val result = Variant(compressed, details.copy(size = compressed.length()))
             output = null
             return result

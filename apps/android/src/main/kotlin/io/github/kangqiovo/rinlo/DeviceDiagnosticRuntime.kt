@@ -295,6 +295,22 @@ internal fun rememberDeviceDiagnostics(
     val scope = runs.scope
     val manual = runs.current
     val bound = runs.owns(namespace)
+    val userId = namespace?.let(model::readyOwner)?.identity?.userId
+    val feedback = remember(userId) { userId?.let { DiagnosticFeedback(context, it) } }
+    val deadline = feedback?.deadline
+    var feedbackSeconds by remember(feedback, active, deadline) {
+        mutableStateOf((((feedback?.remainingMillis() ?: 0L) + 999L) / 1_000L).toInt())
+    }
+    LaunchedEffect(feedback, active, deadline) {
+        if (active && feedback != null) {
+            while (true) {
+                val left = feedback.remainingMillis()
+                feedbackSeconds = ((left + 999L) / 1_000L).toInt()
+                if (left == 0L) break
+                delay((left - 1) % 1_000L + 1L)
+            }
+        }
+    }
     val admin = bound && runs.administrator && namespace != null
     val canMeasure = rememberAvailable(active && bound, measureBudget, manual.measuring)
     val canConnect = rememberAvailable(active, routeBudget, manual.routeBusy)
@@ -377,11 +393,12 @@ internal fun rememberDeviceDiagnostics(
                 true
             }
         },
-        onFeedback = if (namespace == null) null else { message ->
-            diagnosticRead {
+        feedbackWaitSeconds = feedbackSeconds,
+        onFeedback = if (namespace == null || feedback == null) null else { message ->
+            feedback.submit {
+                check(model.readyOwner(namespace)?.identity?.userId == userId)
                 model.withDiagnosticSession(namespace) { it.submitDeviceFeedback(message) }
-                true
-            } == true
+            }
         },
     )
 }

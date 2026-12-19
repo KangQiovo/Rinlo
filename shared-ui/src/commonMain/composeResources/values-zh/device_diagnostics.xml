@@ -34,6 +34,7 @@
     <string name="diag_native">原生焦段</string>
     <string name="diag_zoom">变焦范围</string>
     <string name="diag_feedback">意见反馈</string>
+    <string name="diag_feedback_wait">%1$s 后可再次提交反馈</string>
     <string name="diag_message">描述问题或建议</string>
     <string name="diag_submit">提交</string>
     <string name="diag_sending">提交中…</string>

@@ -26,7 +26,10 @@ private const val ReadCachedTimelineKeys = """
 """
 
 internal class LocalChatHistory(private val sdk: MatrixClient) {
+    /** The scanner requests one extra key only to detect continuation. Do not decode its
+     * body inside this transaction: it is the first row of the next batch. */
     suspend fun loadBatch(roomId: RoomId, after: String?, limit: Int): List<Pair<String, TimelineEvent?>> {
+        require(limit > 1)
         val database = sdk.di.get<TrixnityRoomDatabase>()
         val eventIds = database.useReaderConnection { connection ->
             connection.usePrepared(ReadCachedTimelineKeys) { statement ->
@@ -38,7 +41,9 @@ internal class LocalChatHistory(private val sdk: MatrixClient) {
         }
         val events = sdk.di.get<TimelineEventRepository>()
         return sdk.di.get<StoreTransactionManager>().readTransaction {
-            eventIds.map { id -> id to events.get(TimelineEventKey(EventId(id), roomId)) }
+            eventIds.mapIndexed { index, id ->
+                id to if (index == limit - 1) null else events.get(TimelineEventKey(EventId(id), roomId))
+            }
         }
     }
 }
@@ -58,8 +63,12 @@ internal fun <T : Any> scanLocalChatHistory(
     var examined = 0
     while (true) {
         currentCoroutineContext().ensureActive()
-        val batch = readBatch(cursor, LocalChatHistoryBatchSize + 1)
-        for ((id, event) in batch.take(LocalChatHistoryBatchSize)) {
+        // A dense query can fill a page on the first read. Keep sparse scans batched
+        // even when they only need one more match.
+        val count = if (examined == 0) LocalChatHistoryResultLimit
+            else minOf(LocalChatHistoryBatchSize, LocalChatHistoryWorkLimit - examined)
+        val batch = readBatch(cursor, count + 1)
+        for ((id, event) in batch.take(count)) {
             currentCoroutineContext().ensureActive()
             cursor = id
             examined++

@@ -1,0 +1,12 @@
+<resources>
+    <string name="inbox_search_hint">Search chats and messages</string>
+    <string name="inbox_search_title">Search all chat history</string>
+    <string name="inbox_search_progress">Searching… %1$s matches so far</string>
+    <string name="inbox_search_count">%1$s matching messages</string>
+    <string name="inbox_search_retry">%1$s chats incomplete · Retry</string>
+    <string name="before_join_title">Before you joined</string>
+    <string name="before_join_explain">Read-only copies provided by a group owner or admin. Names and times are from the shared history.</string>
+    <string name="before_join_empty">No earlier messages available</string>
+    <string name="before_join_unavailable">Could not retrieve earlier messages. Retry when an owner or admin is online with a compatible app.</string>
+    <string name="before_join_partial">Some earlier messages could not be shared.</string>
+</resources>

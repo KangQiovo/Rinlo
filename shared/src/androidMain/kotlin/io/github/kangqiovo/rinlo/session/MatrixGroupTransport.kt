@@ -57,6 +57,7 @@ data class GroupPacket(
 }
 
 private const val GroupTransportType = "io.github.kangqiovo.rinlo.group_call.v1"
+private const val HistoryTransportType = "io.github.kangqiovo.rinlo.group_history.v1"
 internal const val DeviceMoveType = "io.github.kangqiovo.rinlo.call_move.v1"
 private const val Lifetime = 45_000L
 
@@ -106,9 +107,17 @@ internal class GroupDelivery(
     }
 }
 
-internal fun DecryptedOlmEventContainer.groupDelivery(self: UserId, moving: Boolean = false): GroupDelivery? {
+internal fun DecryptedOlmEventContainer.groupDelivery(
+    self: UserId, moving: Boolean = false, history: Boolean = false,
+): GroupDelivery? {
     val content = decrypted.content as? UnknownEventContent ?: return null
-    if (content.eventType != (if (moving) DeviceMoveType else GroupTransportType)) return null
+    val expected = when {
+        moving && history -> return null
+        moving -> DeviceMoveType
+        history -> HistoryTransportType
+        else -> GroupTransportType
+    }
+    if (content.eventType != expected) return null
     val sender = decrypted.sender
     if ((encrypted as? ToDeviceEvent<*>)?.sender != sender || (!moving && sender == self) || sender.domain != self.domain ||
         !sender.isValid || decrypted.recipient != self) return null
@@ -174,10 +183,12 @@ internal class MatrixGroupTransport(
     }
     private val pending = Channel<GroupDelivery>(96, BufferOverflow.DROP_OLDEST)
     private val transfers = Channel<GroupDelivery>(96, BufferOverflow.DROP_OLDEST)
+    private val history = Channel<GroupDelivery>(64, BufferOverflow.DROP_OLDEST)
     private val unsubscribe = client.di.get<OlmEventHandler>().subscribe { event ->
         if (!closed.get()) {
             event.groupDelivery(client.userId)?.let { pending.trySend(it) }
             event.groupDelivery(client.userId, moving = true)?.let { transfers.trySend(it) }
+            event.groupDelivery(client.userId, history = true)?.let { history.trySend(it) }
         }
     }
 
@@ -194,6 +205,33 @@ internal class MatrixGroupTransport(
         store.getDeviceKeys(user).first().orEmpty().filter { (device, key) -> key.usableForGroup(user, device) }
 
     val incoming: Flow<GroupPacket> = pending.receiveAsFlow().mapNotNull(::verified)
+
+    // No group timeline event, push hint or call signal. The original Olm device proof
+    // stays attached to the request until the answer has been encrypted for that device.
+    val historyIncoming = history.receiveAsFlow().mapNotNull { it.takeIf { item -> verified(item) != null } }
+
+    suspend fun sendHistory(
+        room: String, user: UserId, payload: String, replyTo: GroupDelivery? = null,
+        authorize: suspend () -> Boolean,
+    ): Boolean = guarded(12_000L) {
+        if (joined(room)?.admitsGroupPeer(room, client.userId, user) != true) return@guarded false
+        val current = keys(user)
+        val devices = if (replyTo == null) current else {
+            val request = replyTo.packet
+            if (request.roomId != room || request.userId != user.full || !replyTo.matches(current[request.deviceId])) {
+                return@guarded false
+            }
+            current.filterKeys { it == request.deviceId }
+        }
+        if (devices.isEmpty() || !authorize()) return@guarded false
+        requireSilentSdkLogging()
+        clock.awaitFirstSample()
+        val now = clock.snapshot() ?: return@guarded false
+        val packet = groupCallContent(room, client.deviceId, payload, now.server)
+            ?.copy(eventType = HistoryTransportType) ?: return@guarded false
+        val selected = devices.mapKeys { user to it.key }
+        outgoing.withLock { user.full in sendPart(room, selected, packet) }
+    } == true
 
     private suspend fun verified(item: GroupDelivery): GroupPacket? =
         guarded(6_000L) {
@@ -271,6 +309,10 @@ internal class MatrixGroupTransport(
             sendPart(room, selected, content, move).keys == recipients.keys
         }
     } == true
+
+    /** Only a fast path for the exclusive reader. A later arrival gets its own sync wake. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun hasPendingInvitations(): Boolean = active() && !pending.isEmpty
 
     /** Only the exclusive wake/continuity owner uses this after an SDK batch. Do not
      * start another /sync or hold a one-shot worker open waiting for a future offer. */
@@ -377,6 +419,7 @@ internal class MatrixGroupTransport(
         unsubscribe()
         pending.cancel()
         transfers.cancel()
+        history.cancel()
         receipts.clear()
     }
 }

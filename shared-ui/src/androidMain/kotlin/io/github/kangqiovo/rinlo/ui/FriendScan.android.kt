@@ -117,7 +117,7 @@ internal actual fun FriendScanPage(
     LaunchedEffect(live) {
         if (!live) { torch = false; flashAvailable = false }
     }
-    ImmersivePageDialog(onDismissRequest = {
+    RinloPageDialog(onDismissRequest = {
         val uid = result
         when {
             mine -> onMyCode()

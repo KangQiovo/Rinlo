@@ -42,12 +42,15 @@ private const val OfficePartLimit = 768 * 1024
 private const val OfficePageLimit = 24
 private const val ArchiveEntryLimit = 500
 private val previewWorkers = Dispatchers.IO.limitedParallelism(2)
+private val MarkdownExtensions = setOf("md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "mdtxt", "mdtext")
 private val ImageExtensions = setOf("avif", "bmp", "heic", "heif", "jpeg", "jpg", "png", "webp")
 private val MediaExtensions = setOf("3gp", "aac", "flac", "m4a", "mkv", "mov", "mp3", "mp4", "ogg", "wav", "webm")
 
 internal suspend fun inspectFileFormat(file: File, name: String, mimeType: String): ChatFileFormat =
     withContext(previewWorkers) {
         val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val markdown = extension in MarkdownExtensions || mimeType.substringBefore(';').trim().lowercase(Locale.ROOT) in
+            setOf("text/markdown", "text/x-markdown", "application/markdown", "application/x-markdown")
         readPreview {
             when {
                 mimeType == "application/pdf" || extension == "pdf" ->
@@ -64,10 +67,10 @@ internal suspend fun inspectFileFormat(file: File, name: String, mimeType: Strin
                     previewOffice(file, extension)
                 extension in setOf("zip", "jar", "cbz") || mimeType == "application/zip" ->
                     previewArchive(file)
-                mimeType.startsWith("text/") || mimeType in setOf("application/json", "application/xml", "application/yaml") ||
-                    extension in setOf("txt", "csv", "tsv", "json", "xml", "md", "markdown", "mdown", "log", "yaml", "yml",
+                markdown || mimeType.startsWith("text/") || mimeType in setOf("application/json", "application/xml", "application/yaml") ||
+                    extension in setOf("txt", "csv", "tsv", "json", "xml", "log", "yaml", "yml",
                         "html", "rtf", "svg", "ini", "conf", "toml") ->
-                    previewText(file, extension in setOf("md", "markdown", "mdown") || mimeType == "text/markdown")
+                    previewText(file, markdown)
                 else -> ChatFileFormat(ChatFileFormat.Kind.External)
             }
         } ?: ChatFileFormat(ChatFileFormat.Kind.External)

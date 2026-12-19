@@ -1,0 +1,12 @@
+<resources>
+    <string name="inbox_search_hint">搜尋會話和聊天記錄</string>
+    <string name="inbox_search_title">搜尋全部聊天記錄</string>
+    <string name="inbox_search_progress">正在搜尋，已找到 %1$s 則</string>
+    <string name="inbox_search_count">共找到 %1$s 則記錄</string>
+    <string name="inbox_search_retry">有 %1$s 個會話未查完，點按重試</string>
+    <string name="before_join_title">入群前的聊天記錄</string>
+    <string name="before_join_explain">群主或管理員提供的唯讀副本，保留原發送人和發送時間。</string>
+    <string name="before_join_empty">暫無更早的聊天記錄</string>
+    <string name="before_join_unavailable">暫未收到記錄。請在群主或管理員使用支援此功能的版本上線後重試。</string>
+    <string name="before_join_partial">部分早期訊息暫時無法分享。</string>
+</resources>

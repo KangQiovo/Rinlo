@@ -114,6 +114,13 @@ internal fun Intent.previewEntry(login: Boolean): Uri? {
     return if (login) authorizationPage(raw) else messageWebPage(raw)
 }
 
+// Share the committed top-level page, never an address draft, a login redirect or a callback.
+internal fun Intent.externalPreviewPage(login: Boolean, currentPage: Uri): Uri? {
+    if (login) return previewEntry(login = true)
+    if (!allowedPreviewRequest(currentPage.toString(), login = false, mainFrame = true)) return null
+    return messageWebPage(currentPage.toString())
+}
+
 internal fun browserPageIntent(page: Uri, browser: String): Intent =
     Intent(Intent.ACTION_VIEW, page).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(browser)
         .addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)

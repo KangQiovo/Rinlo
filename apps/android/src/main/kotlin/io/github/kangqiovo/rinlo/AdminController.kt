@@ -10,6 +10,7 @@ import io.github.kangqiovo.rinlo.admin.AdminDebugPolicy
 import io.github.kangqiovo.rinlo.admin.AdminFailureKind
 import io.github.kangqiovo.rinlo.admin.AdminFeedback
 import io.github.kangqiovo.rinlo.admin.AdminFeedbackKind
+import io.github.kangqiovo.rinlo.admin.AdminInvite
 import io.github.kangqiovo.rinlo.admin.AdminCleanupScope
 import io.github.kangqiovo.rinlo.admin.AdminMoment
 import io.github.kangqiovo.rinlo.admin.AdminProbeResult
@@ -20,12 +21,14 @@ import io.github.kangqiovo.rinlo.admin.AppealStatus
 import io.github.kangqiovo.rinlo.admin.canReviewAppeal
 import io.github.kangqiovo.rinlo.admin.hasCurrentAppeal
 import io.github.kangqiovo.rinlo.admin.AdminReportFilter
+import io.github.kangqiovo.rinlo.admin.reportPageBoundaries
 import io.github.kangqiovo.rinlo.admin.AdminReportStatus
 import io.github.kangqiovo.rinlo.admin.AdminRoomCleanup
 import io.github.kangqiovo.rinlo.admin.AdminSection
 import io.github.kangqiovo.rinlo.admin.AdminService
 import io.github.kangqiovo.rinlo.admin.AdminState
 import io.github.kangqiovo.rinlo.admin.AdminUser
+import io.github.kangqiovo.rinlo.admin.AdminPage
 import io.github.kangqiovo.rinlo.chat.MemberFeatures
 import io.github.kangqiovo.rinlo.session.MatrixSessionFailure
 import io.github.kangqiovo.rinlo.session.RinloAdminApi
@@ -55,6 +58,7 @@ internal class AdminController(
         val search: String = "",
         val oldestFirst: Boolean = false,
         val accountFilter: AdminAccountFilter = AdminAccountFilter.ALL,
+        val reportBoundaries: List<Long> = emptyList(),
     )
 
     private val mutableState = MutableStateFlow(AdminState())
@@ -101,7 +105,7 @@ internal class AdminController(
         securityOperation = null
         query = PageRequest()
         detailRequest = null
-        mutableState.value = AdminState()
+        mutableState.update { AdminState(confirmationRevision = it.confirmationRevision + 1) }
         checkAccess()
     }
 
@@ -185,7 +189,11 @@ internal class AdminController(
         mutableState.update { it.copy(checking = true, failure = null) }
         checkJob = scope.launch {
             try {
-                val access = active.session.administer(identity) { it.access() }
+                // The small session probe has its own lane. A suspended page read must not
+                // delay a role revocation until its entire response has downloaded.
+                val access = withTimeoutOrNull(8_000L) {
+                    active.session.readAdminAppealAccess(identity)
+                } ?: throw AdminFailure(AdminFailureKind.UNAVAILABLE)
                 val id = access.userId
                 if (revision == accessRevision && isCurrent(active, identity)) {
                     if (!wasAdministrator(id)) badges.edit().putBoolean(adminBadgeKey(id), true).apply()
@@ -213,7 +221,9 @@ internal class AdminController(
              accountFilter: AdminAccountFilter = AdminAccountFilter.ALL) {
         if (mutableState.value.administratorId == null) return
         val request = PageRequest(section, page, search, oldestFirst,
-            if (section == AdminSection.USERS) accountFilter else AdminAccountFilter.ALL)
+            if (section == AdminSection.USERS) accountFilter else AdminAccountFilter.ALL,
+            if (section == AdminSection.REPORTS)
+                mutableState.value.reportPageBoundaries(query.reportBoundaries, page, search) else emptyList())
         if (request != query || mutableState.value.roomDetail != null) sectionRevision++
         detailRequest = null
         mutableState.update { current ->
@@ -236,25 +246,38 @@ internal class AdminController(
                 AdminSection.SERVICES -> change(services()) { state, catalog ->
                     state.copy(services = catalog, serviceResults = state.serviceResults.filterKeys { it in catalog })
                 }
-                AdminSection.USERS -> change(users(page, search, request.accountFilter)) { state, data -> state.copy(users = data) }
-                AdminSection.REGISTRATIONS -> change(registrations(page, oldestFirst)) { state, data -> state.copy(registrations = data) }
-                AdminSection.ROOMS -> change(rooms(page, search)) { state, data -> state.copy(rooms = data) }
-                AdminSection.INVITES -> change(invites(page)) { state, data -> state.copy(invites = data) }
+                AdminSection.USERS -> change(adminPage(page) { users(it, search, request.accountFilter) }) { state, data ->
+                    state.copy(users = data)
+                }
+                AdminSection.REGISTRATIONS -> change(adminPage(page) { registrations(it, oldestFirst) }) { state, data ->
+                    state.copy(registrations = data)
+                }
+                AdminSection.ROOMS -> change(adminPage(page) { rooms(it, search) }) { state, data -> state.copy(rooms = data) }
+                AdminSection.INVITES -> change(adminPage(page) { invites(it) }) { state, data ->
+                    state.withInvites(data, System.currentTimeMillis())
+                }
                 AdminSection.REPORTS -> {
                     val filter = AdminReportFilter.parse(search)
-                    change(reports(page, filter.status, filter.roomId, filter.eventId)) { state, data -> state.copy(reports = data) }
+                    val current = adminPage(page) { target ->
+                        val before = if (target == 1) null else request.reportBoundaries.lastOrNull()
+                        reports(target, filter.status, filter.roomId, filter.eventId, before)
+                    }
+                    change(current) { state, data -> state.copy(reports = data) }
                 }
                 AdminSection.APPEALS -> {
                     val status = AppealStatus.fromSearch(search)
-                    val queue = appeals(page, status)
-                    val current = if (page > 1 && queue.page.items.isEmpty()) appeals(1, status) else queue
+                    val current = adminPageResult(page, { it.page }) { appeals(it, status) }
                     change(current) { state, data -> state.withAppealSnapshot(data.pendingCount).copy(appeals = data.page) }
                 }
-                AdminSection.RECALLS -> change(recalls(page, search)) { state, data -> state.copy(recalls = data) }
-                AdminSection.INCIDENTS -> change(incidents(page)) { state, data -> state.copy(incidents = data) }
-                AdminSection.DIAGNOSTICS -> change(diagnostics(page, search)) { state, data -> state.copy(diagnostics = data) }
-                AdminSection.ANNOUNCEMENTS -> change(announcements(page)) { state, data -> state.copy(announcements = data) }
-                AdminSection.MOMENTS -> change(moments(page)) { state, data -> state.copy(moments = data) }
+                AdminSection.RECALLS -> change(adminPage(page) { recalls(it, search) }) { state, data -> state.copy(recalls = data) }
+                AdminSection.INCIDENTS -> change(adminPage(page) { incidents(it) }) { state, data -> state.copy(incidents = data) }
+                AdminSection.DIAGNOSTICS -> change(adminPageResult(page, { it.page }) { diagnostics(it, search) }) { state, data ->
+                    state.copy(diagnostics = data)
+                }
+                AdminSection.ANNOUNCEMENTS -> change(adminPage(page) { announcements(it) }) { state, data ->
+                    state.copy(announcements = data)
+                }
+                AdminSection.MOMENTS -> change(adminPage(page) { moments(it) }) { state, data -> state.copy(moments = data) }
             }
         }
     }
@@ -262,6 +285,7 @@ internal class AdminController(
     fun refresh() = with(query) { load(section, page, search, oldestFirst, accountFilter) }
 
     private fun AdminState.withoutResults() = AdminState(
+        confirmationRevision = confirmationRevision,
         administratorId = administratorId, checking = checking, mutating = mutating,
         approvalMode = approvalMode, approverId = approverId, waiting = waiting,
         pendingAppeals = pendingAppeals,
@@ -610,14 +634,52 @@ internal class AdminController(
         mutate(AdminSection.USERS) { this.markTest(userId, test) }
     }
 
-    fun createInvite(hours: Int) = runWrite(AdminSection.INVITES) {
-        change(this.createInvite(hours)) { state, data ->
-            state.copy(issuedInvite = data.takeIf { state.section == AdminSection.INVITES },
-                feedback = AdminFeedback(AdminFeedbackKind.INVITE_CREATED))
+    fun pauseConfirmations() {
+        // A pause and resume can be delivered before Compose sees a background frame.
+        discardCleanupPreview()
+        mutableState.update {
+            if (it.administratorId == null) it
+            else it.copy(confirmationRevision = it.confirmationRevision + 1, issuedInvite = null)
         }
     }
 
-    fun revokeInvite(id: String) = mutate(AdminSection.INVITES) { this.revokeInvite(id) }
+    fun createInvite(hours: Int) {
+        val revision = mutableState.value.confirmationRevision
+        runWrite(AdminSection.INVITES) {
+            change(this.createInvite(hours)) { state, data ->
+                state.copy(invites = null, issuedInvite = data.takeIf {
+                    state.section == AdminSection.INVITES && state.confirmationRevision == revision
+                }, feedback = AdminFeedback(AdminFeedbackKind.INVITE_CREATED))
+            }
+        }
+    }
+
+    fun revokeInvite(id: String) = runWrite(AdminSection.INVITES) {
+        change(this.revokeInvite(id)) { state, receipt ->
+            state.copy(feedback = receipt, issuedInvite = state.issuedInvite?.takeUnless { it.invite.id == id })
+        }
+    }
+
+    // A separate, cancellable read keeps the draft, page and preview in the announcements section.
+    suspend fun announcementRecipients(page: Int, search: String): AdminPage<AdminUser>? {
+        val active = owner ?: return null
+        val identity = ownerIdentity ?: return null
+        val revision = sectionRevision
+        fun current() = revision == sectionRevision && isCurrent(active, identity) &&
+            mutableState.value.let { it.administratorId == identity.userId && it.section == AdminSection.ANNOUNCEMENTS }
+        if (!current()) return null
+        return try {
+            active.session.administer(identity) { it.announcementRecipients(page, search) }.takeIf { current() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            val kind = failure.adminFailureKind()
+            if (current() && (kind == AdminFailureKind.UNAUTHENTICATED || kind == AdminFailureKind.FORBIDDEN)) {
+                showFailure(active, identity, kind, revision)
+            }
+            null
+        }
+    }
 
     fun previewAnnouncement(draft: AdminAnnouncementDraft) = runWrite(null) {
         change(this.previewAnnouncement(draft)) { state, data ->
@@ -626,10 +688,27 @@ internal class AdminController(
     }
 
     fun saveAnnouncement(draft: AdminAnnouncementDraft, id: String? = null, revision: Long? = null) =
-        mutate(AdminSection.ANNOUNCEMENTS) { this.saveAnnouncement(draft, id, revision) }
+        mutate(AdminSection.ANNOUNCEMENTS) {
+            val current = mutableState.value
+            // A changed destination or audience needs its own confirmed server preview.
+            if (draft.isBanner && current.announcementPreview?.draft != draft) {
+                throw AdminFailure(AdminFailureKind.CONFLICT)
+            }
+            val previousText = id?.let { editedId ->
+                current.announcements?.items?.singleOrNull {
+                    it.id == editedId && it.revision == revision
+                }?.draft?.newYearText ?: throw AdminFailure(AdminFailureKind.CONFLICT)
+            }
+            this.saveAnnouncement(draft, id, revision, previousText)
+        }
 
     fun withdrawAnnouncement(id: String, revision: Long) =
-        mutate(AdminSection.ANNOUNCEMENTS) { this.withdrawAnnouncement(id, revision) }
+        mutate(AdminSection.ANNOUNCEMENTS) {
+            if (mutableState.value.announcements?.items?.any { it.id == id && it.revision == revision } != true) {
+                throw AdminFailure(AdminFailureKind.CONFLICT)
+            }
+            this.withdrawAnnouncement(id, revision)
+        }
 
     fun deleteMoment(post: AdminMoment, confirmation: String) {
         if (!state.value.canDeleteMoment(post) || confirmation != post.postId) return
@@ -667,6 +746,11 @@ internal class AdminController(
                 if (isCurrent(active, identity) && revision == readRevision) {
                     applyResult(identity, result)
                     val shown = mutableState.value
+                    // A concurrent decision may have emptied the last page. Future refreshes
+                    // must use the page we actually showed, including after a successful write.
+                    if (pageRequest && shown.section == query.section && shown.displayedPage?.page == 1 && query.page > 1) {
+                        query = query.copy(page = 1, reportBoundaries = emptyList())
+                    }
                     if (pageRequest && shown.administratorId == identity.userId && shown.section == AdminSection.APPEALS &&
                         shown.appeals?.page == 1 && AppealStatus.fromSearch(shown.userSearch) == AppealStatus.PENDING
                     ) shown.pendingAppeals?.let {
@@ -754,7 +838,15 @@ internal class AdminController(
                     afterConfirmed(active)
                     if (revision == sectionRevision) {
                         applyResult(identity, result)
-                        if (refreshSection != null && reload) refresh()
+                        if (refreshSection != null && reload) {
+                            // The new code is only returned once. Refresh the newest page
+                            // without clearing the receipt as a normal page change would.
+                            if (refreshSection == AdminSection.INVITES &&
+                                mutableState.value.feedback?.kind == AdminFeedbackKind.INVITE_CREATED) {
+                                query = query.copy(page = 1)
+                            }
+                            refresh()
+                        }
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -811,7 +903,7 @@ internal class AdminController(
         writeJob?.cancel()
         query = PageRequest()
         detailRequest = null
-        mutableState.value = AdminState(failure = failure)
+        mutableState.update { AdminState(failure = failure, confirmationRevision = it.confirmationRevision + 1) }
     }
 
     private fun isCurrent(active: LoginSessionOwner, identity: SessionIdentity) =
@@ -876,6 +968,29 @@ internal suspend fun probeAdminServices(
     }
     return null
 }
+
+// A server may return an empty page after another admin changes the filtered set.
+// Go directly to the first page once. Transport failures must stay failures.
+internal suspend fun <T> adminPageResult(
+    requested: Int, pageOf: (T) -> AdminPage<*>, fetch: suspend (Int) -> T,
+): T {
+    val result = fetch(requested)
+    if (requested <= 1 || pageOf(result).items.isNotEmpty()) return result
+    currentCoroutineContext().ensureActive()
+    return fetch(1)
+}
+
+private suspend fun <T> adminPage(page: Int, fetch: suspend (Int) -> AdminPage<T>) =
+    adminPageResult(page, { it }, fetch)
+
+internal fun AdminState.withInvites(
+    page: AdminPage<AdminInvite>, now: Long,
+): AdminState = copy(
+    invites = page,
+    issuedInvite = issuedInvite?.takeIf { issued ->
+        issued.invite.expiresAt > now && page.items.none { it.id == issued.invite.id && it != issued.invite }
+    },
+)
 
 private typealias AdminChange = (AdminState) -> AdminState
 

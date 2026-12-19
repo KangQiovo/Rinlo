@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,6 +17,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
@@ -33,6 +36,9 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.More
@@ -64,7 +70,7 @@ internal actual fun CoverEditButton(enabled: Boolean, onClick: () -> Unit) {
 internal actual fun CoverMenuButton(enabled: Boolean, onReplace: () -> Unit, onRemove: () -> Unit) {
     TopBarMenuButton(enabled, stringResource(Res.string.moments_banner_menu),
         stringResource(Res.string.moments_banner_replace), SettingsIcon.EDIT, onReplace,
-        stringResource(Res.string.moments_banner_remove), SettingsIcon.RESET, onRemove, destructive = true)
+        stringResource(Res.string.moments_banner_remove), SettingsIcon.DELETE, onRemove, destructive = true)
 }
 
 @Composable
@@ -75,11 +81,14 @@ private fun TopBarMenuButton(
     destructive: Boolean = false,
 ) {
     var open by remember(active) { mutableStateOf(false) }
+    var anchor by remember { mutableStateOf(Rect.Zero) }
+    val backdrop = LocalPageBackdrop.current
+    val colors = LocalRinloColors.current
     val symbol: @Composable () -> Unit = {
         Icon(
             painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
             contentDescription = label,
-            tint = LocalRinloColors.current.content,
+            tint = colors.content.copy(alpha = if (active) 1f else .45f),
         )
     }
     fun select(action: () -> Unit) {
@@ -87,25 +96,35 @@ private fun TopBarMenuButton(
         open = false
         action()
     }
-    Box {
+    val base = if (maxOf(first.length, second.length) > 8) 224 else 176
+    val menuWidth = (base * LocalDensity.current.fontScale).coerceIn(176f, 288f).dp
+    val rows: @Composable () -> Unit = {
+        SettingsRow(first, icon = firstIcon, showArrow = false, onClick = { select(firstAction) })
+        SettingsRow(second, icon = secondIcon, destructive = destructive,
+            showArrow = false, onClick = { select(secondAction) })
+    }
+    Box(Modifier.onGloballyPositioned { anchor = it.boundsInWindow() }) {
         val click = { open = active && !open }
-        if (LocalPageBackdrop.current != null) GlassIconButton(onClick = click) { symbol() }
-        else IconButton(onClick = click, minWidth = 48.dp, minHeight = 48.dp) { symbol() }
-        WindowListPopup(
-            show = open,
-            alignment = PopupPositionProvider.Align.End,
-            minWidth = 168.dp,
-            onDismissRequest = { open = false },
-        ) {
-            // ListPopupColumn reserves extra room for a scrolling list. This
-            // menu is exactly two rows, measured at their actual text height.
-            val base = if (maxOf(first.length, second.length) > 8) 224 else 176
-            val menuWidth = (base * LocalDensity.current.fontScale).coerceIn(176f, 288f).dp
-            Column(Modifier.width(menuWidth).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
-                SettingsRow(first, icon = firstIcon,
-                    showArrow = false, onClick = { select(firstAction) })
-                SettingsRow(second, icon = secondIcon, destructive = destructive,
-                    showArrow = false, onClick = { select(secondAction) })
+        if (backdrop != null) {
+            GlassIconButton(onClick = click) { symbol() }
+            val glass = LocalRinloAppearance.current.glass
+            GlassPopup(
+                show = open, onDismissRequest = { open = false },
+                anchorBounds = anchor, backdrop = backdrop, sizing = GlassPopupSizing(minWidth = menuWidth),
+                visuals = GlassPopupDefaults.visuals(
+                    material = glass.material(GlassPopupDefaults.material(), colors.panel),
+                    stroke = glass.stroke(GlassPopupDefaults.stroke()),
+                ),
+            ) { rows() }
+        } else {
+            IconButton(onClick = click, minWidth = 48.dp, minHeight = 48.dp) { symbol() }
+            WindowListPopup(
+                show = open, onDismissRequest = { open = false },
+                alignment = PopupPositionProvider.Align.End, minWidth = 168.dp,
+            ) {
+                Column(Modifier.width(menuWidth).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+                    rows()
+                }
             }
         }
     }

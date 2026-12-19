@@ -63,7 +63,7 @@ internal object AdminAppealNotices {
     fun clear(context: Context) {
         generation++
         receipt(context).edit().clear().apply()
-        manager(context).cancel(ID)
+        SubmittedNotices.cancel(manager(context), ID)
     }
 
     @Synchronized
@@ -98,7 +98,7 @@ internal object AdminAppealNotices {
         generation++
         state.edit().putString("owner", key).putLong("count", count).putLong("high", maxOf(high, revision ?: 0))
             .remove("tap").apply()
-        manager(context).cancel(ID)
+        SubmittedNotices.cancel(manager(context), ID)
     }
 
     suspend fun refresh(
@@ -194,12 +194,13 @@ internal object AdminAppealNotices {
         val pending = PendingIntent.getActivity(context, ID, tap,
             PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE)
         val notice = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_rinlo_notice)
+            .setGroup("rinlo.admin-appeals")
             .setContentTitle(title).setContentText(summary).setNumber(count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
             .setContentIntent(pending).setAutoCancel(true).setOnlyAlertOnce(!arrival)
             .setCategory(Notification.CATEGORY_STATUS).setVisibility(Notification.VISIBILITY_SECRET)
             .addExtras(Bundle().apply { putBoolean(NoticeCountOnly, true) }).build()
         try {
-            manager.notify(ID, notice)
+            SubmittedNotices.post(manager, null, ID, notice)
         } catch (_: SecurityException) {
             pending.cancel()
             return // Permission changed after the channel and app checks.

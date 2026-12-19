@@ -1,5 +1,11 @@
 package io.github.kangqiovo.rinlo.admin
 
+import io.github.kangqiovo.rinlo.session.MaxAnnouncementBytes
+import io.github.kangqiovo.rinlo.session.DefaultFireworkText
+import io.github.kangqiovo.rinlo.session.validBannerSubtitle
+import io.github.kangqiovo.rinlo.session.validBannerTitle
+import io.github.kangqiovo.rinlo.session.validBannerUrl
+import io.github.kangqiovo.rinlo.session.validFireworkText
 import kotlin.time.TimeSource
 
 enum class AdminSection { OVERVIEW, APPROVALS, SERVICES, USERS, REGISTRATIONS, REPORTS, APPEALS, ROOMS, INVITES, RECALLS, ANNOUNCEMENTS, MOMENTS, INCIDENTS, DEBUG_POLICY, DIAGNOSTICS }
@@ -8,12 +14,30 @@ enum class AdminIncidentSource(val wireName: String, val metric: Boolean = false
     OVERVIEW("overview"), USERS("users"), REGISTRATIONS("new-users"), ROOMS("rooms"),
     INVITES("invites"), RECALLS("message-recalls"), REPORTS("message-reports"), ANNOUNCEMENTS("announcements"),
     STORAGE("storage", true), MEMORY("memory", true), MOMENTS_MEDIA("moments-media", true), WEB_PUSH("web-push", true),
+    WEB_LOGIN("login"), MEMBER_LOGIN("member"), FCM("fcm"),
 }
 
-data class AdminIncident(val id: Long, val occurredAt: Long, val source: AdminIncidentSource, val status: Long?) {
+enum class AdminIncidentReason(val wireName: String, val delivery: Boolean = false) {
+    CREDENTIALS("credentials"), DENIED("denied"), ROLE("role"), ORIGIN("origin"), FACTOR("factor"),
+    TRUSTED("trusted"), RESTRICTED("restricted"), LIMITED("limited"), SERVICE("service"), REQUEST("request"),
+    UNREGISTERED("unregistered", true), RETRY("retry", true), CONFIGURATION("configuration-error", true),
+}
+
+enum class AdminIncidentCoverage { LEGACY, ALL, GATEWAY_UNAVAILABLE }
+
+data class AdminIncident(
+    val id: Long, val occurredAt: Long, val source: AdminIncidentSource, val status: Long?,
+    val reason: AdminIncidentReason? = null,
+) {
     init {
         require(id > 0 && occurredAt in 1L..8_640_000_000_000_000L)
-        require(if (source.metric) status == null else status != null && status in 400L..599L)
+        when (source) {
+            AdminIncidentSource.WEB_LOGIN, AdminIncidentSource.MEMBER_LOGIN -> require(reason?.delivery == false)
+            AdminIncidentSource.FCM -> require(reason?.delivery == true)
+            else -> require(reason == null)
+        }
+        require(if (source.metric || source == AdminIncidentSource.FCM) status == null
+                else status != null && status in 400L..599L)
     }
 }
 
@@ -22,7 +46,8 @@ enum class AdminFailureKind {
     NO_VERIFIED_EMAIL, RESET_EMAIL_UNCONFIRMED, APPROVAL_EXPIRED, APPROVAL_REJECTED,
 }
 
-class AdminFailure(val kind: AdminFailureKind) : IllegalStateException("Rinlo administration: ${kind.name}")
+class AdminFailure(val kind: AdminFailureKind, internal val httpStatus: Int? = null) :
+    IllegalStateException("Rinlo administration: ${kind.name}")
 
 enum class AdminApprovalMode { SELF, DELEGATED, UNAVAILABLE }
 
@@ -80,6 +105,7 @@ data class AdminProbeResult(
 ) {
     init {
         require(checkedAt in 1L..8_640_000_000_000_000L && detail.isProbeText(120))
+        require(status != AdminProbeStatus.OK || elapsedMs != null)
         require(elapsedMs == null || elapsedMs >= 0 && status != AdminProbeStatus.DISABLED)
         require(failure == null || status == AdminProbeStatus.UNAVAILABLE && elapsedMs == null && detail.isEmpty())
     }
@@ -96,7 +122,12 @@ private val invalidFeatureReason = Regex("""[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]""")
 fun validFeatureReason(value: String): Boolean =
     value.length - value.count { it.isLowSurrogate() } <= 200 && !invalidFeatureReason.containsMatchIn(value)
 
-const val MaxFeatureMinutes = 3650 * 24 * 60
+// The admin API uses fixed 365-day years, independent of calendar and time zone.
+const val AdminYearSeconds = 365 * 24 * 60 * 60
+const val MaxAdminYears = 10
+const val MaxAdminDurationSeconds = MaxAdminYears * AdminYearSeconds
+const val MaxFeatureMinutes = MaxAdminDurationSeconds / 60
+private const val AdminWindowMillis = MaxAdminDurationSeconds * 1_000L
 
 /** Global Android Debug availability, with compare-and-swap revision. */
 data class AdminDebugPolicy(val disabled: Boolean, val message: String, val revision: Long) {
@@ -121,6 +152,7 @@ data class AdminPage<T>(
     val items: List<T>, val page: Int, val hasNext: Boolean, val total: Long?,
     val serverClock: AdminServerClock? = null,
     val loginReview: AdminLoginReview? = null,
+    val incidentCoverage: AdminIncidentCoverage? = null,
 )
 
 /** Announcement dates are server instants. A wall clock change must not reschedule a draft. */
@@ -389,6 +421,18 @@ class AdminReportFilter(val status: String, val roomId: String? = null, val even
 
 typealias AdminReportReason = io.github.kangqiovo.rinlo.chat.ReportCategory
 
+/** The values are the bottom IDs actually seen on the pages preceding this one. */
+fun AdminState.reportPageBoundaries(previous: List<Long>, page: Int, search: String): List<Long> {
+    if (page <= 1 || section != AdminSection.REPORTS || userSearch != search || administratorId == null) {
+        return emptyList()
+    }
+    // Retain the same starting point on retry even if a failed read cleared the cards.
+    if (page - 1 <= previous.size) return previous.take(page - 1)
+    val shown = reports ?: return emptyList()
+    if (shown.page != page - 1 || shown.page != previous.size + 1 || !shown.hasNext) return emptyList()
+    return previous + (shown.items.lastOrNull()?.id ?: return emptyList())
+}
+
 // Metadata only. Do not log this object or serialize it into saved navigation state.
 class AdminReport(
     val id: Long,
@@ -429,24 +473,62 @@ data class AdminAnnouncementDraft(
     val startAt: Long,
     val endAt: Long,
     val closeAfter: Long? = null,
+    val isHtml: Boolean = false,
+    val newYear2027: Boolean = false,
+    val notifyAt: Long? = null,
+    // Null is a deliberate broadcast. An empty selection must never become a broadcast.
+    val recipients: Set<String>? = null,
+    val newYearSeconds: Int = 20,
+    val displayMode: String = "dialog",
+    val pageSeconds: Int = 15,
+    val pageOpacity: Int = 100,
+    val newYearText: String = DefaultFireworkText,
+    val bannerSubtitle: String = "",
+    val bannerAction: String = "none",
+    val bannerUrl: String = "",
 ) {
-    /** Mirrors announcements._editable, including its UTF-8 byte and 366-day limits. */
-    fun issue(now: Long? = null): AdminDraftIssue? = when {
-        title.length > 240 || title.length - title.count { it.isLowSurrogate() } > 120 ||
-            title.any { it < ' ' || it == '\u007f' } || utf8Size(title) == null -> AdminDraftIssue.TITLE
-        markdown.isBlank() || markdown.length > 6_000 || markdown.any {
-            it == '\u007f' || (it < ' ' && it != '\n' && it != '\r' && it != '\t')
-        } || utf8Size(markdown) !in 1..6_000 -> AdminDraftIssue.MARKDOWN
+    val isBanner get() = displayMode == "banner"
+    val hasArticle get() = !isBanner || bannerAction == "activity"
+
+    /** The lead time and duration each have their own window, matching announcements._editable. */
+    fun issue(now: Long? = null): AdminDraftIssue? =
+        if (hasArticle && !validAnnouncementBody(markdown)) AdminDraftIssue.MARKDOWN else settingsIssue(now)
+
+    /** The editor can reuse a validated body when only times or recipients change. */
+    fun settingsIssue(now: Long? = null): AdminDraftIssue? = when {
+        isBanner && !validBannerTitle(title) -> AdminDraftIssue.TITLE
+        !isBanner && (title.length > 240 || title.length - title.count { it.isLowSurrogate() } > 120 ||
+            title.any(Char::isISOControl) || utf8Size(title) == null) -> AdminDraftIssue.TITLE
+        isBanner && !validBannerSubtitle(bannerSubtitle) -> AdminDraftIssue.BANNER_SUBTITLE
+        isBanner && bannerAction != "none" && bannerAction != "activity" && bannerAction != "url" -> AdminDraftIssue.DISPLAY
+        isBanner && (if (bannerAction == "url") !validBannerUrl(bannerUrl) else bannerUrl.isNotEmpty()) ->
+            AdminDraftIssue.BANNER_URL
+        isBanner && (closeAfter != null || notifyAt != null || newYear2027 || pageSeconds != 15 ||
+            pageOpacity != 100 || newYearSeconds != 20 || newYearText != DefaultFireworkText || !hasArticle && isHtml) ->
+            AdminDraftIssue.DISPLAY
+        !isBanner && (bannerSubtitle.isNotEmpty() || bannerAction != "none" || bannerUrl.isNotEmpty()) -> AdminDraftIssue.DISPLAY
         startAt < 0 || (now != null && startAt > now + AdminWindowMillis) -> AdminDraftIssue.START
         endAt <= startAt || endAt - startAt > AdminWindowMillis || (now != null && endAt <= now) -> AdminDraftIssue.END
+        !isBanner && displayMode != "dialog" && displayMode != "page" -> AdminDraftIssue.DISPLAY
+        displayMode == "page" && pageSeconds !in 1..300 -> AdminDraftIssue.PAGE_SECONDS
+        displayMode == "page" && pageOpacity !in 10..100 -> AdminDraftIssue.PAGE_OPACITY
         closeAfter != null && closeAfter !in startAt..endAt -> AdminDraftIssue.CLOSE
+        displayMode == "page" && closeAfter != null && closeAfter - startAt > pageSeconds * 1_000L -> AdminDraftIssue.CLOSE
+        newYear2027 && (newYearSeconds !in 1..300 || !validFireworkText(newYearText)) -> AdminDraftIssue.EFFECT
+        notifyAt != null && notifyAt !in startAt until endAt -> AdminDraftIssue.NOTIFY
+        recipients != null && (recipients.isEmpty() || recipients.any { it.isBlank() }) -> AdminDraftIssue.RECIPIENTS
         else -> null
     }
 }
 
-enum class AdminDraftIssue { TITLE, MARKDOWN, START, END, CLOSE }
+fun validAnnouncementBody(text: String): Boolean = text.length in 1..MaxAnnouncementBytes &&
+    text.isNotBlank() && text.none { it.isISOControl() && it !in "\t\r\n" } &&
+    utf8Size(text) in 1..MaxAnnouncementBytes
 
-private const val AdminWindowMillis = 366L * 86_400_000L
+enum class AdminDraftIssue {
+    TITLE, MARKDOWN, START, END, CLOSE, NOTIFY, RECIPIENTS, EFFECT, DISPLAY, PAGE_SECONDS, PAGE_OPACITY,
+    BANNER_SUBTITLE, BANNER_URL,
+}
 
 private fun utf8Size(text: String): Int? = try {
     text.encodeToByteArray(throwOnInvalidSequence = true).size
@@ -519,8 +601,27 @@ data class AdminState(
     val pendingAppealRevision: Long? = null,
     val backupStatusDelayed: Boolean = false,
     val diagnostics: AdminDiagnostics? = null,
+    // Compose may coalesce pause and resume. Never reuse a confirmation across those events.
+    val confirmationRevision: Long = 0L,
 ) {
     val busy: Boolean get() = checking || loading || mutating || probing != null || waiting != null
+
+    /** The pager and subsequent refreshes must agree even if the last row just disappeared. */
+    val displayedPage: AdminPage<*>?
+        get() = when (section) {
+            AdminSection.OVERVIEW, AdminSection.SERVICES, AdminSection.APPROVALS, AdminSection.DEBUG_POLICY -> null
+            AdminSection.USERS -> users
+            AdminSection.REGISTRATIONS -> registrations
+            AdminSection.ROOMS -> rooms
+            AdminSection.INVITES -> invites
+            AdminSection.REPORTS -> reports
+            AdminSection.APPEALS -> appeals
+            AdminSection.RECALLS -> recalls
+            AdminSection.INCIDENTS -> incidents
+            AdminSection.DIAGNOSTICS -> diagnostics?.page
+            AdminSection.ANNOUNCEMENTS -> announcements
+            AdminSection.MOMENTS -> moments
+        }
 
     fun canResolveReport(report: AdminReport, decision: AdminReportStatus): Boolean =
         section == AdminSection.REPORTS && administratorId != null && !busy && failure == null &&

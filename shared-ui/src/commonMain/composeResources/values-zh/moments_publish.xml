@@ -1,4 +1,8 @@
 <resources>
+    <string name="mp_damaged">这份本机草稿可能已损坏。可以重试，或丢弃后重新编辑。若之前已点过发布，请先到个人主页确认是否已发出。</string>
+    <string name="mp_saved_repost">转发草稿 · 原动态 #%1$s</string>
+    <string name="mp_discard_question">放弃这条草稿？</string>
+    <string name="mp_discard_local">仅删除本机的这条草稿。已经发出的动态仍会保留。</string>
     <string name="mp_preparing">正在准备素材</string>
     <string name="mp_uploading">正在上传</string>
     <string name="mp_processing">正在优化视频</string>
@@ -8,9 +12,18 @@
     <string name="mp_edit">返回草稿</string>
     <string name="mp_stop">取消发布</string>
     <string name="mp_keep_question">保留这条动态的草稿？</string>
-    <string name="mp_transfer_paused">上传已暂停。保留后可在本次登录期间继续编辑。按返回键可继续发布。</string>
-    <string name="mp_exit_editor">保留后可在本次登录期间继续编辑。按返回键可回到编辑页面。</string>
+    <string name="mp_transfer_paused">上传已暂停。可将草稿保存在这台设备上，或按返回键继续发布。</string>
+    <string name="mp_exit_editor">草稿将保存在这台设备上。按返回键可继续编辑。</string>
+    <string name="mp_interrupted">上次发布结果未确认</string>
+    <string name="mp_retry_warning">上次发布时连接中断。请先核对结果，已发布的动态不会重复发送。</string>
+    <string name="mp_check_feed">请先查看动态，确认上次是否发布成功。修改草稿后再次发布会创建新动态。</string>
+    <string name="mp_missing_media">部分素材已无法读取，请移除下列项目后重新选择。</string>
+    <string name="mp_storage_error">无法读写本机加密草稿，请保留当前页面并检查存储空间。</string>
     <string name="mp_keep">保留草稿</string>
     <string name="mp_discard">放弃草稿</string>
     <string name="mp_hide">关闭</string>
+    <string name="mp_review">核对发布结果</string>
+    <string name="mp_confirm_checked">已核对动态，继续编辑</string>
+    <string name="mp_grant_limit">草稿附件的只读授权最多保留 7 天。授权到期后，草稿文字仍会保留。</string>
+    <string name="mp_temporary">部分附件只允许临时读取，重启后可能需要重新选择。草稿文字仍会保留。</string>
 </resources>

@@ -77,8 +77,10 @@ fun RinloApp(
                             SettingsGroup {
                                 SettingsRow(
                                     stringResource(Res.string.diag_feedback), SettingsIcon.EDIT,
-                                    summary = if (diagnostics.onFeedback == null) stringResource(Res.string.diag_login) else null,
-                                    enabled = diagnostics.onFeedback != null, onClick = { feedback = true },
+                                    summary = if (diagnostics.onFeedback == null) stringResource(Res.string.diag_login)
+                                        else diagnostics.feedbackWaitLabel(),
+                                    enabled = diagnostics.onFeedback != null && diagnostics.feedbackWaitSeconds == 0,
+                                    onClick = { feedback = true },
                                 )
                             }
                         }

@@ -1,5 +1,7 @@
 package io.github.kangqiovo.rinlo
 
+import io.github.kangqiovo.rinlo.session.MatrixSessionFailure
+import io.github.kangqiovo.rinlo.session.SessionFailureReason
 import io.github.kangqiovo.rinlo.session.SessionIdentity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -31,7 +33,11 @@ internal data class WakeAccount(
     override fun toString(): String = "WakeAccount(redacted)"
 }
 
-internal data class WakeRequest(val account: WakeAccount, val kind: WakeKind)
+internal data class WakeRequest(
+    val account: WakeAccount, val kind: WakeKind, val periodic: Boolean = false,
+    // Local scheduled work only. Never accepted from a provider envelope.
+    val announcementOnly: Boolean = false,
+)
 
 /** Rechecks account and ownership in the same critical section as a synchronous local publication. */
 internal class WakeAuthorization(
@@ -63,15 +69,22 @@ internal class RinloWakeOwnership(
     private class Foreground(
         val identity: SessionIdentity,
         val awaitMatrix: suspend () -> Boolean,
+        val awaitPeriodicSync: (suspend () -> Boolean)?,
+        val announcements: suspend (WakeAuthorization) -> Boolean,
         val refreshMoments: suspend (WakeAuthorization) -> Boolean,
     )
 
-    private data class Slot(val lease: Lease, val phase: Phase, val foreground: Foreground? = null)
+    private data class Slot(val lease: Lease, val phase: Phase, val foreground: Foreground? = null) {
+        // Guarded by guard. Only the exact ready slot that yielded to close can pass
+        // an unfinished wake on. A retirement or replacement never inherits this flag.
+        var yieldedToClose = false
+    }
 
     private data class Receiver(
         val task: Job,
         val account: WakeAccount,
         val relay: (WakeKind) -> Boolean,
+        val relayAnnouncement: () -> Boolean,
     )
     private var continuity: Receiver? = null
     private class ForegroundHandoff : CancellationException()
@@ -104,13 +117,16 @@ internal class RinloWakeOwnership(
 
     fun foregroundReady(
         lease: Lease, identity: SessionIdentity, awaitMatrix: suspend () -> Boolean = { false },
+        awaitPeriodicSync: (suspend () -> Boolean)? = null,
+        announcements: suspend (WakeAuthorization) -> Boolean = { false },
         refreshMoments: suspend (WakeAuthorization) -> Boolean,
     ) {
         synchronized(guard) {
             val owned = requireSlot(lease)
             if (owned.phase == Phase.Closing) return
             check(owned.phase == Phase.OpeningForeground || owned.phase == Phase.ReadyForeground)
-            slot.value = owned.copy(phase = Phase.ReadyForeground, foreground = Foreground(identity, awaitMatrix, refreshMoments))
+            slot.value = owned.copy(phase = Phase.ReadyForeground,
+                foreground = Foreground(identity, awaitMatrix, awaitPeriodicSync, announcements, refreshMoments))
         }
     }
 
@@ -131,6 +147,7 @@ internal class RinloWakeOwnership(
     fun beginClose(lease: Lease) = synchronized(guard) {
         val owned = slot.value?.takeIf { it.lease === lease } ?: return@synchronized
         ringingTail = null
+        if (owned.phase == Phase.ReadyForeground) owned.yieldedToClose = true
         slot.value = owned.copy(phase = Phase.Closing, foreground = null)
     }
 
@@ -155,6 +172,7 @@ internal class RinloWakeOwnership(
     suspend fun handleWake(
         request: WakeRequest,
         currentBinding: () -> WakeAccount?,
+        onInvalidated: (WakeAuthorization) -> Unit = {},
         createCold: () -> ColdWakeSession,
     ): WakeResult {
         val began = TimeSource.Monotonic.markNow()
@@ -169,7 +187,8 @@ internal class RinloWakeOwnership(
                 if (receiver != null && receiver.task.isActive &&
                     receiver.account.endpoint == account.endpoint &&
                     receiver.account.namespace == account.namespace &&
-                    receiver.account.identity == account.identity && receiver.relay(request.kind)
+                    receiver.account.identity == account.identity &&
+                    (if (request.announcementOnly) receiver.relayAnnouncement() else receiver.relay(request.kind))
                 ) return WakeResult.UsedForeground
                 val occupied = slot.value
                 if (occupied != null) occupied to false
@@ -179,9 +198,14 @@ internal class RinloWakeOwnership(
             }
             val authority = authority(active, account, currentBinding)
             when {
-                claimed -> return runCold(request, active.lease, authority, createCold)
+                claimed -> return runCold(request, active.lease, authority, onInvalidated, createCold)
                 active.phase == Phase.Retiring -> return WakeResult.Stale
-                active.phase == Phase.ReadyForeground -> return runForeground(request, checkNotNull(active.foreground), authority)
+                active.phase == Phase.ReadyForeground -> {
+                    runForeground(request, active, authority)?.let { return it }
+                    // The Activity closed during delivery. Recheck the complete binding
+                    // and wait for release before relaying to a new owner or opening cold.
+                    if (began.elapsedNow() >= waitTimeout) return WakeResult.RetryLater
+                }
                 !waitForChange(active, waitTimeout - began.elapsedNow()) -> return WakeResult.RetryLater
             }
         }
@@ -196,13 +220,14 @@ internal class RinloWakeOwnership(
         account: WakeAccount,
         currentBinding: () -> WakeAccount?,
         relay: (WakeKind) -> Boolean = { false },
+        relayAnnouncement: () -> Boolean = { false },
         close: suspend () -> Unit = {},
         receive: suspend (WakeAuthorization) -> Unit,
     ): Boolean = coroutineScope {
         val task = currentCoroutineContext().job
         val active = synchronized(guard) {
             if (slot.value != null || waiters.isNotEmpty() || currentBinding() != account) return@coroutineScope false
-            continuity = Receiver(task, account, relay)
+            continuity = Receiver(task, account, relay, relayAnnouncement)
             requireSlot(claim(account.endpoint, account.namespace, Phase.Worker))
         }
         try {
@@ -244,25 +269,38 @@ internal class RinloWakeOwnership(
             }
         }
 
-    private suspend fun runForeground(request: WakeRequest, foreground: Foreground, auth: WakeAuthorization): WakeResult {
-        if (foreground.identity != request.account.identity || !auth.runIfCurrent {}) return WakeResult.Stale
-        val handled = when (request.kind) {
-            WakeKind.Matrix -> awaitMatrixWake(foreground)
+    private suspend fun runForeground(request: WakeRequest, active: Slot, auth: WakeAuthorization): WakeResult? {
+        val foreground = checkNotNull(active.foreground)
+        val account = request.account
+        if (foreground.identity != account.identity || active.lease.namespace != account.namespace ||
+            active.lease.endpoint != account.endpoint
+        ) return WakeResult.Stale
+        val handled = if (!auth.runIfCurrent {}) false else if (request.announcementOnly) {
+            withTimeoutOrNull(wakeTimeout) { foreground.announcements(auth) } == true
+        } else when (request.kind) {
+            WakeKind.Matrix -> awaitMatrixWake(foreground, request.periodic)
             WakeKind.Moments -> withTimeoutOrNull(wakeTimeout) { foreground.refreshMoments(auth) } == true
         }
+        // The Activity may have stopped polling while its SDK lease is still live.
+        // Discover newly scheduled notices on maintenance only, never on an incoming message.
+        if (handled && request.periodic && !request.announcementOnly && request.kind == WakeKind.Matrix &&
+            auth.runIfCurrent {}
+        ) withTimeoutOrNull(5.seconds) { foreground.announcements(auth) }
         return when {
-            !auth.runIfCurrent {} -> WakeResult.Stale
-            handled -> WakeResult.UsedForeground
-            else -> WakeResult.RetryLater
+            auth.runIfCurrent {} -> if (handled) WakeResult.UsedForeground else WakeResult.RetryLater
+            !handled && synchronized(guard) { active.yieldedToClose } -> null
+            else -> WakeResult.Stale
         }
     }
 
-    /** A background Activity owner may still be reconnecting. Keep the worker alive briefly
-     * for its existing long poll, without launching or restarting a second Matrix client. */
-    private suspend fun awaitMatrixWake(foreground: Foreground): Boolean =
-        withTimeoutOrNull(minOf(wakeTimeout, 4.seconds)) {
+    /** An event needs committed progress or ringing. Only the periodic check can
+     * also accept a fresh idle response from the existing SDK long poll. */
+    private suspend fun awaitMatrixWake(foreground: Foreground, periodic: Boolean): Boolean {
+        val poll = if (periodic) foreground.awaitPeriodicSync else null
+        return withTimeoutOrNull(if (poll == null) minOf(wakeTimeout, 4.seconds) else wakeTimeout) {
             coroutineScope {
                 val progress = async { foreground.awaitMatrix() }
+                val response = poll?.let { awaitPoll -> async { awaitPoll() } }
                 val retired = async {
                     slot.first { it?.phase != Phase.ReadyForeground || it.foreground !== foreground }
                 }
@@ -270,13 +308,16 @@ internal class RinloWakeOwnership(
                     select<Boolean> {
                         retired.onAwait { false }
                         progress.onAwait { it }
+                        if (response != null) response.onAwait { it }
                     }
                 } finally {
                     retired.cancel()
                     progress.cancel()
+                    response?.cancel()
                 }
             }
         } == true
+    }
 
     private suspend fun finishCold(
         session: ColdWakeSession, kind: WakeKind, lease: Lease, auth: WakeAuthorization,
@@ -307,6 +348,7 @@ internal class RinloWakeOwnership(
         request: WakeRequest,
         lease: Lease,
         auth: WakeAuthorization,
+        onInvalidated: (WakeAuthorization) -> Unit,
         create: () -> ColdWakeSession,
     ): WakeResult {
         var cold: ColdWakeSession? = null
@@ -316,15 +358,22 @@ internal class RinloWakeOwnership(
                 val session = create().also { cold = it }
                 val identity = session.resume()
                 if (identity != request.account.identity || !auth.runIfCurrent {}) return@withTimeoutOrNull WakeResult.Stale
-                val synced = request.kind != WakeKind.Matrix || session.syncMatrix(identity)
+                val synced = request.announcementOnly || request.kind != WakeKind.Matrix || session.syncMatrix(identity)
                 if (!auth.runIfCurrent {}) return@withTimeoutOrNull WakeResult.Stale
-                val delivered = synced && finishCold(session, request.kind, lease, auth)
+                val delivered = if (request.announcementOnly) session.finishWake(request.kind, auth)
+                    else synced && finishCold(session, request.kind, lease, auth)
                 when {
                     !auth.runIfCurrent {} -> WakeResult.Stale
                     delivered -> WakeResult.Completed
                     else -> WakeResult.RetryLater
                 }
             } ?: WakeResult.RetryLater
+        } catch (failure: MatrixSessionFailure) {
+            if (failure.reason != SessionFailureReason.SESSION_INVALIDATED) throw failure
+            // A later foreground login might already be pending. Retire this device
+            // before the encrypted store can be claimed by that login.
+            onInvalidated(auth)
+            return WakeResult.Stale
         } finally {
             beginClose(lease)
             withContext(NonCancellable) {

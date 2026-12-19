@@ -1,6 +1,8 @@
 <resources>
     <string name="delivery_channel">持续后台收信</string>
     <string name="delivery_active">正在后台收信</string>
-    <string name="delivery_detail">停止后将恢复常规收信方式，减少耗电。</string>
-    <string name="delivery_stop">停止收信服务</string>
+    <string name="delivery_waiting">等待网络连接</string>
+    <string name="delivery_waiting_detail">联网后会自动补收消息。</string>
+    <string name="delivery_detail">暂停后不再自动恢复直连，定时补收不受影响。</string>
+    <string name="delivery_stop">暂停直连收信</string>
 </resources>

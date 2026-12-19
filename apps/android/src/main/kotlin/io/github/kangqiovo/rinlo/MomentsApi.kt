@@ -1,6 +1,7 @@
 package io.github.kangqiovo.rinlo
 
 import io.github.kangqiovo.rinlo.chat.DirectLocation
+import io.github.kangqiovo.rinlo.chat.MomentsPostLink
 import io.github.kangqiovo.rinlo.session.AndroidMatrixSession
 import io.github.kangqiovo.rinlo.session.MomentUploadControl
 import io.github.kangqiovo.rinlo.session.MomentsResponse
@@ -212,8 +213,8 @@ internal class MomentsApi(private val session: AndroidMatrixSession) {
 
     // Selection can include the entire directory. Build and encode the array and
     // read the acknowledgement off the UI thread for both create and edit.
-    private suspend fun submitAudience(path: List<String>, draft: MomentsDraft, fields: JSONObject.() -> Unit) {
-        withContext(Dispatchers.Default) {
+    private suspend fun submitAudience(path: List<String>, draft: MomentsDraft, fields: JSONObject.() -> Unit): JSONObject {
+        return withContext(Dispatchers.Default) {
             val payload = JSONObject().apply(fields)
             payload.put("visibility", draft.visibility.name.lowercase())
             val selected = JSONArray()
@@ -224,7 +225,30 @@ internal class MomentsApi(private val session: AndroidMatrixSession) {
         }
     }
 
-    suspend fun publish(draft: MomentsDraft, repost: MomentsReference?, txnId: String) {
+    suspend fun reviewPublication(txnId: String, owner: String, repostId: String?): DraftReview {
+        val result = try {
+            json(listOf("posts", "review"), payload = JSONObject().put("clientTxnId", txnId))
+        } catch (failure: MomentsRequestFailure) {
+            if (failure.status != 404) throw failure
+            // Old gateways cannot stop an in-flight POST. Keep the original transaction
+            // and require a separate manual check if the read-only lookup is inconclusive.
+            return if (publicationConfirmed(txnId, owner, repostId)) DraftReview.PUBLISHED else DraftReview.LEGACY
+        }
+        return result.draftReview(txnId, owner, repostId)
+    }
+
+    suspend fun publicationConfirmed(txnId: String, owner: String, repostId: String?): Boolean {
+        val receipt = try {
+            json(listOf("posts", "receipt"), payload = JSONObject().put("clientTxnId", txnId))
+        } catch (failure: MomentsRequestFailure) {
+            // An older gateway still deduplicates the POST by transaction.
+            if (failure.status == 404) return false
+            throw failure
+        }
+        return receipt.confirmsPublication(txnId, owner, repostId)
+    }
+
+    suspend fun publish(draft: MomentsDraft, repost: MomentsReference?, txnId: String, owner: String) {
         submitAudience(listOf("posts"), draft) {
             if (localClientVersion != null && localClientChannel != null) {
                 put("clientVersion", localClientVersion)
@@ -237,7 +261,7 @@ internal class MomentsApi(private val session: AndroidMatrixSession) {
             }
             if (repost != null) put("repostId", repost.id)
             put("clientTxnId", txnId)
-        }
+        }.requirePublishedPost(owner, repost?.id)
     }
 
     suspend fun reply(postId: String, draft: MomentsDraft, txnId: String) {
@@ -385,9 +409,13 @@ internal class MomentsApi(private val session: AndroidMatrixSession) {
     suspend fun exportMedia(id: String, attachment: MomentsMediaReference?, destination: File): String {
         val exported = session.exportMomentsMedia(id, attachment?.contentType, attachment?.size, destination)
         if (exported.status !in 200..299) throw MomentsRequestFailure(exported.status.momentsIssue())
+        confirmMediaExport(id)
+        return checkNotNull(exported.mimeType)
+    }
+
+    suspend fun confirmMediaExport(id: String) {
         val confirmation = json(listOf("media", id), query = mapOf("export" to "check"))
         check(confirmation.getString("id") == id)
-        return checkNotNull(exported.mimeType)
     }
 
     private suspend fun json(
@@ -421,6 +449,37 @@ private fun cursorQuery(cursor: String?) = cursor?.let { mapOf("cursor" to it) }
 
 private fun JSONObject.optionalString(key: String): String? =
     if (isNull(key)) null else getString(key).takeIf(String::isNotEmpty)
+
+private fun JSONObject.requirePostIdAndAuthor(author: Any?, owner: String) {
+    val id = opt("id") as? String
+    if (id == null || MomentsPostLink.create(id) == null || owner.isBlank() || author != owner) {
+        throw MomentsRequestFailure(MomentsIssue.UNAVAILABLE)
+    }
+}
+
+internal fun JSONObject.requirePublishedPost(owner: String, repostId: String?) {
+    requirePostIdAndAuthor(optJSONObject("author")?.opt("userId"), owner)
+    val matchingSource = if (repostId == null) isNull("repost") else optJSONObject("repost")?.opt("id") == repostId
+    if (!matchingSource || (opt("createdAt") as? Number)?.toLong()?.let { it > 0 } != true ||
+        opt("text") !is String) throw MomentsRequestFailure(MomentsIssue.UNAVAILABLE)
+}
+
+internal fun JSONObject.draftReview(transaction: String, owner: String, repostId: String?): DraftReview {
+    if (length() == 4 && opt("published") == false && opt("retired") == true &&
+        opt("clientTxnId") == transaction && opt("authorId") == owner) return DraftReview.EDITABLE
+    if (confirmsPublication(transaction, owner, repostId)) return DraftReview.PUBLISHED
+    throw MomentsRequestFailure(MomentsIssue.UNAVAILABLE)
+}
+
+internal fun JSONObject.confirmsPublication(transaction: String, owner: String, repostId: String?): Boolean {
+    if (opt("published") == false && length() == 1) return false
+    requirePostIdAndAuthor(opt("authorId"), owner)
+    if (opt("published") != true || opt("clientTxnId") != transaction || !has("repostId") ||
+        (if (repostId == null) !isNull("repostId") else opt("repostId") != repostId)) {
+        throw MomentsRequestFailure(MomentsIssue.UNAVAILABLE)
+    }
+    return true
+}
 
 internal fun JSONObject.requirePostDeletion() {
     if (length() != 1 || opt("deleted") != true) throw MomentsRequestFailure(MomentsIssue.UNAVAILABLE)

@@ -93,6 +93,7 @@
     <string name="chat_load_older">Load older messages</string>
     <string name="chat_load_newer">Newer messages</string>
     <string name="chat_return_to_top">Back to top</string>
+    <string name="announcement_go_to_end">Go to end</string>
     <string name="chat_return_to_latest">Back to latest</string>
     <string name="chat_history_page_failed">Could not load this part of the conversation. Try again.</string>
     <string name="chat_message">Message</string>

@@ -1,6 +1,8 @@
 <resources>
     <string name="delivery_channel">持續在背景收信</string>
     <string name="delivery_active">正在背景收信</string>
-    <string name="delivery_detail">停止後將恢復一般收信方式，減少耗電。</string>
-    <string name="delivery_stop">停止收信服務</string>
+    <string name="delivery_waiting">等待網路連線</string>
+    <string name="delivery_waiting_detail">連線後會自動補收訊息。</string>
+    <string name="delivery_detail">暫停後不再自動恢復直連，定時補收不受影響。</string>
+    <string name="delivery_stop">暫停直連收信</string>
 </resources>

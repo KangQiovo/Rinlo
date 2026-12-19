@@ -97,6 +97,7 @@ class RinloIncomingCallActivity : ComponentActivity() {
                             }
                         },
                     )
+                    SecondaryAnnouncementWindow(appearance.webDestination)
                 }
             }
         }

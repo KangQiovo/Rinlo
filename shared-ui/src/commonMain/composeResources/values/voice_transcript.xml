@@ -1,6 +1,6 @@
 <resources>
     <string name="voice_auto_transcribe">Automatically transcribe voice messages</string>
-    <string name="voice_auto_transcribe_summary">Show text below incoming voice messages while viewing a chat. Audio stays on this device during recognition.</string>
+    <string name="voice_auto_transcribe_summary">While Rinlo is running, incoming voice messages can be transcribed even when the chat is closed. Recognition stays on this device and may use data to download messages.</string>
     <string name="voice_transcript_copy">Copy transcript</string>
     <string name="voice_transcript_hide">Hide transcript</string>
     <string name="voice_transcript_retry">Could not transcribe. Tap to retry</string>

@@ -14,7 +14,9 @@ import io.github.kangqiovo.rinlo.session.GroupSignalKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -98,13 +100,25 @@ internal suspend fun coldGroupInvitation(
     context: Context, session: AndroidMatrixSession, request: WakeRequest, auth: WakeAuthorization,
 ): ColdGroupRing? {
     if (!auth.runIfCurrent {}) return null
-    val owner = request.account.namespace
-    val previous = previousGroupAlert(context, owner)
-    val packets = session.drainGroupInvitations()
-    if (previous == null && packets.isEmpty() || !auth.runIfCurrent {}) return null
-    val rooms = session.observeDirectRooms().first()
-    return selectGroupRing(owner, request.account.identity.userId, request.account.identity.deviceId, rooms, packets,
-        previous, SystemClock.elapsedRealtime()) { IncomingAlert.declined(context, it) }
+    return resolveGroupInvitation(request, auth, previousGroupAlert(context, request.account.namespace),
+        session::groupInvitationRooms, session::drainGroupInvitations) { IncomingAlert.declined(context, it) }
+}
+
+/** Draining consumes the Olm batch and records replay receipts. A timed-out room
+ * lookup must leave it available for the next check by this session. */
+internal suspend fun resolveGroupInvitation(
+    request: WakeRequest, auth: WakeAuthorization, previous: IncomingAlert?,
+    readRooms: suspend (ringing: Boolean) -> List<DirectRoom>?,
+    consume: suspend () -> List<GroupPacket>, declined: (String) -> Boolean,
+): ColdGroupRing? {
+    val rooms = readRooms(previous != null) ?: return null
+    currentCoroutineContext().ensureActive()
+    if (!auth.runIfCurrent {}) return null
+    val packets = consume()
+    if (!auth.runIfCurrent {}) return null
+    val account = request.account
+    return selectGroupRing(account.namespace, account.identity.userId, account.identity.deviceId, rooms, packets,
+        previous, SystemClock.elapsedRealtime(), declined)
 }
 
 /** Application main thread only. No previous state packet or pickup consent is persisted.

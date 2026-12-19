@@ -2,7 +2,8 @@
     <string name="chat_settings_title">聊天設定</string>
     <string name="chat_settings_input">輸入與傳送</string>
     <string name="chat_settings_enter_to_send">按 Enter 傳送訊息</string>
-    <string name="chat_settings_enter_to_send_summary">隱藏傳送按鈕，按 Enter 傳送訊息或附件。按 Shift + Enter 換行。</string>
+    <string name="chat_settings_enter_to_send_summary">隱藏傳送按鈕，使用輸入法的傳送鍵傳送訊息或附件。</string>
+    <string name="chat_settings_enter_to_send_hardware_summary">隱藏傳送按鈕，按 Enter 傳送訊息或附件。按 Shift + Enter 換行。</string>
     <string name="chat_settings_ctrl_enter_to_send">Ctrl + Enter 傳送</string>
     <string name="chat_settings_ctrl_enter_to_send_summary">使用實體鍵盤時，可單獨開啟此快速鍵。</string>
     <string name="chat_settings_share_typing">分享輸入狀態</string>

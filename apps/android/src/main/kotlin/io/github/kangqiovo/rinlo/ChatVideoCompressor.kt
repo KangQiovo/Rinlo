@@ -77,10 +77,11 @@ internal class ChatVideoCompressor(context: Context) {
             val input = withContext(Dispatchers.IO) {
                 if (!directory.isDirectory && !directory.mkdirs()) return@withContext null
                 cleanPreviousProcess()
-                if (directory.usableSpace < MaxInputBytes + 2 * ChatFileLimit) return@withContext null
+                if (directory.usableSpace < MaxInputBytes + 2 * MaxEncodedBytes) return@withContext null
                 File.createTempFile(SourcePrefix, ".media", directory).also { source = it }
             } ?: return keep(Reason.LowStorage, null)
-            val sourceSize = copySource(uri, input) ?: return keep(Reason.InputTooLarge, false)
+            // Unknown-length originals can exceed the encoder input budget and still fit as streamed files.
+            val sourceSize = copySource(uri, input) ?: return keep(Reason.InputTooLarge, null)
             originalFits = sourceSize in 1..ChatFileLimit
             readSource = true
             val inputInfo = withContext(Dispatchers.IO) { videoInfo(input) }
@@ -93,7 +94,7 @@ internal class ChatVideoCompressor(context: Context) {
             val exported = withTimeoutOrNull(ExportTimeoutMs) { exportWithDecoderFallback(input, file, plan, onProgress) }
                 ?: return keep(Reason.ExportFailed, originalFits)
             val bytes = withContext(Dispatchers.IO) { file.length() }
-            if (bytes <= 0 || bytes > ChatFileLimit || bytes >= sourceSize) return keep(Reason.NotSmaller, originalFits)
+            if (bytes <= 0 || bytes > MaxEncodedBytes || bytes >= sourceSize) return keep(Reason.NotSmaller, originalFits)
             val valid = withContext(Dispatchers.IO) {
                 exported.videoMimeType == MimeTypes.VIDEO_H264 && exported.videoFrameCount > 0 &&
                     videoInfo(file)?.let { matchesSource(inputInfo, it) } == true
@@ -135,6 +136,7 @@ internal class ChatVideoCompressor(context: Context) {
                         ensureActive()
                         val count = from.read(buffer)
                         if (count == -1) break
+                        if (count <= 0) throw IOException("Empty video read")
                         bytes += count
                         if (bytes > MaxInputBytes) return@withContext null
                         to.write(buffer, 0, count)
@@ -268,6 +270,7 @@ private data class ExportPlan(val videoBitrate: Int, val outputHeight: Int?, val
 
 internal const val ChatVideoInputLimit = 128L * 1024 * 1024
 private const val MaxInputBytes = ChatVideoInputLimit
+private const val MaxEncodedBytes = 32L * 1024 * 1024
 private const val MaxDurationMs = 10L * 60 * 1_000
 private const val MaxDisplaySide = 1280
 private const val AudioBitrate = 128_000
@@ -313,12 +316,12 @@ private fun videoInfo(file: File): VideoInfo? {
 }
 
 private fun isCompact(info: VideoInfo, sourceBytes: Long): Boolean =
-    sourceBytes <= ChatFileLimit && info.longSide <= MaxDisplaySide &&
+    sourceBytes <= MaxEncodedBytes && info.longSide <= MaxDisplaySide &&
         (sourceBytes < 512 * 1024 || sourceBytes * 8_000 / info.durationMs <= MaxVideoBitrate + AudioBitrate)
 
 private fun exportPlan(info: VideoInfo, sourceBytes: Long): ExportPlan? {
     if (info.durationMs > MaxDurationMs || info.longSide > 4096 || info.width.toLong() * info.height > 9_000_000) return null
-    val limit = minOf(ChatFileLimit, sourceBytes - 1)
+    val limit = minOf(MaxEncodedBytes, sourceBytes - 1)
     val byteBudget = limit * 85 / 100
     val audioBudget = if (info.audioTracks == 0) 0 else AudioBitrate
     val bitRate = minOf(MaxVideoBitrate.toLong(), byteBudget * 8_000 / info.durationMs - audioBudget).toInt()

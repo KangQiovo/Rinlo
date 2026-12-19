@@ -12,6 +12,8 @@
     <string name="chat_image_attachment_ready">Photo ready to send</string>
     <string name="chat_image_remove">Remove</string>
     <string name="chat_message_actions">Message actions</string>
+    <string name="chat_expand_text">Show full message</string>
+    <string name="chat_collapse_text">Collapse message</string>
     <string name="chat_quote_reply">Quote and reply</string>
     <string name="chat_quote_open">View original message</string>
     <string name="chat_quote_unavailable">Quoted message unavailable</string>

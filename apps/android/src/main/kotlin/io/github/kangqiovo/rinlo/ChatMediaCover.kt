@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.CancellationSignal
-import io.github.kangqiovo.rinlo.session.ChatFileLimit
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -22,6 +21,8 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
 
 internal const val InlineImageLimit = 8 * 1024 * 1024
+// In-memory drafts, image editing and the native GIF optimizer have a separate processing budget.
+internal const val ChatImageWorkLimit = 32L * 1024 * 1024
 private val frameExtraction = Semaphore(1)
 
 /** Only local, granted content and an app-owned compressed variant are accepted. */
@@ -67,7 +68,7 @@ internal suspend fun chatVideoCover(
 /** Consume the entire verified stream, keeping only a bounded prefix for long GIFs. */
 internal class InlineImageSink(size: Long, gif: Boolean = false) : OutputStream() {
     private val expected = size.also {
-        require(it in 1L..(if (gif) ChatFileLimit else InlineImageLimit.toLong()))
+        require(it in 1L..(if (gif) ChatImageWorkLimit else InlineImageLimit.toLong()))
     }.toInt()
     private var bytes: ByteArray? = ByteArray(minOf(expected, InlineImageLimit))
     private var count = 0

@@ -44,7 +44,11 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 /** Parsing is strictly local. The platform receives only the URL explicitly tapped. */
-class ChatWebBrowser(val allowed: (String) -> Boolean, val open: (String) -> Unit)
+class ChatWebBrowser(
+    val allowed: (String) -> Boolean,
+    val openBanner: ((id: String, revision: Long, url: String) -> Unit)? = null,
+    val open: (String) -> Unit,
+)
 val LocalChatWebBrowser = staticCompositionLocalOf<ChatWebBrowser?> { null }
 
 @Composable
@@ -52,11 +56,12 @@ internal fun linkedChatText(
     text: String,
     query: String = "",
     onAccent: Boolean = false,
+    linkEnd: Int = text.length,
 ): AnnotatedString {
     val highlighted = highlightedHistoryText(text, query, onAccent)
     val browser = LocalChatWebBrowser.current ?: return highlighted
     val accent = LocalRinloColors.current.primary
-    val ranges = remember(text, browser) { chatWebLinkRanges(text, browser.allowed) }
+    val ranges = remember(text, browser, linkEnd) { chatWebLinkRanges(text.substring(0, linkEnd), browser.allowed) }
     if (ranges.isEmpty()) return highlighted
     return remember(highlighted, ranges, browser, accent, onAccent) {
         fun styles(color: Color) = TextLinkStyles(
@@ -93,6 +98,7 @@ fun ChatWebPreview(
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onNavigate: (String) -> Boolean,
+    onOpenExternal: () -> Boolean,
     onAgent: (BrowserAgent, String) -> Unit,
     compatibilityRendering: Boolean = false,
     onToggleRendering: (() -> Unit)? = null,
@@ -103,6 +109,7 @@ fun ChatWebPreview(
     // Keep drafts transient. A redirect must neither overwrite an edit nor save URLs into instance state.
     var draft by remember(editable) { mutableStateOf<String?>(null) }
     var editingAddress by remember { mutableStateOf(false) }
+    var missingBrowser by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     fun submit() {
@@ -114,6 +121,7 @@ fun ChatWebPreview(
         onBack = onBack,
         onRefresh = { draft = null; onRefresh() },
         onChooseAgent = { choosing = true },
+        onOpenExternal = { missingBrowser = !onOpenExternal() },
         compatibilityRendering = compatibilityRendering,
         onToggleRendering = onToggleRendering,
         onGo = if (editable && editingAddress) ::submit else null,
@@ -127,9 +135,12 @@ fun ChatWebPreview(
     ) { menuOpen ->
         // Never move the native view between branches during loading, redirects or error recovery.
         Box(Modifier.fillMaxSize().then(if (failed) Modifier.clearAndSetSemantics {} else Modifier)) {
-            content(menuOpen || choosing || invalid || failed)
+            content(menuOpen || choosing || invalid || failed || missingBrowser)
         }
         if (failed) WebPreviewError(onRetry)
+        if (missingBrowser) OperationIssueDialog(
+            stringResource(Res.string.chat_web_missing_browser), onDismiss = { missingBrowser = false },
+        )
         if (invalid) OperationIssueDialog(
             stringResource(Res.string.chat_web_invalid_address), onDismiss = { invalid = false },
         )
@@ -207,6 +218,7 @@ internal expect fun WebPreviewFrame(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onChooseAgent: () -> Unit,
+    onOpenExternal: () -> Unit,
     compatibilityRendering: Boolean,
     onToggleRendering: (() -> Unit)?,
     onGo: (() -> Unit)?,

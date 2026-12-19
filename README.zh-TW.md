@@ -13,9 +13,10 @@
   <kbd>Android 13+</kbd> &nbsp; <kbd>Miuix</kbd> &nbsp; <kbd>Matrix</kbd> &nbsp; <kbd>WebRTC</kbd>
 </p>
 
-**Rinlo 是一款以 [Miuix](https://github.com/compose-miuix-ui/miuix) 打造的 Android 聊天用戶端。** 你可以和親友傳送加密訊息、打語音或視訊電話，也可以在動態裡分享近況。本次公開的 Android 用戶端原始碼以 **0.3.0 RC7v2** 為基礎。
+**Rinlo 是一款以 [Miuix](https://github.com/compose-miuix-ui/miuix) 打造的 Android 聊天用戶端。** 你可以和親友傳送加密訊息、打語音或視訊電話，也可以在動態裡分享近況。目前原始碼對應 **0.3.0 Debug 組建 37**。
 
 <p align="center">
+  <a href="https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-debug"><strong>Android Debug · 37</strong></a> &nbsp; | &nbsp;
   <a href="https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7"><strong>下載 Android RC7v2</strong></a> &nbsp; | &nbsp;
   <a href="BUILDING.md">從原始碼建置</a> &nbsp; | &nbsp;
   <a href="#致謝">致謝名單</a>
@@ -31,9 +32,11 @@
 </p>
 <p align="center"><sub>登入 &nbsp; · &nbsp; 聊天工具列 &nbsp; · &nbsp; 群組設定 &nbsp; · &nbsp; 聊天設定</sub></p>
 
-點選圖片可查看原圖。畫面擷取自 **0.3.0 開發版**，深色介面使用 Android 17 模擬器，淺色介面使用 Android 16 模擬器。帳號與對話均為虛構範例。公開原始碼以 RC7v2 為基礎並更新了圖示，已發佈的安裝檔畫面可能略有不同。
+點選圖片可查看原圖。畫面擷取自 **0.3.0 開發版**，深色介面使用 Android 17 模擬器，淺色介面使用 Android 16 模擬器。帳號與對話均為虛構範例。可下載的 RC7v2 較早，介面與目前開發版有差異。
 
 ## 選擇安裝檔
+
+**[0.3.0 Debug 組建 37](https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-debug)** 適用於 Android 13 以上版本。此版本可偵錯，連線至正式服務，與候選版分開安裝。請在可信任的裝置使用測試帳號。本版加入排程訊息橫幅與活動頁，支援透過直連通道更新。選擇直連收信後，重新開啟應用程式及重新開機時預設自動恢復，兩項皆可個別關閉。聊天長文可收合，複製時保留全文。
 
 **RC7v2 是預覽版本，需使用 Android 13 或更新版本。** [RC7 發佈頁](https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7)也保留了舊版的組建 25。下載新版請選擇**組建編號 26**，檔名中的星號代表八位修訂碼。兩個官方安裝檔都會連線至正式營運的 Rinlo 服務，安裝後仍需註冊或登入。
 

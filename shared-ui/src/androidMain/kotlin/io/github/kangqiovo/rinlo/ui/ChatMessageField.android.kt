@@ -2,6 +2,8 @@ package io.github.kangqiovo.rinlo.ui
 
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -15,16 +17,23 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.kangqiovo.rinlo.ui.resources.Res
 import io.github.kangqiovo.rinlo.ui.resources.chat_send
+import io.github.kangqiovo.rinlo.ui.resources.clear_search
 import org.jetbrains.compose.resources.stringResource
+import top.yukonga.miuix.kmp.basic.SearchClearButton
+import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.glass.GlassTextFieldDefaults
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -45,9 +54,8 @@ internal actual fun ChatMessageField(
     onSubmit: () -> Unit,
 ) = key(session, roomId) {
     val prefs = LocalRinloAppearance.current.chat
-    val hasKeyboard = hasHardwareTypingKeyboard()
-    val enterToSend by rememberUpdatedState(hasKeyboard && prefs.enterToSend)
-    val ctrlEnterToSend by rememberUpdatedState(hasKeyboard && prefs.ctrlEnterToSend)
+    val enterToSend by rememberUpdatedState(prefs.enterToSend)
+    val ctrlEnterToSend by rememberUpdatedState(prefs.ctrlEnterToSend && hasHardwareTypingKeyboard())
     val colors = LocalRinloColors.current
     val submit by rememberUpdatedState(onSubmit)
     val enabled by rememberUpdatedState(submissionEnabled)
@@ -103,22 +111,60 @@ internal actual fun ChatMessageField(
     }
     val editorType = MiuixTheme.textStyles.main
     val inputStyle = remember(prefs.textSize, editorType) { prefs.textSize.scaled(editorType) }
-    TextField(
-        value = current,
-        onValueChange = edit,
-        label = label,
-        modifier = modifier.fillMaxWidth().then(input),
-        singleLine = false,
-        maxLines = 4,
-        textStyle = inputStyle,
-        keyboardOptions = if (enterToSend) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
-        keyboardActions = if (enterToSend) KeyboardActions(onSend = { if (enterToSend) send() }) else KeyboardActions.Default,
-        cornerRadius = 24.dp,
-        colors = TextFieldDefaults.textFieldColors(
-            backgroundColor = if (LocalPageBackdrop.current != null) colors.panel.copy(alpha = 0.36f)
-                else MiuixTheme.colorScheme.surfaceVariant,
-            labelColor = colors.muted,
-            borderColor = colors.primary,
+    val field = modifier.fillMaxWidth().heightIn(min = ComposerButtonSize).then(input)
+    val options = if (enterToSend) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default
+    val actions = if (enterToSend) KeyboardActions(onSend = { if (enterToSend) send() }) else KeyboardActions.Default
+    val margin = DpSize(14.dp, 10.dp)
+    if (LocalPageBackdrop.current != null) {
+        GlassTextField(
+            value = current, onValueChange = edit, label = label, modifier = field,
+            insideMargin = margin, singleLine = false, maxLines = 4, textStyle = inputStyle,
+            keyboardOptions = options, keyboardActions = actions, cornerRadius = 24.dp,
+            colors = GlassTextFieldDefaults.textFieldColors(
+                backgroundColor = colors.panel.copy(alpha = 0.46f),
+                labelColor = colors.muted, borderColor = colors.primary,
+            ),
+        )
+    } else {
+        TextField(
+            value = current, onValueChange = edit, label = label, modifier = field,
+            insideMargin = margin, singleLine = false, maxLines = 4, textStyle = inputStyle,
+            keyboardOptions = options, keyboardActions = actions, cornerRadius = 24.dp,
+            colors = TextFieldDefaults.textFieldColors(
+                backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
+                labelColor = colors.muted, borderColor = colors.primary,
+            ),
+        )
+    }
+}
+
+@Composable
+internal actual fun ComposerSearchField(
+    value: String, onValueChange: (String) -> Unit, label: String, modifier: Modifier,
+) {
+    if (LocalPageBackdrop.current == null) {
+        AppSearchField(value, onValueChange, label, modifier)
+        return
+    }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val colors = LocalRinloColors.current
+    GlassTextField(
+        value = value, onValueChange = onValueChange, label = label,
+        modifier = modifier.heightIn(min = ComposerButtonSize).semantics { contentDescription = label },
+        insideMargin = DpSize(14.dp, 10.dp), useLabelAsPlaceholder = true,
+        singleLine = true, cornerRadius = 24.dp,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        colors = GlassTextFieldDefaults.textFieldColors(
+            backgroundColor = colors.panel.copy(alpha = 0.46f),
+            labelColor = colors.muted, borderColor = colors.primary,
         ),
+        trailingIcon = {
+            if (value.isNotEmpty()) SearchClearButton(
+                onClick = { onValueChange("") },
+                modifier = Modifier.padding(horizontal = 8.dp),
+                contentDescription = stringResource(Res.string.clear_search),
+            )
+        },
     )
 }

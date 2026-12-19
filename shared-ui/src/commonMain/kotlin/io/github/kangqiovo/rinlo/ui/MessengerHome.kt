@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -54,6 +55,8 @@ import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -73,6 +76,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.kangqiovo.rinlo.chat.ChatHistoryFilter
 import io.github.kangqiovo.rinlo.chat.ChatHistoryQuery
+import io.github.kangqiovo.rinlo.session.ManagedAnnouncement
 import io.github.kangqiovo.rinlo.chat.ChatHistorySearchPage
 import io.github.kangqiovo.rinlo.chat.ChatStorageActions
 import io.github.kangqiovo.rinlo.chat.ContactUpdate
@@ -83,11 +87,13 @@ import io.github.kangqiovo.rinlo.chat.RoomDirectory
 import io.github.kangqiovo.rinlo.chat.DirectHistoryAction
 import io.github.kangqiovo.rinlo.chat.DirectLocation
 import io.github.kangqiovo.rinlo.chat.DirectMembership
+import io.github.kangqiovo.rinlo.chat.DirectMessageStatus
 import androidx.compose.runtime.collectAsState
 import io.github.kangqiovo.rinlo.chat.DirectRoom
 import io.github.kangqiovo.rinlo.chat.DirectRoomOption
 import io.github.kangqiovo.rinlo.chat.DirectTimeline
 import io.github.kangqiovo.rinlo.chat.GroupDirectory
+import io.github.kangqiovo.rinlo.chat.GroupInboxSnapshot
 import io.github.kangqiovo.rinlo.chat.GroupRole
 import io.github.kangqiovo.rinlo.chat.GroupRoster
 import io.github.kangqiovo.rinlo.chat.GroupSettingsAction
@@ -101,7 +107,10 @@ import io.github.kangqiovo.rinlo.session.normalizeContactIdentifier
 import io.github.kangqiovo.rinlo.ui.resources.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -185,6 +194,8 @@ data class MomentsHome(
     val onSharePost: MomentsPostShare? = null,
     val locate: MomentsLocationLookup? = null,
     val loadBanner: (suspend (MomentsMediaReference) -> ByteArray?)? = null,
+    /** Returns the final post count, or null if the feed changed or loading failed. */
+    val loadFeedEnd: (suspend () -> Int?)? = null,
 )
 
 @Composable
@@ -343,6 +354,10 @@ fun MessengerHome(
     onRequestSelfChat: ((String) -> Unit)? = null,
     contactCards: ChatContactCards? = null,
     profileCards: ProfileCardSharing? = null,
+    notificationGroupReviews: Boolean = false,
+    onGroupReviewsViewed: (GroupInboxSnapshot) -> Unit = {},
+    onVisibleEncryptedPreviews: ((source: Any, roomIds: Set<String>) -> Unit)? = null,
+    inboxBanners: List<ManagedAnnouncement> = emptyList(),
 ) {
     val features = LocalMemberFeatures.current
     val tabs = remember(features.chat, features.moments) { features.homeTabs() }
@@ -394,7 +409,7 @@ fun MessengerHome(
     } else null
     val coverPicker = remember(ownId, roomId, room?.membership, route) { mutableStateOf(false) }
     val coverPickerVisibility: (Boolean) -> Unit = remember(coverPicker) { { coverPicker.value = it } }
-    var choosingSource by remember(ownId, route) { mutableStateOf(false) }
+    var choosingSource by rememberSaveable(ownId, route) { mutableStateOf(false) }
     var scanningFriend by remember(ownId, route) { mutableStateOf(false) }
     var myFriendCard by remember(ownId, route) { mutableStateOf(false) }
     var scannedFriend by remember(ownId, route) { mutableStateOf<String?>(null) }
@@ -404,6 +419,17 @@ fun MessengerHome(
         }
     var historySearchOpen by remember(ownId, roomId, route, room?.membership) { mutableStateOf(false) }
     val historySearch = remember(ownId, roomId, route, room?.membership) { ChatSearchNavigation() }
+    var groupVisit by remember(ownId, roomId, route, room?.membership, activeForeground) {
+        mutableStateOf<GroupHistoryVisit?>(null)
+    }
+    val inboxLookup = historyLookup?.inbox
+    val inboxVisit = remember(ownId, route, tab, features.chat, activeForeground, inboxLookup != null) {
+        mutableStateOf(false)
+    }
+    var inboxSearch by inboxVisit
+    var archivedHit by remember(ownId, roomId, room?.archivedThrough, route, activeForeground) {
+        mutableStateOf<InboxSelection?>(null)
+    }
     LaunchedEffect(activeForeground) {
         if (!activeForeground) {
             if (!coverPicker.value) showRoomOptions = false
@@ -443,7 +469,9 @@ fun MessengerHome(
         LaunchedEffect(ownId, route) { onRouteChange(HomeRoute.CHAT_SETTINGS) }
     }
     val momentsPages = rememberSaveableStateHolder()
-    val messagesListState = key(ownId) { rememberRoomListState() }
+    // Retain the list position across visits, but drop the search text together with
+    // its results. Otherwise a private history query becomes a room-name filter on resume.
+    val messagesListState = key(ownId) { rememberRoomListState(inboxVisit) }
     val contactsListState = key(ownId) { rememberRoomListState() }
     // AnimatedContent disposes departing tabs. Keep the lazy row projections beside
     // their scroll states so revisiting a tab never sorts or groups unchanged rooms.
@@ -456,6 +484,36 @@ fun MessengerHome(
     }
     val messages = remember(rooms, messagesListState, ownLabel, conversationStyles, revealHidden, callStarts) {
         MessageRows(rooms, messagesListState, ownLabel, conversationStyles, revealHidden, callStarts)
+    }
+    // The animated list leaves composition on narrow screens. Keep exactly one search
+    // and recall subscription alive while reading a hit, and forget both on exit.
+    val inboxHistory = if (inboxSearch && inboxLookup != null && activeForeground && features.chat &&
+        route == HomeRoute.TABS && tab == HomeTab.MESSAGES) key(ownId) {
+        rememberInboxHistory(messages.searchable, messagesListState.query, historyRevisions, inboxLookup, historyLookup?.recalls)
+    } else null
+    // Room selection is asynchronous. A new query, retry or history cutoff creates
+    // a new viewport. A later page of the same scan keeps the pending navigation.
+    var selectedHit by remember(inboxHistory?.viewport) { mutableStateOf<InboxSelection?>(null) }
+    LaunchedEffect(selectedHit, roomId, room?.membership) {
+        val selection = selectedHit ?: return@LaunchedEffect
+        if (roomId != selection.hit.roomId) return@LaunchedEffect
+        selectedHit = null
+        // A recall can arrive after the tap and before the room opens.
+        if (inboxHistory?.canOpen(selection) != true) return@LaunchedEffect
+        if (archivedRoom != null) {
+            archivedHit = selection
+            return@LaunchedEffect
+        }
+        if (room?.membership != DirectMembership.JOINED) return@LaunchedEffect
+        historySearchOpen = false
+        historySearch.exit()
+        val message = selection.hit.message
+        if (message.eventId?.startsWith("history:") == true && room.group != null) {
+            groupVisit = GroupHistoryVisit(message.eventId, selection.query, selection.hit.source)
+        } else {
+            groupVisit = null
+            historySearch.select(message, selection.query, chat.timeline) { onMoveHistory(roomId, it) }
+        }
     }
     LaunchedEffect(roomId, route, tab) {
         if (roomId != null || route != HomeRoute.TABS || tab != HomeTab.MESSAGES) revealHidden = false
@@ -478,11 +536,20 @@ fun MessengerHome(
     var addingGroup by remember(ownId, groupDirectory, route, tab) { mutableStateOf(false) }
     var reviewingGroup by remember(ownId, groupDirectory, route, tab) { mutableStateOf<String?>(null) }
     var requestedGroupTab by remember(ownId) { mutableStateOf<Boolean?>(null) }
+    var requestVisit by remember(ownId) { mutableStateOf(0L) }
     var requestedUpdate by remember(ownId) { mutableStateOf<String?>(null) }
     val colors = LocalRinloColors.current
     val appearance = LocalRinloAppearance.current
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val closeInboxSearch: () -> Unit = {
+        inboxSearch = false
+        messagesListState.query = ""
+        selectedHit = null
+        focus.clearFocus(force = true)
+        keyboard?.hide()
+    }
+    ChatSearchBack(inboxSearch && activeForeground && roomId == null, closeInboxSearch)
     var contactGroup by remember(ownId, features.chat, route, activeForeground) { mutableStateOf<String?>(null) }
     val openRoom: (String) -> Unit = { id ->
         focus.clearFocus(force = true)
@@ -536,8 +603,8 @@ fun MessengerHome(
     LaunchedEffect(page) {
         if (page.tab == HomeTab.PROFILE || page.route == HomeRoute.EDIT_AVATAR) onRefreshAvatar?.invoke()
     }
-    // The profile tab and its details are separate visits even when reached back to back.
-    LaunchedEffect(ownId, page.route, page.tab) {
+    // A moderation reset can happen while the same profile screen remains in the background.
+    LaunchedEffect(ownId, page.route, page.tab, activeForeground) {
         if (activeForeground && (page.tab == HomeTab.PROFILE || page.route == HomeRoute.PROFILE_DETAILS)) {
             onRefreshNickname?.invoke()
         }
@@ -565,13 +632,15 @@ fun MessengerHome(
     val applications = rememberGroupApplications(
         reviews, groupDirectory, chat.rooms,
         activeForeground && (route == HomeRoute.TABS || reviewingRequests) && roomId == null && reviewingGroup == null,
-        tab == HomeTab.CONTACTS || reviewingRequests,
+        contactsVisible, reviewingRequests && canRefreshApplications && !notificationGroupReviews,
+        onGroupReviewsViewed,
     )
     val currentAdmin = administration?.takeIf { it.state.administratorId == ownId }
-    val appealCount = (currentAdmin?.state?.pendingAppeals ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong())
+    val verifiedAdmin = currentAdmin?.takeUnless { it.state.checking }
+    val appealCount = (verifiedAdmin?.state?.pendingAppeals ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong())
     val badges = HomeBadgeCounts(
         messages = remember(chat.rooms, unreadChatRooms) { chatBadgeTotal(chat.rooms, unreadChatRooms) },
-        contacts = incomingRequestCount + applications.size + unreadContactUpdates,
+        contacts = incomingRequestCount + applications.rooms.size + unreadContactUpdates,
         moments = noticeCounts.activity,
         profile = (appealCount + if (onPendingApproval != null) 1L else 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
     )
@@ -601,7 +670,8 @@ fun MessengerHome(
         if (next == HomeTab.MOMENTS && moments != null) {
             if (moments.state.route != MomentsRoute.Feed) {
                 moments.action(MomentsAction.Open(MomentsRoute.Feed))
-            } else if (enteringMomentsFeed && notificationDestination != HomeNotificationDestination.MOMENTS) {
+            } else if (enteringMomentsFeed && moments.state.feedInitialized &&
+                notificationDestination != HomeNotificationDestination.MOMENTS) {
                 moments.action(MomentsAction.Refresh(MomentsRoute.Feed, ownId, tabVisit = true))
             }
         }
@@ -636,11 +706,11 @@ fun MessengerHome(
         }
         consumeAgentLanding(agentLanding)
     }
-    val deferNotice = notificationDestination == HomeNotificationDestination.ADMIN_APPEALS && !activeForeground ||
+    val deferNotice = (notificationDestination == HomeNotificationDestination.ADMIN_APPEALS || notificationGroupReviews) && !activeForeground ||
         chatVoice?.phase == ChatVoicePhase.SENDING ||
         route == HomeRoute.SHARE_TARGETS && chatShareTargets?.sending == true
     LaunchedEffect(notificationDestination, notificationRoomId, notificationActivity, notificationContactUpdateId,
-        deferNotice, ownId, appealNoticeKey) {
+        notificationGroupReviews, deferNotice, ownId, appealNoticeKey) {
         if (deferNotice) return@LaunchedEffect
         when (notificationDestination) {
             HomeNotificationDestination.ADMIN_APPEALS -> {
@@ -667,11 +737,20 @@ fun MessengerHome(
                     it.roomId == notificationRoomId && it.groupName == null &&
                         (it.kind == ContactUpdateKind.FRIEND_ACCEPTED || it.kind == ContactUpdateKind.FRIEND_DECLINED)
                 }.maxByOrNull { it.timestamp }
-                if (direct != null) {
+                if (notificationGroupReviews) {
+                    reviewingGroup = null
+                    requestedGroupTab = true
+                    // A mounted pager can be on Friends even if its initial tab was Groups.
+                    requestVisit++
+                    reviews.requestSnapshot()
+                    onRouteChange(HomeRoute.CONTACT_REQUESTS)
+                } else if (direct != null) {
                     requestedUpdate = direct
                     onRouteChange(HomeRoute.CONTACT_UPDATES)
                 } else if (invite != null) {
+                    reviewingGroup = null
                     requestedGroupTab = invite.group != null
+                    requestVisit++
                     onRouteChange(HomeRoute.CONTACT_REQUESTS)
                 } else if (result != null) {
                     requestedUpdate = result.id
@@ -690,20 +769,43 @@ fun MessengerHome(
         onNotificationDestinationConsumed()
     }
     val feedScroll = key(ownId) { rememberLazyListState() }
-    val onFeed = route == HomeRoute.TABS && roomId == null && moments?.state?.route == MomentsRoute.Feed
+    val onFeed = features.moments && route == HomeRoute.TABS && roomId == null &&
+        moments?.state?.route == MomentsRoute.Feed && moments.state.ownUserId == ownId
+    // Restoring the selected tab after process death does not call selectTab.
+    // Use the same first read for that case and for a tap during account startup.
+    if (onFeed && tab == HomeTab.MOMENTS && activeForeground && notificationDestination != HomeNotificationDestination.MOMENTS &&
+        moments != null && !moments.state.feedInitialized && !moments.state.feed.loading &&
+        !moments.state.busy && moments.state.issue == null) {
+        LaunchedEffect(ownId) {
+            moments.action(MomentsAction.Refresh(MomentsRoute.Feed, ownId, tabVisit = true))
+        }
+    }
     // Stop a running jump when the tab leaves the screen, including during animated navigation.
     val dockScope = key(ownId, onFeed, tab, activeForeground) { rememberCoroutineScope() }
+    val currentMoments by rememberUpdatedState(moments)
+    val canPublish by rememberUpdatedState(features.canPublish)
+    var jump by remember(dockScope) { mutableStateOf<Job?>(null) }
+    LaunchedEffect(dockScope) {
+        feedScroll.interactionSource.interactions.collect { if (it is DragInteraction.Start) jump?.cancel() }
+    }
     val doubleTapWindow = LocalViewConfiguration.current.doubleTapTimeoutMillis
     var lastFeedTap by remember(ownId, onFeed, activeForeground) { mutableStateOf<TimeMark?>(null) }
     // Both native Miuix bars and the rail invoke their selection callback on reselection.
     // Count only those activations, leaving the glass bar's slide gesture and tab semantics intact.
     val selectFromDock: (HomeTab) -> Unit = { next ->
-        val feed = next == HomeTab.MOMENTS && onFeed
-        val repeated = feed && tab == HomeTab.MOMENTS &&
+        val feed = next == HomeTab.MOMENTS && tab == HomeTab.MOMENTS && onFeed
+        val repeated = feed &&
             (lastFeedTap?.elapsedNow()?.inWholeMilliseconds ?: Long.MAX_VALUE) <= doubleTapWindow
         lastFeedTap = if (feed && !repeated) TimeSource.Monotonic.markNow() else null
-        if (repeated) dockScope.launch { feedScroll.toggleFeedEdge() }
-        else selectTab(next)
+        if (repeated && activeForeground) {
+            val running = jump?.takeIf { it.isActive }
+            running?.cancel()
+            if (running == null || feedScroll.canScrollBackward) {
+                val task = dockScope.launch { feedScroll.toggleFeedEdge({ currentMoments }, { canPublish }) }
+                jump = task
+                task.invokeOnCompletion { if (jump === task) jump = null }
+            }
+        } else selectTab(next)
     }
     TabletNavigationLayout(tab, badges, selectFromDock) { windowWidth, useRail ->
         val showConversationList = features.chat && windowWidth >= 840.dp && route == HomeRoute.TABS &&
@@ -715,6 +817,10 @@ fun MessengerHome(
             glassNavigation = !useRail && roomId == null && route == HomeRoute.TABS,
             topBar = {
                 when {
+                    inboxSearch && roomId == null -> AppTopBar(stringResource(Res.string.inbox_search_title),
+                        onBack = closeInboxSearch)
+                    groupVisit != null -> AppTopBar(stringResource(Res.string.before_join_title),
+                        onBack = { groupVisit = null })
                     route == HomeRoute.MOMENTS && moments != null -> AppTopBar(
                         momentsPageTitle(moments.state.route), onBack = { moments.action(MomentsAction.Back) },
                         trailingContent = moments.state.editableCover()?.let { cover ->
@@ -771,6 +877,7 @@ fun MessengerHome(
                                     chatVoice?.roomId == roomId -> onCloseChatVoice()
                                     chatCamera?.roomId == roomId -> onCloseChatCamera()
                                     archivedRoom == null && composerToolsExpanded -> onComposerToolsChange(roomId, false)
+                                    archivedHit != null -> archivedHit = null
                                     historySearch.target != null -> historySearch.exit()
                                     else -> onCloseRoom()
                                 }
@@ -960,6 +1067,13 @@ fun MessengerHome(
                                     }
                                 },
                                 historyFiltersAvailable = historyLookup != null,
+                                onBeforeJoin = if (room.group != null && historyLookup?.groupHistory != null) ({
+                                    dismiss()
+                                    onComposerToolsChange(room.id, false)
+                                    historySearch.exit()
+                                    historySearchOpen = false
+                                    groupVisit = GroupHistoryVisit()
+                                }) else null,
                                 onSearch = if (searchHistory != null && activeForeground) ({ query ->
                                     dismiss()
                                     onComposerToolsChange(room.id, false)
@@ -1049,7 +1163,23 @@ fun MessengerHome(
                         rememberExitValue(ownId, inboxActive.takeUnless { leaving }) == true
                     when (listTab) {
                         HomeTab.MESSAGES -> MessageList(
+                            banners = inboxBanners,
                             ownId = ownId,
+                            canSearchHistory = inboxLookup != null,
+                            history = inboxHistory,
+                            pane = roomId != null,
+                            onSearch = {
+                                focus.clearFocus(force = true)
+                                keyboard?.hide()
+                                inboxSearch = true
+                            },
+                            onBack = closeInboxSearch,
+                            onHistoryHit = { selection ->
+                                if (activeForeground && !leaving && inboxSearch && inboxHistory?.canOpen(selection) == true) {
+                                    selectedHit = selection
+                                    openRoom(selection.hit.roomId)
+                                }
+                            },
                             rows = messages,
                             directory = chat.directory,
                             revealHidden = revealHidden,
@@ -1073,6 +1203,9 @@ fun MessengerHome(
                             topPadding = topPadding,
                             bottomPadding = bottomPadding,
                             presence = presence,
+                            onVisibleEncryptedPreviews = onVisibleEncryptedPreviews.takeIf {
+                                activeForeground && !leaving && (inboxActive || showConversationList && tab == HomeTab.MESSAGES)
+                            },
                             presenceActive = activeForeground && route == HomeRoute.TABS && tab == HomeTab.MESSAGES &&
                                 (roomId == null || showConversationList),
                         )
@@ -1080,7 +1213,7 @@ fun MessengerHome(
                             ownId = ownId,
                             rows = contacts,
                             directory = chat.directory,
-                            incomingRequestCount = incomingRequestCount + applications.size,
+                            incomingRequestCount = incomingRequestCount + applications.rooms.size,
                             unreadUpdates = unreadContactUpdates,
                             reviews = reviews,
                             canRefresh = !leaving && canRefreshApplications && route == HomeRoute.TABS &&
@@ -1175,7 +1308,7 @@ fun MessengerHome(
                                             onRecallSelectedMessages = onRecallSelectedMessages?.takeIf { showingActiveRoom }?.let { recall ->
                                                 { eventIds -> recall(shownRoom.id, eventIds) }
                                             },
-                                            draft = drafts[shownRoom.id].orEmpty(),
+                                            readDraft = { drafts[shownRoom.id].orEmpty() },
                                             onCopyChatText = onCopyChatText,
                                             onDraftChange = { text ->
                                                 if (text.isBlank()) aiDrafts.remove(shownRoom.id)
@@ -1356,6 +1489,13 @@ fun MessengerHome(
                                             groupRoster = groupRoster?.takeIf { it.roomId == shownRoom.id },
                                             historySearch = historySearch.takeIf { showingActiveRoom },
                                             historySearchOpen = showingActiveRoom && historySearchOpen,
+                                            archivedHit = archivedHit.takeIf { showingActiveRoom },
+                                            onDismissArchivedHit = { if (showingActiveRoom) archivedHit = null },
+                                            beforeJoin = historyLookup?.groupHistory?.takeIf {
+                                                showingActiveRoom && shownRoom.group != null && archivedRoom == null
+                                            },
+                                            beforeJoinVisit = groupVisit.takeIf { showingActiveRoom },
+                                            openBeforeJoin = { if (showingActiveRoom) groupVisit = it },
                                             onDismissHistorySearch = { if (showingActiveRoom) historySearchOpen = false },
                                             historyFiltersAvailable = historyLookup != null,
                                             historyThumbnail = historyLookup?.let { lookup ->
@@ -1370,11 +1510,13 @@ fun MessengerHome(
                                         AppText(stringResource(Res.string.home_loading_chat), color = colors.muted)
                                     }
                                     shown.route == HomeRoute.ADD_CONTACT -> AddContact(chat.busy, onRequestContact, topPadding = topPadding)
-                                    shown.route == HomeRoute.CONTACT_REQUESTS -> key(ownId) {
+                                    shown.route == HomeRoute.CONTACT_REQUESTS -> key(ownId, requestVisit) {
                                         ContactRequestsPage(
                                             chat.rooms, ownLabel, avatar.location, chat.busy, onAcceptContact, onDeclineContact, topPadding,
                                             onRefreshInvitation.takeIf { activeForeground && route == HomeRoute.CONTACT_REQUESTS },
-                                            applications = applications,
+                                            applications = applications.rooms,
+                                            reviewSnapshot = if (shown == page) applications.receipt else null,
+                                            onReviewsViewed = applications.onViewed,
                                             initialGroups = requestedGroupTab,
                                             reviewGroup = { if (reviewingRequests && activeForeground) reviewingGroup = it },
                                             refreshingGroups = reviews.requested,
@@ -1631,6 +1773,15 @@ fun MessengerHome(
                                             HomeTab.MOMENTS -> if (moments != null) {
                                                 RetainedMomentsPage(MomentsRoute.Feed, moments, topPadding, shownDockClearance, feedListState = feedScroll, ownNickname = nickname.value,
                                                     presence = presence, visible = shown == page, foreground = activeForeground)
+                                                if (shown == page && jump?.isActive == true && moments.state.feed.loading &&
+                                                    moments.state.feed.items.isNotEmpty()) {
+                                                    Row(Modifier.fillMaxWidth().padding(top = topPadding).background(colors.background)
+                                                        .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                        AppProgress(Modifier.weight(1f))
+                                                        AppButton(stringResource(Res.string.nickname_cancel), { jump?.cancel() },
+                                                            primary = false, compact = true)
+                                                    }
+                                                }
                                             }
                                             HomeTab.PROFILE -> HomeProfileMenu(
                                                 ownId = ownId,
@@ -1649,7 +1800,7 @@ fun MessengerHome(
                                                 presenceStatus = presence?.statuses?.get(ownId),
                                                 onPendingApproval = onPendingApproval,
                                                 onAdministration = currentAdmin?.let { { onRouteChange(HomeRoute.ADMIN) } },
-                                                pendingAppeals = currentAdmin?.state?.pendingAppeals,
+                                                pendingAppeals = verifiedAdmin?.state?.pendingAppeals,
                                                 updateAvailable = appUpdates?.state?.candidate != null,
                                                 onAbout = if (aboutInfo == null) null else {
                                                     { onRouteChange(HomeRoute.ABOUT) }
@@ -1674,7 +1825,7 @@ fun MessengerHome(
             }
             if (groupDirectory != null && activeForeground && reviewingRequests) {
                 reviewingGroup?.let { id ->
-                    val selected = applications.firstOrNull { it.id == id }
+                    val selected = applications.rooms.firstOrNull { it.id == id }
                     if (selected != null) GroupProfileDialog(groupDirectory, selected) { reviewingGroup = null }
                     else LaunchedEffect(id) { reviewingGroup = null }
                 }
@@ -1699,9 +1850,7 @@ fun MessengerHome(
                     modifier = Modifier.fillMaxWidth())
             }
             modalContent(chatPhotoViewerRoom != null && chatPhotoViewerRoom == roomId)
-            if (activeForeground && administration?.state?.administratorId == ownId) {
-                administration?.state?.waiting?.let { AdminWaitingDialog(it) }
-            }
+            if (activeForeground) verifiedAdmin?.state?.waiting?.let { AdminWaitingDialog(it) }
         }
     }
 }
@@ -1749,6 +1898,9 @@ private class MessageRows(
         rooms.filter { it.membership == DirectMembership.JOINED || it.membership == DirectMembership.ARCHIVED }
     }
     val conversations by derivedStateOf { orderedConversations(recent, callStarts, styles) }
+    val searchable by derivedStateOf {
+        conversations.filter { it.inSearchScope() && (revealHidden || styles?.get(it.id)?.hidden != true) }
+    }
 
     fun movePins(ids: List<String>) {
         // Invisible pinned rows keep their absolute places when the hidden folder is closed.
@@ -1802,13 +1954,35 @@ private class ContactRows(
     }
 }
 
-private suspend fun LazyListState.toggleFeedEdge() {
+private suspend fun LazyListState.toggleFeedEdge(current: () -> MomentsHome?, canPublish: () -> Boolean) {
     if (canScrollBackward) {
+        if (firstVisibleItemIndex > 40) scrollToItem(3)
         animateScrollToItem(0)
         return
     }
+    val home = current() ?: return
+    val load = home.loadFeedEnd
+    val expected = if (load != null) load() ?: return else home.state.feed.items.size
+    if (expected == 0) return
+    // StateFlow delivery, composition and LazyColumn measurement are separate steps.
+    // Don't scroll to the old footer while the full result is still being measured.
+    val ready = withTimeoutOrNull(4_000) {
+        snapshotFlow {
+            val state = current()?.state
+            state != null && state.route == MomentsRoute.Feed && state.ownUserId == home.state.ownUserId &&
+                !state.feed.loading && !state.feed.hasMore && state.feed.items.size == expected &&
+                layoutInfo.totalItemsCount == expected + 1 + (if (canPublish() && state.publication != null) 1 else 0)
+        }.first { it }
+    }
+    if (ready != true) return
+    // A one-post last page replaces the load-more row without changing the
+    // item count. Wait for its height before deciding a short feed cannot scroll.
+    withFrameNanos { }
+    if (current()?.state?.feed?.items?.size != expected) return
     val last = layoutInfo.totalItemsCount - 1
     if (last < 0 || !canScrollForward) return
+    // Skip composing intermediate media cards on long jumps.
+    if (last > 40) scrollToItem(last - 3)
     animateScrollToItem(last)
     // A tall final post on a short screen can extend past the viewport even at its start.
     // Include the bottom clearance for the floating compose button and dock.
@@ -1904,9 +2078,10 @@ private fun MomentsRoute.pageStateKey(): String = when (this) {
 }
 
 @Composable
-private fun rememberRoomListState(): RoomListState {
+private fun rememberRoomListState(foregroundVisit: Any? = null): RoomListState {
     val scroll = rememberLazyListState()
-    val query = rememberSaveable { mutableStateOf("") }
+    val query = if (foregroundVisit == null) rememberSaveable { mutableStateOf("") }
+        else remember(foregroundVisit) { mutableStateOf("") }
     return remember(scroll, query) { RoomListState(scroll, query) }
 }
 
@@ -1934,24 +2109,41 @@ internal fun DirectoryStatus(directory: RoomDirectory) {
     }
 }
 
+// The measured rows carry only a type marker. No second room index or scan of a long inbox on scroll.
+private object LockedPreviewRow
+
 @Composable
 private fun MessageList(
+    banners: List<ManagedAnnouncement>,
     ownId: String,
+    canSearchHistory: Boolean, history: InboxHistoryState?,
+    pane: Boolean, onSearch: () -> Unit, onBack: () -> Unit,
+    onHistoryHit: (InboxSelection) -> Unit,
     directory: RoomDirectory,
     rows: MessageRows, state: RoomListState, onOpen: (String) -> Unit,
     revealHidden: Boolean, toggleHidden: () -> Unit,
     ownLabel: String, ownAvatar: String?, unreadRooms: Map<String, Int>,
     topPadding: Dp, bottomPadding: Dp,
     presence: RinloPresenceActions?, presenceActive: Boolean,
+    onVisibleEncryptedPreviews: ((Any, Set<String>) -> Unit)?,
     onHistoryRecovery: (() -> Unit)?,
     onTransferHistory: (() -> Unit)?,
     onRestoreHistoryPhrase: (() -> Unit)?,
 ) {
-    if (rows.conversations.isEmpty()) {
+    val activity = key(ownId) { rememberInboxActivity(banners) }
+    if (history != null) {
+        Box(Modifier.fillMaxSize().padding(top = topPadding, bottom = bottomPadding)) {
+            InboxHistory(history, ownLabel, rows.styles, state.query, { state.query = it },
+                active = presenceActive, backInPane = pane, onBack = onBack, onOpen = onHistoryHit)
+        }
+    } else if (rows.conversations.isEmpty()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
         ) {
+            if (banners.isNotEmpty()) item("inbox-banners") {
+                InboxBannerStrip(banners, activity, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+            }
             if (onHistoryRecovery != null) item("historyRecovery") {
                 Box(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)) {
                     HistoryRecoveryCard(onHistoryRecovery, onTransferHistory, onRestoreHistoryPhrase)
@@ -1975,6 +2167,11 @@ private fun MessageList(
         val drag = rememberPinnedDrag(state.scroll, filtered, reorderPinned)
         val displayed = remember(filtered, drag, drag?.order) { drag?.display(filtered) ?: filtered }
         ReportPresenceViewport(presence, presenceActive, state.scroll, presenceUsers, topPadding, bottomPadding)
+        if (onVisibleEncryptedPreviews != null && !LocalRinloAppearance.current.privacy.hideListPreviews && drag?.active == null) {
+            ReportVisibleRows(ownId, state.scroll, topPadding, bottomPadding, onVisibleEncryptedPreviews, settledOnly = true) { id, row ->
+                id.takeIf { row.contentType === LockedPreviewRow && rows.styles?.get(id)?.privatePreview != true }
+            }
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().pinnedReorder(drag),
             state = state.scroll,
@@ -1982,7 +2179,17 @@ private fun MessageList(
             verticalArrangement = Arrangement.spacedBy(if (LocalRinloAppearance.current.compact) 6.dp else 10.dp),
         ) {
             item("search") {
-                AppSearchField(state.query, { state.query = it }, stringResource(Res.string.home_search_conversations), modifier = Modifier.fillMaxWidth())
+                AppSearchField(state.query, { if (it.length <= 4096) state.query = it },
+                    stringResource(if (canSearchHistory) Res.string.inbox_search_hint else Res.string.home_search_conversations),
+                    modifier = Modifier.fillMaxWidth(), onSubmit = onSearch.takeIf { canSearchHistory && state.query.isNotBlank() })
+            }
+            if (state.query.isBlank() && banners.isNotEmpty()) item("inbox-banners") {
+                InboxBannerStrip(banners, activity)
+            }
+            if (canSearchHistory && state.query.isNotBlank()) item("search-history") {
+                AppCard(Modifier.fillMaxWidth()) {
+                    SettingsRow(title = stringResource(Res.string.inbox_search_title), icon = SettingsIcon.SEARCH, onClick = onSearch)
+                }
             }
             if (onHistoryRecovery != null) item("historyRecovery") {
                 HistoryRecoveryCard(onHistoryRecovery, onTransferHistory, onRestoreHistoryPhrase)
@@ -1999,7 +2206,11 @@ private fun MessageList(
                     )
                 }
             }
-            items(displayed, key = { it.id }) { room ->
+            items(displayed, key = { it.id }, contentType = { room ->
+                if (room.membership == DirectMembership.JOINED && !room.localHistoryCleared && !room.previewPending &&
+                    room.preview?.status == DirectMessageStatus.ENCRYPTED
+                ) LockedPreviewRow else null
+            }) { room ->
                 val status = room.rowPresence(ownId, presence)
                 DraggablePinnedRow(room, drag) {
                     ConversationRoomRow(room, ownLabel, ownAvatar, room.rowUnreadCount(unreadRooms),
@@ -2024,18 +2235,28 @@ private class ApplicationInbox {
     var pending by mutableStateOf(emptySet<String>())
 
     fun refresh() {
-        if (!requested) {
-            failed = false
-            requested = true
-            revision++
-        }
+        if (!requested) requestSnapshot()
+    }
+
+    // A request already in flight can predate the application behind this tap.
+    fun requestSnapshot() {
+        failed = false
+        requested = true
+        revision++
     }
 }
+
+private data class GroupApplicationRows(
+    val rooms: List<DirectRoom>,
+    val receipt: GroupInboxSnapshot?,
+    val onViewed: (GroupInboxSnapshot) -> Unit,
+)
 
 @Composable
 private fun rememberGroupApplications(
     state: ApplicationInbox, directory: GroupDirectory?, rooms: List<DirectRoom>, visible: Boolean, contacts: Boolean,
-): List<DirectRoom> {
+    canAcknowledge: Boolean, onViewed: (GroupInboxSnapshot) -> Unit,
+): GroupApplicationRows {
     val managed = remember(rooms) {
         rooms.filter { it.membership == DirectMembership.JOINED &&
             (it.group?.role == GroupRole.OWNER || it.group?.role == GroupRole.ADMIN) }
@@ -2047,6 +2268,11 @@ private fun rememberGroupApplications(
         managed.filter { it.group?.role == GroupRole.OWNER }.mapTo(mutableSetOf()) { it.id }
     }
     val hasRooms = managed.isNotEmpty()
+    // Keep the badge while refreshing, but never acknowledge a previous session,
+    // a stale permission projection or a failed lookup as a visit to Group Requests.
+    var receipt by remember(state, visible, contacts, delegated, owned, state.revision) {
+        mutableStateOf<GroupInboxSnapshot?>(null)
+    }
     LaunchedEffect(state, visible, contacts, delegated, owned, state.revision) {
         if (directory == null || !hasRooms || !visible) {
             state.requested = false
@@ -2058,13 +2284,16 @@ private fun rememberGroupApplications(
         while (isActive) {
             var retry = false
             try {
-                val fresh = directory.inbox(delegated)
+                val fresh = directory.inboxSnapshot(delegated)
                 ensureActive()
-                state.pending = fresh
+                val allowed = fresh.rooms.filterTo(mutableSetOf()) { it in owned || it in delegated }
+                state.pending = allowed
+                receipt = if (allowed.isEmpty()) null else GroupInboxSnapshot(allowed, fresh.revisions.filterKeys { it in allowed })
                 state.failed = false
                 backoff = 15_000L
             } catch (error: io.github.kangqiovo.rinlo.chat.GroupDirectoryException) {
                 ensureActive()
+                receipt = null
                 if (error.reason == io.github.kangqiovo.rinlo.chat.GroupDirectoryError.NOT_FOUND ||
                     error.reason == io.github.kangqiovo.rinlo.chat.GroupDirectoryError.FORBIDDEN
                 ) state.pending = emptySet()
@@ -2082,7 +2311,8 @@ private fun rememberGroupApplications(
             })
         }
     }
-    return remember(managed, state.pending) { managed.filter { it.id in state.pending } }
+    val rows = remember(managed, state.pending) { managed.filter { it.id in state.pending } }
+    return GroupApplicationRows(rows, receipt.takeIf { canAcknowledge && !state.requested }, onViewed)
 }
 
 @Composable

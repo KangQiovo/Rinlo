@@ -25,6 +25,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.luminance
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +41,7 @@ import io.github.kangqiovo.rinlo.ui.validCustomAgent
 import io.github.kangqiovo.rinlo.ui.RinloNavigationStyle
 import io.github.kangqiovo.rinlo.ui.RinloPrivacySettings
 import io.github.kangqiovo.rinlo.ui.RinloTheme
+import io.github.kangqiovo.rinlo.ui.rinloPageBackground
 import java.io.DataInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -111,21 +115,31 @@ open class RinloWebPreviewActivity : ComponentActivity() {
             navigationStyle = RinloNavigationStyle.GLASS,
             privacy = RinloPrivacySettings(blockCapture = true, hideRecents = true),
         )
+        // A managed document can arrive before the browser's first frame. Select
+        // this process's profile before either viewer can initialize WebView.
+        val canShowDocument = isolatedProfile
         surface = WebPreviewSurface(this)
         setContentView(surface)
         surface.controls.setContent {
             CompositionLocalProvider(LocalResourceReader provides resources) {
                 RinloTheme(appearance) {
+                    val lightToolbar = rinloPageBackground().luminance() > .5f
+                    SideEffect {
+                        WindowCompat.getInsetsController(window, window.decorView)
+                            .isAppearanceLightStatusBars = lightToolbar
+                    }
                     BackHandler { goBackOrClose() }
                     ChatWebPreview(
                         address = address, loading = loading, failed = failed,
                         login = login, upgraded = entry.scheme == "http", diagnostic = diagnostic,
                         selectedAgent = selectedAgent, customAgent = customAgent,
                         onBack = ::goBackOrClose, onRetry = ::refresh, onRefresh = ::refresh,
+                        onOpenExternal = ::openExternal,
                         onNavigate = ::navigate, onAgent = ::chooseAgent,
                         compatibilityRendering = compatibilityRendering,
                         onToggleRendering = { renderingChosen = true; toggleRendering() },
                     ) { covered -> surface.PageSlot(covered) }
+                    SecondaryAnnouncementWindow(appearance.webDestination, canShowDocument)
                 }
             }
             // Paint the shell before paying WebView's cold start cost in this isolated process.
@@ -139,6 +153,16 @@ open class RinloWebPreviewActivity : ComponentActivity() {
     private fun setPage(page: Uri) {
         currentPage = page
         address = browserAddress(page, login)
+    }
+
+    private fun openExternal(): Boolean {
+        if (exchanging) return true
+        val page = intent.externalPreviewPage(login, currentPage) ?: return false
+        if (!login) return openMessagePage(page.toString(), internalBrowser = false)
+        // Hand the original authorization to the system browser. Only one client should consume it.
+        if (!openHarnessPage(page, internalBrowser = false)) return false
+        finish()
+        return true
     }
 
     private fun goBackOrClose() {

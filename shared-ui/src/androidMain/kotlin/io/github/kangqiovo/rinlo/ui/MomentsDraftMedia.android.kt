@@ -107,9 +107,16 @@ internal actual fun DraftPhotoPreview(item: MomentsLocalMedia) {
     }
     val picture = drawable
     val label = stringResource(item.kind.label())
-    when {
-        picture == null -> DraftLoading(failed) { attempt++ }
-        else -> AndroidView(
+    if (picture == null) {
+        DraftLoading(failed) { attempt++ }
+        return
+    }
+    ZoomableMedia(item.id, picture.intrinsicWidth.toFloat() / picture.intrinsicHeight,
+        motion = if (item.motion) ({
+            readPickedMotionPhoto(app, Uri.parse(item.uri), item.pairedVideoUri?.let(Uri::parse))
+        }) else null,
+    ) {
+        AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
             update = { view ->
@@ -126,9 +133,6 @@ internal actual fun DraftPhotoPreview(item: MomentsLocalMedia) {
             },
         )
     }
-    if (item.motion && picture != null) MotionPhotoOverlay(item.id, Modifier.fillMaxSize(), load = {
-        readPickedMotionPhoto(app, Uri.parse(item.uri), item.pairedVideoUri?.let(Uri::parse))
-    })
 }
 
 @Composable

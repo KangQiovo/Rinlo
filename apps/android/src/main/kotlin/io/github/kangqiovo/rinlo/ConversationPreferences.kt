@@ -199,7 +199,9 @@ internal class ConversationPreferences(
             for ((hash, incoming) in value.styles) {
                 val room = rooms[hash] ?: continue
                 val existing = decodeStyle(saved[hash] as? String, room.target in targets || room.legacy in old)
-                val base = if (hash in saved || existing.privatePreview) existing else incoming
+                // Preview privacy is stored separately. It says nothing about a local
+                // choice of favorites, file caching or other conversation settings.
+                val base = if (hash in saved) existing else incoming
                 val merged = base.copy(hidden = incoming.hidden || existing.hidden,
                     privatePreview = incoming.privatePreview || existing.privatePreview)
                 if (merged.privatePreview && targets.add(room.target)) {

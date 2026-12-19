@@ -1,0 +1,18 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/home_icon_outline"
+    android:clipToOutline="true" android:contentDescription="Rinlo"
+    android:focusable="true" android:clickable="true">
+    <ImageView
+        android:id="@+id/home_icon_plate" android:src="@drawable/home_icon_plate"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="centerCrop" android:importantForAccessibility="no" />
+    <!-- Only the plate fills the long axis. Remove the adaptive icon's motion margin
+         from the centered glyph, preserving both bubbles at any aspect ratio. -->
+    <ImageView
+        android:id="@+id/home_icon_mark" android:src="@drawable/home_icon_mark"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitCenter" android:scaleX="1.5" android:scaleY="1.5"
+        android:importantForAccessibility="no" />
+</FrameLayout>

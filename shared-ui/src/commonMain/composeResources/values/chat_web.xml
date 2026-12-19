@@ -4,6 +4,7 @@
     <string name="chat_web_sign_in">DeepSeek sign-in</string>
     <string name="chat_web_missing_browser">No browser available. Check your default browser settings.</string>
     <string name="chat_web_failed">Unable to open this page. Check the link or your browser.</string>
+    <string name="chat_web_external_open">Open in external browser</string>
     <string name="chat_web_menu">Browser menu</string>
     <string name="chat_web_refresh">Refresh</string>
     <string name="chat_web_use_compatibility">Use compatibility rendering</string>

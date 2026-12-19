@@ -35,6 +35,8 @@ import io.github.kangqiovo.rinlo.admin.AdminFailureKind
 import io.github.kangqiovo.rinlo.admin.AdminFeedback
 import io.github.kangqiovo.rinlo.admin.AdminFeedbackKind
 import io.github.kangqiovo.rinlo.admin.AdminIncident
+import io.github.kangqiovo.rinlo.admin.AdminIncidentCoverage
+import io.github.kangqiovo.rinlo.admin.AdminIncidentReason
 import io.github.kangqiovo.rinlo.admin.AdminIncidentSource
 import io.github.kangqiovo.rinlo.admin.AdminInvite
 import io.github.kangqiovo.rinlo.admin.AdminIssuedInvite
@@ -54,6 +56,7 @@ import io.github.kangqiovo.rinlo.admin.AdminRoomDetail
 import io.github.kangqiovo.rinlo.admin.AdminServerClock
 import io.github.kangqiovo.rinlo.admin.AdminService
 import io.github.kangqiovo.rinlo.admin.AdminUser
+import io.github.kangqiovo.rinlo.admin.MaxAdminDurationSeconds
 import io.github.kangqiovo.rinlo.admin.MaxFeatureMinutes
 import io.github.kangqiovo.rinlo.admin.validFeatureReason
 import io.github.kangqiovo.rinlo.chat.MemberFeatures
@@ -61,17 +64,23 @@ import io.github.kangqiovo.rinlo.admin.validAdminRestrictionReason
 import io.ktor.client.plugins.retry
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.accept
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.readRemaining
 import io.ktor.utils.io.writeFully
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.TimeSource
 import kotlinx.coroutines.currentCoroutineContext
@@ -89,6 +98,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 private const val AdminRoot = "/_rinlo/client/v1/admin/"
+private const val ServiceCheckAction = "services/check"
+private const val AdminRequestTimeoutMs = 20_000L
 private const val AdminRoleAction = "users/administrator"
 private const val DecideAction = "approvals/decide"
 private const val StatusAction = "approvals/status"
@@ -177,6 +188,7 @@ class RinloAdminApi internal constructor(
 
     suspend fun overview(): AdminOverview = exchange("overview").let {
         val pending = it.numberOrNull("pendingAppeals")
+        val sampledAt = it.numberOrNull("serverTime") ?: System.currentTimeMillis()
         AdminOverview(
             healthy = it.boolean("healthy"), version = it.string("version", 255), roomCount = it.number("roomCount"),
             hostMemoryTotalBytes = it.numberOrNull("hostMemoryTotalBytes"),
@@ -189,7 +201,7 @@ class RinloAdminApi internal constructor(
             pendingAppeals = pending,
             pendingAppealRevision = it.appealRevision(pending),
             hostBackupStatus = it.objectOrNull("hostBackupStatus")?.asBackup(),
-            nativePushLastVerifiedAt = it.numberOrNull("nativePushLastVerifiedAt"),
+            nativePushLastVerifiedAt = it.numberOrNull("nativePushLastVerifiedAt")?.takeIf { time -> time in 1..sampledAt },
             matrixMediaBytes = it.numberOrNull("matrixMediaBytes"),
             matrixMediaSampledAt = it.numberOrNull("matrixMediaSampledAt"),
             matrixMediaFiles = it.numberOrNull("matrixMediaFiles"),
@@ -217,7 +229,7 @@ class RinloAdminApi internal constructor(
     }
 
     suspend fun probeService(service: AdminService): AdminProbeResult {
-        val result = exchange("services/check", payload = buildJsonObject { put("id", service.id) })
+        val result = exchange(ServiceCheckAction, payload = buildJsonObject { put("id", service.id) })
         check(result.string("id", 32) == service.id && "latencyMs" in result)
         val status = when (result.string("status", 12)) {
             "ok" -> AdminProbeStatus.OK
@@ -239,6 +251,16 @@ class RinloAdminApi internal constructor(
             AdminAccountFilter.LOGIN_REVIEW -> parameters + ("loginReview" to "1")
         })
         return parseAdminAccounts(response, page, search, filter, ownerId, ::isLocalUser)
+    }
+
+    suspend fun announcementRecipients(page: Int, search: String): AdminPage<AdminUser> {
+        checkInput(search.length <= 255 && search.none(Char::isISOControl))
+        val response = exchange("users", pageParameters(page) + mapOf("search" to search, "recipients" to "1"))
+        check(response.boolean("recipients"))
+        return parseAdminAccounts(response, page, search, AdminAccountFilter.ALL, ownerId, ::isLocalUser).also { result ->
+            check(result.items.none { it.deactivated || it.userId.startsWith("@conduit:") })
+            check(result.items.distinctBy { it.userId }.size == result.items.size)
+        }
     }
 
     suspend fun registrations(page: Int, oldestFirst: Boolean): AdminPage<AdminRegistration> {
@@ -332,14 +354,24 @@ class RinloAdminApi internal constructor(
             }
         }
 
-    suspend fun reports(page: Int, status: String = "open", roomId: String? = null, eventId: String? = null): AdminPage<AdminReport> {
+    suspend fun reports(
+        page: Int, status: String = "open", roomId: String? = null, eventId: String? = null, beforeId: Long? = null,
+    ): AdminPage<AdminReport> {
         checkInput(status == "all" || AdminReportStatus.entries.any { it.wire == status })
+        checkInput(beforeId == null || (page > 1 && beforeId in 1..LargestJsonInteger))
         checkInput(roomId == null || roomId.matches(roomIdentifier))
         checkInput(eventId == null || (roomId != null && eventId.matches(eventIdentifier)))
         val parameters = pageParameters(page) + ("status" to status) +
             (if (roomId == null) emptyMap() else mapOf("roomId" to roomId)) +
             (if (eventId == null) emptyMap() else mapOf("eventId" to eventId))
-        return exchange("message-reports", parameters).page(page) {
+        // Earlier gateways reject unknown query keys. Only retry that read, preserving all filters.
+        val (response, boundary) = if (beforeId == null) exchange("message-reports", parameters) to null else try {
+            exchange("message-reports", parameters + ("beforeId" to beforeId.toString())) to beforeId
+        } catch (error: AdminFailure) {
+            if (error.httpStatus != 400) throw error
+            exchange("message-reports", parameters) to null
+        }
+        return response.page(page) {
             val row = it.obj()
             val current = AdminReportStatus.entries.single { entry -> entry.wire == row.string("status", 16) }
             check(status == "all" || current.wire == status)
@@ -360,7 +392,10 @@ class RinloAdminApi internal constructor(
                 AdminReportReason.entries.single { entry -> entry.wire == row.string("reason", 16) },
                 current, by, at,
             )
-        }.also { result -> check(result.items.distinctBy(AdminReport::id).size == result.items.size) }
+        }.also { result ->
+            check(boundary == null || result.items.all { it.id < boundary })
+            check(result.items.zipWithNext().all { (a, b) -> a.id > b.id })
+        }
     }
 
     suspend fun resolveReport(report: AdminReport, decision: AdminReportStatus): AdminFeedback {
@@ -459,18 +494,35 @@ class RinloAdminApi internal constructor(
         return report
     }
 
-    suspend fun incidents(page: Int): AdminPage<AdminIncident> =
-        exchange("incidents", pageParameters(page)).page(page) {
+    suspend fun incidents(page: Int): AdminPage<AdminIncident> {
+        val response = exchange("incidents", pageParameters(page))
+        val coverage = when {
+            "incidentVersion" !in response -> AdminIncidentCoverage.LEGACY
+            response.number("incidentVersion") != 2L -> error("Unsupported incident version")
+            response.booleanOrNull("gatewayUnavailable") == true -> AdminIncidentCoverage.GATEWAY_UNAVAILABLE
+            else -> AdminIncidentCoverage.ALL
+        }
+        val result = response.page(page) {
             val row = it.obj()
-            val source = row.string("source", 20)
-            AdminIncident(row.number("id", 1), row.number("occurredAt", 1),
-                AdminIncidentSource.entries.single { entry -> entry.wireName == source }, row.numberOrNull("status"))
-        }.also { result -> check(result.items.distinctBy(AdminIncident::id).size == result.items.size) }
+            val name = row.string("source", 32)
+            val source = AdminIncidentSource.entries.single { it.wireName == name || it.wireName == name.substringBefore('-') }
+            val reason = if (source.wireName == name) null else {
+                check(coverage != AdminIncidentCoverage.LEGACY)
+                AdminIncidentReason.entries.single { it.wireName == name.substringAfter('-') }
+            }
+            if (coverage == AdminIncidentCoverage.GATEWAY_UNAVAILABLE) {
+                check(source != AdminIncidentSource.FCM && source != AdminIncidentSource.MEMBER_LOGIN)
+            }
+            AdminIncident(row.number("id", 1), row.number("occurredAt", 1), source, row.numberOrNull("status"), reason)
+        }
+        check(result.items.distinctBy(AdminIncident::id).size == result.items.size)
+        return result.copy(incidentCoverage = coverage)
+    }
 
     suspend fun announcements(page: Int): AdminPage<AdminAnnouncement> {
         val response = exchange("announcements", pageParameters(page))
         val clock = AdminServerClock(response.number("serverTime", 1))
-        return response.page(page) { it.obj().asAnnouncement() }.copy(serverClock = clock)
+        return response.page(page) { it.obj().asAnnouncement(stored = true) }.copy(serverClock = clock)
     }
 
     suspend fun moments(page: Int): AdminPage<AdminMoment> = exchange("moments", pageParameters(page)).page(page) {
@@ -501,7 +553,7 @@ class RinloAdminApi internal constructor(
     suspend fun lock(userId: String, locked: Boolean, reason: String = "", durationSeconds: Int? = null): AdminFeedback {
         checkTarget(userId)
         checkInput(validAdminRestrictionReason(reason) && (locked || reason.isEmpty()))
-        checkInput(durationSeconds == null || (locked && durationSeconds in 1..31_536_000))
+        checkInput(durationSeconds == null || (locked && durationSeconds in 1..MaxAdminDurationSeconds))
         val result = exchange("users/lock", payload = buildJsonObject {
             put("userId", userId)
             put("locked", locked)
@@ -684,21 +736,31 @@ class RinloAdminApi internal constructor(
     suspend fun previewAnnouncement(draft: AdminAnnouncementDraft): AdminAnnouncementPreview {
         validateDraft(draft)
         val result = exchange("announcements/preview", payload = buildJsonObject { putDraft(draft) })
-        val preview = result.asDraft()
-        check(preview == draft.copy(title = draft.title.trim()))
+        val preview = result.asDraft(::isLocalUser)
+        check(preview == draft.expectedReceipt())
         return AdminAnnouncementPreview(preview, result.announcementStatus(), result.number("serverTime", 1))
     }
 
-    suspend fun saveAnnouncement(draft: AdminAnnouncementDraft, id: String?, revision: Long?): AdminFeedback {
+    suspend fun saveAnnouncement(
+        draft: AdminAnnouncementDraft, id: String?, revision: Long?, previousText: String? = null,
+    ): AdminFeedback {
         validateDraft(draft)
         checkInput((id == null) == (revision == null))
         val payload = buildJsonObject {
             putDraft(draft)
-            if (id != null && revision != null) putAnnouncementReference(id, revision)
+            if (id != null && revision != null) {
+                putAnnouncementReference(id, revision)
+                if (!draft.newYear2027 && !draft.isBanner) put("newYear2027", false)
+                // Legacy gateways reject the new key. Only an explicit reset of a custom label needs it.
+                else if (draft.newYear2027 && previousText != null && previousText != DefaultFireworkText &&
+                    draft.fireworkText == DefaultFireworkText
+                ) put("newYearText", DefaultFireworkText)
+                if (!draft.isBanner && draft.notifyAt == null) put("notifyAt", JsonNull)
+            }
         }
         val operation = if (id == null) "announcements/create" else "announcements/update"
         val saved = exchange(operation, payload = payload).asAnnouncement()
-        check(saved.updatedBy == ownerId && saved.draft == draft.copy(title = draft.title.trim()))
+        check(saved.updatedBy == ownerId && saved.draft == draft.expectedReceipt())
         check(if (id == null) saved.revision == 1L else saved.id == id && saved.revision == checkNotNull(revision) + 1)
         return AdminFeedback(AdminFeedbackKind.ANNOUNCEMENT_SAVED, announcementStatus = saved.status)
     }
@@ -712,10 +774,14 @@ class RinloAdminApi internal constructor(
     private fun isLocalUser(userId: String) = userId.matches(adminUser) && userId.encodeToByteArray().size <= 255 &&
         userId.substringAfter(':') == ownerId.substringAfter(':')
 
+    private fun validateDraft(draft: AdminAnnouncementDraft) = checkInput(
+        draft.issue() == null && draft.endAt <= LargestJsonInteger && draft.recipients.orEmpty().all(::isLocalUser),
+    )
+
     private fun checkTarget(userId: String) = checkInput(isLocalUser(userId) && userId != ownerId)
 
-    private fun JsonObject.asAnnouncement() = AdminAnnouncement(
-        string("id", 18).also { check(it.matches(announcementIdentifier)) }, number("revision", 1), asDraft(),
+    private fun JsonObject.asAnnouncement(stored: Boolean = false) = AdminAnnouncement(
+        string("id", 18).also { check(it.matches(announcementIdentifier)) }, number("revision", 1), asDraft(::isLocalUser, stored),
         announcementStatus(), string("updatedBy", 255).also { check(isLocalUser(it)) }, number("updatedAt", 1),
     )
 
@@ -768,7 +834,7 @@ class RinloAdminApi internal constructor(
                 if (action.validatesPassword() && failure.statusCode.value == 400 &&
                     failure.loginErrorCode == "M_RINLO_CURRENT_PASSWORD_INVALID"
                 ) throw AdminFailure(AdminFailureKind.PASSWORD_REJECTED)
-                throw AdminFailure(adminStatusFailure(failure.statusCode.value, action))
+                throw AdminFailure(adminStatusFailure(failure.statusCode.value, action), failure.statusCode.value)
             } finally {
                 secret?.fill(0)
             }
@@ -780,13 +846,19 @@ class RinloAdminApi internal constructor(
     private suspend fun request(
         client: MatrixClientServerApiBaseClient, action: String, query: Map<String, String>,
         payload: JsonObject?, secret: ByteArray?,
-    ): JsonObject =
-        client.baseClient.prepareRequest(AdminRoot + action) {
+    ): JsonObject {
+        val probeStarted = if (action == ServiceCheckAction) TimeSource.Monotonic.markNow() else null
+        return client.baseClient.prepareRequest(AdminRoot + action) {
             method = if (payload == null) HttpMethod.Get else HttpMethod.Post
             attributes.put(AuthRequired.attributeKey, AuthRequired.YES)
             retry { maxRetries = 0 }
-            timeout { requestTimeoutMillis = if (action == "storage/live") 4_500L else 20_000L }
+            timeout { requestTimeoutMillis = if (action == "storage/live") 4_500L else AdminRequestTimeoutMs }
             query.forEach { (key, value) -> parameter(key, value) }
+            // Older panels ignore the capability header and serve their original incident page.
+            if (action == "incidents" && payload == null) header("X-Rinlo-Incident-Version", "2")
+            if (action == "announcements" || action.startsWith("announcements/")) {
+                header("X-Rinlo-Announcement-Banners", "1")
+            }
             accept(ContentType.Application.Json)
             if (secret != null) {
                 setBody(object : OutgoingContent.WriteChannelContent() {
@@ -800,6 +872,7 @@ class RinloAdminApi internal constructor(
                 })
             }
         }.execute { response ->
+            val headersAfterMs = probeStarted?.elapsedNow()?.inWholeMilliseconds ?: 0L
             if (action.validatesPassword() && response.status.value == 400) {
                 val bytes = response.bodyAsChannel().readRemaining(4097L).readByteArray()
                 try {
@@ -814,26 +887,57 @@ class RinloAdminApi internal constructor(
             if (pending) {
                 check(payload != null && "approvalId" !in payload && "password" !in payload &&
                     AdminSecurityAction.entries.any { it.path == action })
-            } else if (response.status.value != 200) throw AdminFailure(adminStatusFailure(response.status.value, action))
+            } else if (response.status.value != 200) {
+                throw AdminFailure(adminStatusFailure(response.status.value, action), response.status.value)
+            }
             // 202 is a pending approval, never a successful write. Both allowed
             // responses must be JSON; requireGatewayJson would reject the 202 here.
             check(response.contentType()?.withoutParameters() == ContentType.Application.Json)
-            val bytes = response.bodyAsChannel().readRemaining(AdminResponseLimit.toLong() + 1).readByteArray()
+            val limit = when (action) {
+                "announcements", "announcements/preview", "announcements/create", "announcements/update" ->
+                    AnnouncementResponseLimit
+                else -> AdminResponseLimit
+            }
+            val bytes = response.bodyAsChannel().readRemaining(limit + 1L).readByteArray()
             try {
-                check(bytes.size in 1..AdminResponseLimit)
+                check(bytes.size in 1..limit)
                 val text = bytes.decodeToString(throwOnInvalidSequence = true)
                 val result = if (pending || action.validatesPassword() || action == StatusAction ||
                     action == ResetMailAction || action == ReportDecisionAction || action == "account-appeals/resolve" ||
-                    action == "session" || action == "services/check") {
+                    action == "session" || action == ServiceCheckAction) {
                     parseTrustedGatewayObject(text)
                 } else Json.parseToJsonElement(text).obj()
                 if (pending) check(result.boolean("approvalRequired"))
                 else check("approvalRequired" !in result)
+                if (probeStarted != null) {
+                    result.requireFreshAdminProbe(response.headers, headersAfterMs, probeStarted.elapsedNow().inWholeMilliseconds)
+                }
                 result
             } finally {
                 bytes.fill(0)
             }
         }
+    }
+}
+
+/** Date is sampled at response headers. Count the remaining transfer, never the phone's wall clock. */
+internal fun JsonObject.requireFreshAdminProbe(headers: Headers, headersAfterMs: Long, elapsedMs: Long) {
+    check(elapsedMs in 0L until AdminRequestTimeoutMs && headersAfterMs in 0L..elapsedMs)
+    headers.getAll(HttpHeaders.Age)?.let { check(it.singleOrNull() == "0") }
+    val dates = headers.getAll(HttpHeaders.Date)
+    val sampledAt = if (dates == null) {
+        // Only an independent server timestamp can replace a missing Date. checkedAtMs alone proves no age.
+        number("serverTime", 1)
+    } else {
+        val date = dates.single()
+        check(date.length <= 64)
+        ZonedDateTime.parse(date, DateTimeFormatter.RFC_1123_DATE_TIME.withResolverStyle(ResolverStyle.STRICT))
+            .toInstant().toEpochMilli()
+    }
+    check(sampledAt in 1L until 8_640_000_000_000_000L)
+    val serverNow = sampledAt + (elapsedMs - headersAfterMs)
+    val checkedAt = number("checkedAtMs", 1)
+    check(checkedAt in (serverNow - AdminRequestTimeoutMs)..(serverNow + 5_000L))
 }
 
 internal fun adminStatusFailure(status: Int, action: String = ""): AdminFailureKind = when (status) {
@@ -899,10 +1003,71 @@ private fun JsonObject.asBackup(): AdminBackupStatus {
     return AdminBackupStatus(captured, verified, restored)
 }
 
-private fun JsonObject.asDraft(): AdminAnnouncementDraft = AdminAnnouncementDraft(
-    string("title", 240, allowEmpty = true), string("markdown", 6_000), number("startAt"), number("endAt", 1),
-    numberOrNull("closeAfter"),
-).also { check(it.startAt < it.endAt && (it.closeAfter == null || it.closeAfter in it.startAt..it.endAt)) }
+// Older web editors accepted C1 controls. Only recover stored titles and Markdown.
+// Preview and save receipts must still match the submitted draft exactly.
+private fun String.legacyAnnouncementText(title: Boolean): String {
+    if (none { it in '\u0080'..'\u009f' }) return this
+    if (!title) check(encodeToByteArray(throwOnInvalidSequence = true).size <= MaxAnnouncementBytes)
+    val clean = buildString(length) {
+        for (char in this@legacyAnnouncementText) append(when {
+            char == '\u0085' && !title -> '\n'
+            char in '\u0080'..'\u009f' -> ' '
+            else -> char
+        })
+    }
+    return if (title) clean.trim() else clean.ifBlank { "\ufffd" }
+}
+
+private fun JsonObject.asDraft(local: (String) -> Boolean, stored: Boolean = false): AdminAnnouncementDraft {
+    val display = announcementDisplay()
+    // Only a complete legacy record with neither field can omit its audience.
+    val targets = if (display.mode != "banner" && "audience" !in this && "recipients" !in this) null else {
+        val ids = (getValue("recipients") as JsonArray).map { it.text(255).also { id -> check(local(id)) } }
+        when (string("audience", 8)) {
+            "all" -> { check(ids.isEmpty()); null }
+            "selected" -> ids.toSet().also { check(it.isNotEmpty() && it.size == ids.size) }
+            else -> error("Unexpected announcement audience")
+        }
+    }
+    val html = stringOrNull("html", MaxAnnouncementBytes)
+    val title = string("title", 240, allowEmpty = true)
+    val text = html ?: string("markdown", MaxAnnouncementBytes)
+    val action = if (display.mode == "banner") {
+        check("pageSeconds" !in this && "pageOpacity" !in this && "newYearSeconds" !in this && "newYearText" !in this)
+        string("bannerAction", 8).also { check(("bannerUrl" in this) == (it == "url")) }
+    } else {
+        check("bannerAction" !in this && "bannerSubtitle" !in this && "bannerUrl" !in this)
+        "none"
+    }
+    return AdminAnnouncementDraft(
+        if (stored) title.legacyAnnouncementText(title = true) else title,
+        if (stored && html == null) text.legacyAnnouncementText(title = false) else text,
+        number("startAt"), number("endAt", 1), numberOrNull("closeAfter"),
+        isHtml = html != null, newYear2027 = booleanOrNull("newYear2027") ?: false,
+        notifyAt = numberOrNull("notifyAt"), recipients = targets,
+        newYearSeconds = numberOrNull("newYearSeconds")?.takeIf { it in 1L..300L }?.toInt() ?: 20,
+        newYearText = stringOrNull("newYearText", 48)?.fireworkCaption() ?: DefaultFireworkText,
+        displayMode = display.mode, pageSeconds = display.seconds, pageOpacity = display.opacity,
+        bannerSubtitle = if ("bannerSubtitle" in this) string("bannerSubtitle", 200, allowEmpty = true) else "",
+        bannerAction = action,
+        bannerUrl = stringOrNull("bannerUrl", 2048).orEmpty(),
+    ).also { check(it.issue() == null && (it.hasArticle || it.markdown == it.title)) }
+}
+
+private val AdminAnnouncementDraft.fireworkText: String
+    get() = if (newYear2027) newYearText.fireworkCaption() else DefaultFireworkText
+
+// The server resets controls that no longer apply when an effect or full-page display is disabled.
+private fun AdminAnnouncementDraft.expectedReceipt() = copy(
+    title = normalizedTitle, markdown = if (hasArticle) markdown else normalizedTitle,
+    bannerSubtitle = bannerSubtitle.trim { it.isWhitespace() || it == '\uFEFF' },
+    newYearText = fireworkText, newYearSeconds = if (newYear2027) newYearSeconds else 20,
+    pageSeconds = if (displayMode == "page") pageSeconds else 15,
+    pageOpacity = if (displayMode == "page") pageOpacity else 100,
+)
+
+private val AdminAnnouncementDraft.normalizedTitle: String
+    get() = if (isBanner) title.trim { it.isWhitespace() || it == '\uFEFF' } else title.trim()
 
 private fun JsonObject.announcementStatus(): AdminAnnouncementStatus = when (string("state", 9)) {
     "scheduled" -> AdminAnnouncementStatus.SCHEDULED
@@ -912,8 +1077,25 @@ private fun JsonObject.announcementStatus(): AdminAnnouncementStatus = when (str
 }
 
 private fun JsonObjectBuilder.putDraft(draft: AdminAnnouncementDraft) {
+    put("displayMode", draft.displayMode)
+    if (draft.displayMode == "page") {
+        put("pageSeconds", draft.pageSeconds)
+        put("pageOpacity", draft.pageOpacity)
+    } else if (draft.isBanner) {
+        put("bannerSubtitle", draft.bannerSubtitle)
+        put("bannerAction", draft.bannerAction)
+        if (draft.bannerAction == "url") put("bannerUrl", draft.bannerUrl)
+    }
+    put("audience", if (draft.recipients == null) "all" else "selected")
+    put("recipients", JsonArray(draft.recipients.orEmpty().sorted().map { JsonPrimitive(it) }))
     put("title", draft.title)
-    put("markdown", draft.markdown)
+    put(if (draft.isHtml) "html" else "markdown", if (draft.hasArticle) draft.markdown else draft.normalizedTitle)
+    if (draft.newYear2027) {
+        put("newYear2027", true)
+        put("newYearSeconds", draft.newYearSeconds)
+        if (draft.fireworkText != DefaultFireworkText) put("newYearText", draft.fireworkText)
+    }
+    draft.notifyAt?.let { put("notifyAt", it) }
     put("startAt", draft.startAt)
     put("endAt", draft.endAt)
     draft.closeAfter?.let { put("closeAfter", it) }
@@ -924,10 +1106,6 @@ private fun JsonObjectBuilder.putAnnouncementReference(id: String, revision: Lon
     put("id", id)
     put("revision", revision)
 }
-
-private fun validateDraft(draft: AdminAnnouncementDraft) = checkInput(
-    draft.issue() == null && draft.endAt <= LargestJsonInteger,
-)
 
 internal fun parseAdminAccounts(
     response: JsonObject,

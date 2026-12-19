@@ -221,6 +221,7 @@ internal fun postMissedCall(
     ).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE })
     fun base() = Notification.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_rinlo_notice).setContentTitle(title).setContentIntent(open)
+        .setGroup(tag)
         .setCategory(Notification.CATEGORY_MISSED_CALL).setAutoCancel(true)
     val hidden = context.hideChatDetails(owner, ownId, roomId)
     val notification = base().setContentText(if (hidden) null else noticeName(peerLabel, ""))
@@ -231,7 +232,7 @@ internal fun postMissedCall(
             putBoolean(NoticeCountOnly, hidden)
         })
         .build()
-    if (!DebugServices.blocked) SubmittedMatrixNotices.post(manager, owner, tag, MissedCallId, notification)
+    if (!DebugServices.blocked) SubmittedNotices.post(manager, tag, MissedCallId, notification)
     val update = recent.edit().putLong(event, now + 180_000L)
     recent.all.forEach { (key, expiry) -> if (expiry !is Long || expiry <= now) update.remove(key) }
     update.apply()
@@ -247,7 +248,7 @@ internal fun clearMissedCalls(
         if (owner != null) suppressedRooms.mapTo(mutableSetOf()) { missedTag(noticeRoomKey(owner, it)) }
         else emptySet()
     }
-    SubmittedMatrixNotices.retire(manager) {
+    SubmittedNotices.retire(manager) {
         it.id == MissedCallId && (owner == null || owner != it.owner || it.tag == target || it.tag in suppressed)
     }
     for (item in snapshot ?: manager.activeNotifications) {

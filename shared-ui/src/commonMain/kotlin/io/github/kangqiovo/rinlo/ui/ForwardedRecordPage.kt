@@ -1,6 +1,5 @@
 package io.github.kangqiovo.rinlo.ui
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,11 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -221,17 +218,5 @@ private fun ForwardedEntryCard(
 
 @Composable
 private fun ForwardedCopyableText(text: String, onRequestCopy: (() -> Unit)?) {
-    var modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-    if (onRequestCopy != null) {
-        val label = stringResource(Res.string.chat_message_actions)
-        modifier = modifier.pointerInput(onRequestCopy) {
-            detectTapGestures(onLongPress = { onRequestCopy() })
-        }.semantics {
-            onLongClick(label) {
-                onRequestCopy()
-                true
-            }
-        }
-    }
-    AppText(linkedChatText(text), modifier = modifier)
+    FoldableChatText(text, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), onActions = onRequestCopy)
 }

@@ -20,12 +20,16 @@ internal fun VoiceModelControls(roomId: String, model: VoiceModel, prepare: (Boo
         VoiceModel.FAILED -> Res.string.voice_model_retry
         VoiceModel.READY -> return
     })
-    when (model) {
-        VoiceModel.DOWNLOADABLE -> AppButton(label, { confirm = true }, Modifier.fillMaxWidth(), primary = false, compact = received)
-        VoiceModel.FAILED, VoiceModel.PENDING ->
-            AppButton(label, { prepare(false) }, Modifier.fillMaxWidth(), primary = false, compact = received)
-        else -> AppText(label, Modifier.padding(horizontal = 14.dp), color = LocalRinloColors.current.muted,
+    val action: (() -> Unit)? = when (model) {
+        VoiceModel.DOWNLOADABLE -> ({ confirm = true })
+        VoiceModel.FAILED, VoiceModel.PENDING -> ({ prepare(false) })
+        else -> null
+    }
+    when {
+        action == null -> AppText(label, Modifier.padding(horizontal = 14.dp), color = LocalRinloColors.current.muted,
             style = RinloType.detail)
+        received -> AppButton(label, action, Modifier.fillMaxWidth(), primary = false, compact = true)
+        else -> RinloDialogAction(label, action, modifier = Modifier.fillMaxWidth())
     }
     if (confirm) RinloDialog(
         show = true, title = label, summary = stringResource(

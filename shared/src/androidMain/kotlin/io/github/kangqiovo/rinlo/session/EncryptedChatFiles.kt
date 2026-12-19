@@ -44,16 +44,20 @@ internal class EncryptedChatFiles(private val sdk: MatrixClient, private val scr
         caption: String,
         poster: ByteArray?,
         onProgress: (Long, Long?) -> Unit,
+        authorizeParts: suspend () -> Boolean = { true },
         queue: suspend (MatrixFile) -> T,
     ): T = uploads.withPermit {
         require(details.size == null || details.size in 0L..ChatFileLimit)
+        requireStagingSpace(scratchDirectory.usableSpace, details.size)
         val name = safeChatFileName(details.name)
         var size = 0L
         val input = chatUploadSource(source, details.size) { read ->
             size = read
-            onProgress(read, details.size?.takeIf { expected -> expected >= read })
+            if (details.size == null || details.size > LegacyChatFileLimit) onProgress(read / 2, details.size)
+            else onProgress(read, details.size?.takeIf { expected -> expected >= read })
         }
-        val encrypted = sdk.media.prepareUploadEncryptedMedia(input)
+        val staged = sdk.media.prepareUploadEncryptedMedia(input)
+        val encrypted = sdk.prepareChatParts(staged, size, { sent -> onProgress((size + sent) / 2, size) }, authorizeParts)
         var thumbnail: EncryptedFile? = null
         var queued = false
         try {
@@ -139,8 +143,11 @@ internal class EncryptedChatFiles(private val sdk: MatrixClient, private val scr
         val store = sdk.di.get<MediaStore>() as? CiphertextChatMediaStore ?: return@withPermit false
         if (!authorized()) return@withPermit false
         // An explicit open always verifies the cached ciphertext again before decrypting it.
-        if (store.getMedia(file.url) != null) return@withPermit true
-        if (store.getAvailableSpace() < 2 * size + 64L * 1024 * 1024 || !authorized()) return@withPermit false
+        when (store.prefetchStatus(file.url, size)) {
+            CiphertextChatMediaStore.Prefetch.CACHED -> return@withPermit true
+            CiphertextChatMediaStore.Prefetch.SKIP -> return@withPermit false
+            CiphertextChatMediaStore.Prefetch.AVAILABLE -> if (!authorized()) return@withPermit false
+        }
         val hash = Base64.getDecoder().decode(file.hashes.getValue("sha256"))
         sdk.api.media.download(file.url, timeout = 12.seconds, maxSize = size) { media ->
             if (!authorized()) return@download false
@@ -148,13 +155,10 @@ internal class EncryptedChatFiles(private val sdk: MatrixClient, private val scr
             withVerifiedCiphertextFile(
                 media.content.toByteArrayFlow(), scratchDirectory, size, size, hash, authorized,
             ) { _, ciphertext ->
-                if (store.getMedia(file.url) == null) {
-                    store.addMedia(file.url, flow {
-                        emitAll(ciphertext)
-                        if (!authorized()) throw MediaUnavailable()
-                    })
-                }
-                true
+                store.storePrefetched(file.url, size, flow {
+                    emitAll(ciphertext)
+                    if (!authorized()) throw MediaUnavailable()
+                })
             } == true
         }.getOrThrow()
     }
@@ -167,31 +171,38 @@ internal class EncryptedChatFiles(private val sdk: MatrixClient, private val scr
         cacheOnly: Boolean = false,
     ): Boolean = downloads.withPermit(cacheOnly) {
         val details = message.chatFileDetails() ?: return@withPermit false
-        val file = checkNotNull(message.file)
+        val index = checkNotNull(message.file)
         val prefix = "mxc://${sdk.userId.domain}/"
-        if (!file.url.startsWith(prefix) || !MediaId.matches(file.url.removePrefix(prefix))) return@withPermit false
+        if (!index.url.startsWith(prefix) || !MediaId.matches(index.url.removePrefix(prefix))) return@withPermit false
         try {
+            val parts = details.size?.takeIf { it > LegacyChatFileLimit }?.let { size ->
+                sdk.openChatParts(index, size, scratchDirectory, cacheOnly,
+                    { received -> onProgress(received, size) }, authorizeDestination) ?: return@withPermit false
+            }
+            val file = parts?.file ?: index
             val expectedHash = Base64.getDecoder().decode(file.hashes["sha256"] ?: return@withPermit false)
             val key = Base64.getUrlDecoder().decode(file.key.key)
             try {
                 val iv = Base64.getDecoder().decode(file.initialisationVector)
                 if (key.size != 32 || iv.size != 16 || expectedHash.size != 32) return@withPermit false
                 val progress = MutableStateFlow<FileTransferProgress?>(null)
-                val wire = coroutineScope {
+                val wire = parts?.ciphertext ?: coroutineScope {
                     val report = launch {
                         progress.collect { transfer ->
                             if (transfer != null) onProgress(transfer.transferred, transfer.total ?: details.size)
                         }
                     }
                     try {
-                        sdk.chatCiphertext(file.url, details.size, ChatFileLimit, cacheOnly, progress)
+                        sdk.chatCiphertext(file.url, details.size, LegacyChatFileLimit, cacheOnly, progress)
                     } finally {
                         report.cancel()
                     }
                 } ?: return@withPermit false
                 verifyCiphertextAndCopy(
                     wire, scratchDirectory, details.size, expectedHash, key, iv, destination,
-                    onProgress = { read -> onProgress(maxOf(read, progress.value?.transferred ?: 0L), details.size) },
+                    onProgress = { read ->
+                        if (parts == null || cacheOnly) onProgress(maxOf(read, progress.value?.transferred ?: 0L), details.size)
+                    },
                     authorizeDestination = authorizeDestination,
                 )
             } finally {
@@ -229,24 +240,32 @@ internal class EncryptedChatFiles(private val sdk: MatrixClient, private val scr
         onProgress: (Long, Long?) -> Unit,
         authorize: suspend () -> Boolean,
     ): UploadedForwardMedia? = downloads.withPermit {
-        val original = input.encryptedFile
+        val parts = input.details.size?.takeIf { it > LegacyChatFileLimit }?.let { size ->
+            if (size > input.byteLimit) return@withPermit null
+            sdk.openChatParts(input.encryptedFile, size, scratchDirectory, false, {}, authorize) ?: return@withPermit null
+        }
+        val original = parts?.file ?: input.encryptedFile
         val hash = Base64.getDecoder().decode(original.hashes.getValue("sha256"))
         val key = Base64.getUrlDecoder().decode(original.key.key)
         try {
             val iv = Base64.getDecoder().decode(original.initialisationVector)
             if (hash.size != 32 || key.size != 32 || iv.size != 16) return@withPermit null
-            val wire = sdk.media.getMedia(original.url, maxSize = input.byteLimit, expectedSize = input.details.size).getOrThrow()
+            val wire = parts?.ciphertext ?: sdk.media.getMedia(original.url,
+                maxSize = minOf(input.byteLimit, LegacyChatFileLimit), expectedSize = input.details.size).getOrThrow()
             withVerifiedChatCiphertext(
                 wire, scratchDirectory, input.details.size, input.byteLimit, hash, key, iv, authorize,
             ) { size, decoded ->
-                val fresh = sdk.media.prepareUploadEncryptedMedia(decoded)
+                val staged = sdk.media.prepareUploadEncryptedMedia(decoded)
+                val fresh = sdk.prepareChatParts(staged, size, { sent -> onProgress(sent, size) }, authorize)
                 try {
                     currentCoroutineContext().ensureActive()
                     if (!authorize()) return@withVerifiedChatCiphertext null
                     val progress = MutableStateFlow<FileTransferProgress?>(null)
                     val mxc = coroutineScope {
                         val report = launch {
-                            progress.collect { transfer -> if (transfer != null) onProgress(transfer.transferred, size) }
+                            progress.collect { transfer ->
+                                if (transfer != null && size <= LegacyChatFileLimit) onProgress(transfer.transferred, size)
+                            }
                         }
                         try {
                             sdk.media.uploadMedia(fresh.url, progress, keepMediaInCache = false).getOrThrow()
@@ -386,9 +405,13 @@ internal suspend fun <T : Any> withVerifiedCiphertextFile(
     byteLimit: Long,
     expectedHash: ByteArray,
     authorize: suspend () -> Boolean,
+    freeBytes: () -> Long = { directory.usableSpace },
     consume: suspend (size: Long, ciphertext: ByteArrayFlow) -> T?,
 ): T? {
     check(directory.isDirectory && directory.canonicalFile == directory.absoluteFile)
+    if (expectedSize != null && expectedSize !in 0L..byteLimit) return null
+    requireStagingSpace(freeBytes(), expectedSize)
+    val space = MediaSpaceCheck(freeBytes = freeBytes)
     val scratch = File.createTempFile("stage-", ".part", directory)
     try {
         RandomAccessFile(scratch, "rw").use { ciphertext ->
@@ -402,10 +425,12 @@ internal suspend fun <T : Any> withVerifiedCiphertextFile(
                 oversized = size > byteLimit || expectedSize != null && size > expectedSize
                 !oversized
             }.collect { bytes ->
+                space.beforeWrite(size - bytes.size, bytes.size)
                 hash.update(bytes)
                 runInterruptible { ciphertext.write(bytes) }
             }
             currentCoroutineContext().ensureActive()
+            requireStagingSpace(freeBytes(), 0L)
             if (oversized || expectedSize != null && size != expectedSize || !MessageDigest.isEqual(hash.digest(), expectedHash)) {
                 // A downstream permission, output or upload failure must not evict a verified source.
                 source.discardCorruptCiphertext()
@@ -421,12 +446,17 @@ internal suspend fun <T : Any> withVerifiedCiphertextFile(
     }
 }
 
+private fun requireStagingSpace(freeBytes: Long, expectedSize: Long?) {
+    if (freeBytes < ChatMediaDiskReserve + (expectedSize ?: 0L)) throw MediaUnavailable()
+}
+
 /** An early EOF must abort SDK staging, before the truncated payload acquires its own valid hash. */
 internal fun chatUploadSource(
     source: () -> InputStream?,
     expectedSize: Long?,
     onRead: (Long) -> Unit,
 ): ByteArrayFlow = flow {
+    if (expectedSize != null && expectedSize !in 0L..ChatFileLimit) throw MediaUnavailable()
     val stream = runInterruptible { source() } ?: throw MediaUnavailable()
     stream.use { input ->
         var received = 0L
@@ -446,8 +476,8 @@ private fun fileChunks(read: (ByteArray) -> Int, onRead: (Long) -> Unit = {}): B
         while (true) {
             currentCoroutineContext().ensureActive()
             val count = runInterruptible { read(buffer) }
-            if (count < 0) break
-            if (count == 0) throw MediaUnavailable()
+            if (count == -1) break
+            if (count !in 1..buffer.size) throw MediaUnavailable()
             size += count
             if (size > ChatFileLimit) throw MediaUnavailable()
             emit(buffer.copyOf(count))

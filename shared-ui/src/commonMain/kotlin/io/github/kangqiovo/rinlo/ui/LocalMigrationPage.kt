@@ -19,6 +19,22 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
+fun LocalMigrationInvite(onOpen: () -> Unit, onLater: () -> Unit, onNever: () -> Unit) {
+    RinloDialog(
+        show = true, onDismiss = onLater, placement = DialogPlacement.Center,
+        title = stringResource(Res.string.mt_invite_title), summary = stringResource(Res.string.mt_invite_message),
+        scrollContent = true, translucentGlass = true, dismissOnOutside = false,
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            RinloDialogAction(stringResource(Res.string.mt_invite_open), onOpen,
+                primary = true, modifier = Modifier.fillMaxWidth())
+            RinloDialogAction(stringResource(Res.string.mt_invite_later), onLater, modifier = Modifier.fillMaxWidth())
+            RinloDialogAction(stringResource(Res.string.mt_invite_never), onNever, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
 internal fun LocalMigrationPage(
     actions: LocalMigrationActions, topPadding: Dp, visible: Boolean, foreground: Boolean,
     onTransfer: (() -> Unit)?, onUsePhrase: (() -> Unit)?,

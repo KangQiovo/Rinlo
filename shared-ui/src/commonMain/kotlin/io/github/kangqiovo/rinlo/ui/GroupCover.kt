@@ -44,8 +44,9 @@ internal fun GroupCover(encoded: String) {
     }
     if (preview) RinloPageDialog(onDismissRequest = { preview = false }) { close ->
         AppScaffold(topBar = { AppTopBar(label, onBack = close) }) { insets ->
-            Box(Modifier.fillMaxSize().padding(insets).clickable(onClick = close), contentAlignment = Alignment.Center) {
-                AnimatedCoverImage(identity, label, load, Modifier.fillMaxSize(), fit = true, fallback = fallback)
+            Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.Center) {
+                AnimatedCoverImage(identity, label, load, Modifier.fillMaxSize(), fit = true,
+                    onPreviewTap = close, fallback = fallback)
             }
         }
     }

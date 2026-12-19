@@ -96,8 +96,8 @@ internal actual fun AiAssistHeader(
                 onClick = toggle,
                 role = Role.Button,
             )
-            if (stop != null) AppButton(
-                label = stringResource(Res.string.ai_auto_stop), onClick = stop, compact = true, primary = false,
+            if (stop != null) ComposerAction(
+                label = stringResource(Res.string.ai_auto_stop), onClick = stop,
             )
         }
     }

@@ -1,0 +1,16 @@
+<resources>
+    <string name="admin_page_mode">全螢幕公告</string>
+    <string name="admin_page_hint">在彈窗前優先顯示獨立頁面，達到設定的瀏覽時間後自動關閉。</string>
+    <string name="admin_page_duration">顯示時間（1 至 300 秒）</string>
+    <string name="admin_page_wait">顯示關閉按鈕前的等待時間（秒）</string>
+    <string name="admin_page_wait_hint">留空或輸入 0 即可立即關閉。</string>
+    <string name="admin_page_wait_invalid">等待時間不能超過顯示時間和公告有效期限。</string>
+    <string name="admin_page_opacity">背景不透明度 · %1$s</string>
+    <string name="admin_page_summary">全螢幕 · %1$d 秒 · 背景不透明度 %2$s</string>
+    <string name="admin_page_replay">再次全螢幕預覽</string>
+    <string name="admin_import_file">匯入 Markdown 或 HTML 檔案</string>
+    <string name="admin_import_invalid">請選擇可讀取的 .md、.markdown、.html 或 .htm 檔案。正文需為 UTF-8 編碼，最多 1 MiB。HTML 僅支援不含屬性的文字排版標籤。</string>
+    <string name="admin_import_replace">取代現有正文？</string>
+    <string name="admin_import_replace_hint">匯入檔案會取代正文和格式，保留標題、收件人和排程設定。</string>
+    <string name="admin_import_apply">取代正文</string>
+</resources>

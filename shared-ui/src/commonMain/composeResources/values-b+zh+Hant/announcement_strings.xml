@@ -1,4 +1,20 @@
 <resources>
+    <string name="announcement_loading">正在載入公告…</string>
     <string name="announcement_close">關閉</string>
+    <string name="announcement_page_remaining">%1$d 秒後自動關閉</string>
     <string name="announcement_close_after">%1$s 後可以關閉</string>
+    <string name="announcement_html">HTML 內文</string>
+    <string name="announcement_html_invalid">請檢查標籤、屬性和可見內文。不能使用指令碼或遠端圖片。</string>
+    <string name="announcement_html_hint">支援完整 HTML 文件或片段，可使用 CSS、表格、連結和 Base64 內嵌圖片。</string>
+    <string name="announcement_remind">傳送通知提醒</string>
+    <string name="announcement_remind_hint">依接收方通知設定及系統排程送達。</string>
+    <string name="announcement_remind_time">提醒時間</string>
+    <string name="announcement_remind_start">留空則在公告開始時提醒。</string>
+    <string name="announcement_remind_invalid">提醒時間須為開始時間或之後，並早於結束時間。</string>
+    <string name="announcement_new_year">新年煙火</string>
+    <string name="announcement_effect_hint">公告開啟時播放全螢幕煙火和流星雨，可設定文字和持續時間。</string>
+    <string name="announcement_effect_text">煙火文字</string>
+    <string name="announcement_effect_text_hint">最多 24 個字元，留空顯示 2027。</string>
+    <string name="announcement_effect_duration">播放時長（1 至 300 秒）</string>
+    <string name="announcement_effect_play">全螢幕預覽彩蛋</string>
 </resources>

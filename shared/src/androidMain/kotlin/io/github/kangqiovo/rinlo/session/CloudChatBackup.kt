@@ -94,8 +94,9 @@ private suspend fun MatrixClient.backupRequest(command: BackupCommand, before: B
 }
 
 // Only the allowlisted, non-secret preferences prepared by the Android adapter.
-internal suspend fun MatrixClient.settingsBackupRequest(encoded: String?): String? {
-    val path = "/_matrix/client/v3/user/${userId.full.encodeURLPathPart()}/account_data/io.github.kangqiovo.rinlo.settings.v1"
+internal suspend fun MatrixClient.settingsBackupRequest(encoded: String?, layout: Boolean = false): String? {
+    val kind = if (layout) "settings.layout.v1" else "settings.v1"
+    val path = "/_matrix/client/v3/user/${userId.full.encodeURLPathPart()}/account_data/io.github.kangqiovo.rinlo.$kind"
     require(encoded == null || encoded.length <= 8192)
     return try {
         api.baseClient.baseClient.prepareRequest(path) {

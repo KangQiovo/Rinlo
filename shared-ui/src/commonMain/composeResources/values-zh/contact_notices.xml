@@ -1,5 +1,5 @@
 <resources>
-    <string name="notifications_contacts">好友申请和群聊邀请</string>
+    <string name="notifications_contacts">好友申请、群聊邀请与公告</string>
     <string name="notifications_contacts_count">%1$d 条联系人通知</string>
     <string name="notice_contact_requested_by">%1$s 请求添加你为好友</string>
     <string name="notice_contact_requested">收到新的好友申请</string>

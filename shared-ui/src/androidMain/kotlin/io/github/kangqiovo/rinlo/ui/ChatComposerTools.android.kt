@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
@@ -18,6 +20,7 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -31,10 +34,25 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassCardDefaults
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassFloatingActionButtonDefaults
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
+import top.yukonga.miuix.kmp.glass.glassSurface
+import top.yukonga.miuix.kmp.material.GlassColorBlendMode
+import top.yukonga.miuix.kmp.material.GlassColorLayer
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Camera2
@@ -51,6 +69,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
+private val ComposerCircleSize = 40.dp
+private val ComposerGlyphSize = 24.dp
+
 @Composable
 internal actual fun ComposerIconButton(symbol: ComposerSymbol, label: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = LocalRinloColors.current
@@ -59,7 +80,7 @@ internal actual fun ComposerIconButton(symbol: ComposerSymbol, label: String, en
         accent -> colors.onPrimaryContainer
         enabled && symbol == ComposerSymbol.Send -> colors.primary
         enabled -> colors.content
-        else -> colors.muted
+        else -> colors.muted.readableOn(colors.panel)
     }
     RoundComposerButton(label, enabled, onClick, accent) { ComposerIcon(symbol, tint) }
 }
@@ -74,13 +95,13 @@ internal actual fun ComposerTrayButton(turn: State<Float>, label: String, enable
         Icon(
             painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
             contentDescription = null,
-            modifier = Modifier.size(28.dp).graphicsLayer {
+            modifier = Modifier.size(ComposerGlyphSize).graphicsLayer {
                 rotationZ = progress * 45f
                 // Compensate for the narrower projection as the arms approach the diagonal.
                 scaleX = 1.04f + progress * progress * 0.34f
                 scaleY = scaleX
             },
-            tint = if (enabled) lerp(plus, colors.primary, progress) else colors.muted,
+            tint = if (enabled) lerp(plus, colors.primary, progress) else colors.muted.readableOn(colors.panel),
         )
     }
 }
@@ -94,17 +115,52 @@ private fun RoundComposerButton(
     content: @Composable () -> Unit,
 ) {
     val colors = LocalRinloColors.current
-    val fill = if (accent) colors.primaryContainer else colors.panel.copy(alpha = 0.76f)
-    val rim = colors.content.copy(alpha = 0.13f)
+    val backdrop = LocalPageBackdrop.current
+    val target = Modifier.size(ComposerButtonSize).labelIconAction(label, enabled, action = onClick)
+    val fill = if (accent) colors.primaryContainer else colors.panel
+    val surface = if (backdrop != null) {
+        val glass = LocalRinloAppearance.current.glass
+        val tint = fill.copy(alpha = when {
+            !enabled -> 0.84f
+            accent -> 0.80f
+            else -> 0.46f
+        })
+        val style = GlassDefaults.style(isDark = colors.background.luminance() < 0.5f)
+        val material = glass.material(DockMaterial.copy(
+            blurRadius = 8.dp, first = GlassColorLayer(tint, GlassColorBlendMode.SrcOver),
+        ), fill)
+        val stroke = glass.stroke(GlassFloatingActionButtonDefaults.stroke())
+        if (enabled) {
+            GlassIconButton(
+                onClick = onClick,
+                modifier = target.padding((ComposerButtonSize - ComposerCircleSize) / 2),
+                inheritTopBarMaterial = false,
+                backdrop = backdrop,
+                size = ComposerCircleSize,
+                shape = GlassShape(cornerRadius = ComposerCircleSize / 2, smoothing = 0f),
+                style = style, material = material, fill = tint, stroke = stroke, shadow = null,
+            ) { content() }
+            return
+        }
+        // GlassIconButton is always clickable. Let a disabled Miuix button own the passive glass.
+        glassSurface(backdrop, GlassPopupDefaults.visuals(
+            style = style, material = material, stroke = stroke, shadow = null, containerColor = tint,
+        ))(CircleShape)
+    } else {
+        Modifier.background(fill, CircleShape).border(0.75.dp, colors.content.copy(alpha = 0.13f), CircleShape)
+    }
     IconButton(
-        onClick = onClick,
+        onClick = { if (enabled) onClick() },
         enabled = enabled,
         minWidth = ComposerButtonSize,
         minHeight = ComposerButtonSize,
-        modifier = Modifier.size(ComposerButtonSize).clip(CircleShape)
-            .background(fill, CircleShape).border(0.75.dp, rim, CircleShape)
-            .labelIconAction(label, enabled, action = onClick),
-    ) { content() }
+        modifier = target,
+    ) {
+        Box(
+            Modifier.size(ComposerCircleSize).then(surface),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+    }
 }
 
 @Composable
@@ -118,6 +174,33 @@ internal actual fun ComposerToolTile(
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    if (LocalPageBackdrop.current != null) {
+        // The toolbar already refracts the history. The tiles share that one sampled layer.
+        val palette = LocalRinloColors.current
+        val dark = palette.background.luminance() < 0.5f
+        val strength = LocalRinloAppearance.current.glass.edgeStrength / 100f
+        val rim = if (strength <= 0f) Modifier else Modifier.border(
+            0.75.dp, Brush.verticalGradient(listOf(
+                Color.White.copy(alpha = ((if (dark) 0.22f else 0.95f) * strength).coerceAtMost(1f)),
+                palette.content.copy(alpha = (0.08f * strength).coerceAtMost(1f)),
+            )), RoundedCornerShape(22.dp),
+        )
+        GlassDialogButton(
+            onClick = onClick,
+            modifier = modifier.then(rim).labelIconAction(label, enabled, action = onClick),
+            colors = ButtonDefaults.buttonColors(
+                color = if (dark) Color.White.copy(alpha = 0.10f) else palette.panel.copy(alpha = 0.72f),
+                contentColor = palette.content,
+            ),
+            enabled = enabled,
+            role = GlassDialogButtonRole.Normal,
+            cornerRadius = 22.dp,
+            minWidth = ComposerButtonSize,
+            minHeight = ComposerButtonSize,
+            insideMargin = PaddingValues(0.dp),
+        ) { content() }
+        return
+    }
     IconButton(
         onClick = onClick,
         modifier = modifier
@@ -128,6 +211,53 @@ internal actual fun ComposerToolTile(
         minWidth = 48.dp,
         minHeight = 48.dp,
     ) { content() }
+}
+
+@Composable
+internal actual fun ComposerAction(
+    label: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean, primary: Boolean, destructive: Boolean,
+) {
+    if (LocalPageBackdrop.current == null) {
+        if (destructive) RinloDialogAction(label, onClick, destructive = true, enabled = enabled, modifier = modifier)
+        else AppButton(label, onClick, modifier, enabled, primary, compact = true)
+        return
+    }
+    GlassDialogButton(
+        onClick = onClick, modifier = modifier, enabled = enabled,
+        role = when {
+            destructive -> GlassDialogButtonRole.Destructive
+            primary -> GlassDialogButtonRole.Primary
+            else -> GlassDialogButtonRole.Normal
+        },
+        cornerRadius = 24.dp, minWidth = ComposerButtonSize, minHeight = ComposerButtonSize,
+        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+    ) { Text(label, style = MiuixTheme.textStyles.button) }
+}
+
+@Composable
+internal actual fun ComposerPanel(
+    modifier: Modifier, tint: Color, content: @Composable () -> Unit,
+) {
+    val colors = LocalRinloColors.current
+    val fill = if (tint == Color.Unspecified) colors.panel else tint
+    val radius = 24.dp
+    if (LocalPageBackdrop.current == null) {
+        Box(modifier.clip(RoundedCornerShape(radius)).background(fill), contentAlignment = Alignment.Center) { content() }
+        return
+    }
+    // Keep this wrapper passive, including while the microphone changes state under a held finger.
+    Box(modifier.clip(RoundedCornerShape(radius)), contentAlignment = Alignment.Center) {
+        GlassCard(
+            modifier = Modifier.matchParentSize(),
+            cornerRadius = radius,
+            insideMargin = PaddingValues(0.dp),
+            colors = GlassCardDefaults.colors(
+                color = if (tint == Color.Unspecified) fill.copy(alpha = 0.72f) else tint,
+                contentColor = colors.content,
+            ),
+        ) {}
+        content()
+    }
 }
 
 @Composable
@@ -186,7 +316,7 @@ private fun ComposerIcon(symbol: ComposerSymbol, tint: Color) {
     }
     val size = when (symbol) {
         ComposerSymbol.Send, ComposerSymbol.VoiceMode, ComposerSymbol.Keyboard,
-        ComposerSymbol.Emoji, ComposerSymbol.Microphone -> 28.dp
+        ComposerSymbol.Emoji, ComposerSymbol.Microphone -> ComposerGlyphSize
         ComposerSymbol.VoiceClip -> 22.dp
         else -> 24.dp
     }

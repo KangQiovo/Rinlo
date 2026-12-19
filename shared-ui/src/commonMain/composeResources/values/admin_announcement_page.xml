@@ -1,0 +1,16 @@
+<resources>
+    <string name="admin_page_mode">Full-screen announcement</string>
+    <string name="admin_page_hint">Show a separate page before dialogs. It closes automatically after the selected viewing time.</string>
+    <string name="admin_page_duration">Viewing time (1–300 seconds)</string>
+    <string name="admin_page_wait">Show the close button after (seconds)</string>
+    <string name="admin_page_wait_hint">Leave blank or enter 0 to allow immediate dismissal.</string>
+    <string name="admin_page_wait_invalid">The wait must fit within both the viewing time and the announcement period.</string>
+    <string name="admin_page_opacity">Background opacity · %1$s</string>
+    <string name="admin_page_summary">Full screen · %1$d seconds · %2$s opacity</string>
+    <string name="admin_page_replay">Preview full screen again</string>
+    <string name="admin_import_file">Import Markdown or HTML</string>
+    <string name="admin_import_invalid">Choose a readable .md, .markdown, .html or .htm file with up to 1 MiB of UTF-8 text. HTML must use supported text tags without attributes.</string>
+    <string name="admin_import_replace">Replace the current text?</string>
+    <string name="admin_import_replace_hint">The file will replace the text and its format. Your title, audience and schedule will stay the same.</string>
+    <string name="admin_import_apply">Replace text</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="announcement_notice">Scheduled announcement</string>
+    <string name="announcement_open">Open Rinlo to read the announcement.</string>
+</resources>

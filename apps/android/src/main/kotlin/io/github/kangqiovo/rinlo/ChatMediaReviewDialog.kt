@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.CancellationSignal
 import android.util.Size
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,7 +19,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import io.github.kangqiovo.rinlo.ui.ChatMediaReviewScreen
-import io.github.kangqiovo.rinlo.ui.MotionPhotoOverlay
 import io.github.kangqiovo.rinlo.ui.RinloPageDialog
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
@@ -87,11 +85,9 @@ internal fun ChatMediaReviewDialog(
                 review[photos[index]]?.let { item ->
                     key(item) {
                         if (item.details.isVideo) ChatPreviewMedia(item.uri, item.details.name, onLongPress = null)
-                        else Box(Modifier.fillMaxSize()) {
-                            PickedPhotoPreview(item.uri, Modifier.fillMaxSize(), item.crop,
-                                onUnavailable = { if (review[item.uri] === item) review.set(item.uri, null) })
-                            if (item.motion) MotionPhotoOverlay(item, Modifier.matchParentSize(), load = { item.readPhoto(app) })
-                        }
+                        else PickedPhotoPreview(item.uri, Modifier.fillMaxSize(), item.crop,
+                            motion = if (item.motion) ({ item.readPhoto(app) }) else null,
+                            onUnavailable = { if (review[item.uri] === item) review.set(item.uri, null) })
                     }
                 }
             }

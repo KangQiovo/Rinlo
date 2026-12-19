@@ -37,6 +37,7 @@ internal fun PrivacySettingsPage(
     discovery: (@Composable () -> Unit)? = null,
     onChange: (RinloPrivacySettings) -> Unit,
 ) {
+    val edit = rememberSettingsEditor(settings, onChange)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = topPadding + 12.dp, end = 16.dp, bottom = 16.dp),
@@ -52,12 +53,12 @@ internal fun PrivacySettingsPage(
                     stringResource(Res.string.privacy_hide_list),
                     stringResource(Res.string.privacy_hide_list_summary),
                     settings.hideListPreviews,
-                ) { onChange(settings.copy(hideListPreviews = it)) }
+                ) { edit { copy(hideListPreviews = it) } }
                 AppSwitchItem(
                     stringResource(Res.string.privacy_hide_notices),
                     stringResource(Res.string.privacy_hide_notices_summary),
                     settings.hideNoticePreviews,
-                ) { onChange(settings.copy(hideNoticePreviews = it)) }
+                ) { edit { copy(hideNoticePreviews = it) } }
             }
         }
         item("screen") {
@@ -66,13 +67,13 @@ internal fun PrivacySettingsPage(
                     stringResource(Res.string.privacy_block_capture),
                     stringResource(Res.string.privacy_block_capture_summary),
                     settings.blockCapture,
-                ) { onChange(settings.copy(blockCapture = it)) }
+                ) { edit { copy(blockCapture = it) } }
                 AppSwitchItem(
                     stringResource(Res.string.privacy_hide_recents),
                     stringResource(if (settings.blockCapture) Res.string.privacy_recents_protected else Res.string.privacy_hide_recents_summary),
                     checked = settings.hideRecents || settings.blockCapture,
                     enabled = !settings.blockCapture,
-                ) { onChange(settings.copy(hideRecents = it)) }
+                ) { edit { copy(hideRecents = it) } }
             }
         }
     }

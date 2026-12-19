@@ -10,5 +10,12 @@
     <string name="push_voice_ring">Incoming voice call</string>
     <string name="push_video_ring">Incoming video call</string>
     <string name="push_contact_change">Contact updates</string>
+    <string name="push_feature_restored">Feature restrictions lifted</string>
+    <string name="push_feature_updated">Feature access updated</string>
+    <string name="push_feature_review">Open Rinlo to review the changes.</string>
+    <string name="push_feature_change">Access to some features has changed</string>
+    <string name="push_feature_details">Open Rinlo to review the restrictions and their duration.</string>
     <string name="push_group_change">Group updates</string>
+    <string name="push_group_application">New group request</string>
+    <string name="push_group_review">Open New requests to review pending applications.</string>
 </resources>

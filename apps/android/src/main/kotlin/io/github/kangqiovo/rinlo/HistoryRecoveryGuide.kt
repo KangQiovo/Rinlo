@@ -1,6 +1,7 @@
 package io.github.kangqiovo.rinlo
 
 import io.github.kangqiovo.rinlo.session.CurrentDeviceTrust
+import io.github.kangqiovo.rinlo.ui.DeviceTrustState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -8,6 +9,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -18,14 +20,23 @@ internal class HistoryRecoveryPrompt(private val namespace: String, private val 
         login.ownerNamespace == namespace && login.userId == user && login.registeredAccount == null
 }
 
+internal enum class BackupReadOrigin { INSPECTION, RECOVERY_REQUIRED, RECHECK }
+
 /** Show a durable reminder for the active session. Only the SDK can establish backup access. */
 internal class HistoryRecoveryGuide(
     private val scope: CoroutineScope,
     private val routeChanges: StateFlow<Any> = NetworkHealthMonitor.routeChanges,
 ) {
     private val current = MutableStateFlow<HistoryRecoveryPrompt?>(null)
+    private val readRequests = MutableStateFlow(Any())
     val prompt = current.asStateFlow()
     private var job: Job? = null
+
+    // Wake a delayed read without creating another job or cancelling a
+    // verification. Requests raised before a new read starts are coalesced.
+    fun retryRead() {
+        readRequests.value = Any()
+    }
 
     fun check(
         login: LoginUiState,
@@ -67,11 +78,46 @@ internal class HistoryRecoveryGuide(
                 }
                 // Listen to the app's existing route signal, including changes during an SDK
                 // lookup. A bounded backoff also covers short outages on the same network.
-                val changed = withTimeoutOrNull(retryAfter) { routeChanges.first { it !== route } }
-                if (changed != null) delay(500L)
-                retryAfter = (retryAfter * 2).coerceAtMost(180_000L)
+                retryAfter = awaitRetry(route, retryAfter)
             }
         }
+    }
+
+    // Owned by the same deviceTrustOperation as a manual read. Only repeat reads:
+    // never restart a device exchange, submit a phrase or create a new backup.
+    suspend fun readDeviceState(
+        origin: BackupReadOrigin,
+        sameOwner: () -> Boolean,
+        status: suspend () -> CurrentDeviceTrust,
+        usesPhrase: suspend () -> Boolean,
+        publish: (DeviceTrustState) -> Unit,
+    ) {
+        var knownRecovery = origin == BackupReadOrigin.RECOVERY_REQUIRED
+        var retryAfter = 3_000L
+        while (sameOwner()) {
+            val route = routeChanges.value
+            val request = readRequests.value
+            val result = readBackupState(sameOwner, {
+                // The first login probe already established the need for recovery.
+                // A retry must check again in case a transfer finished in between.
+                if (knownRecovery) CurrentDeviceTrust.RECOVERY_REQUIRED else status()
+            }, usesPhrase) ?: return
+            publish(result)
+            if (!result.needsRecoveryRead || !sameOwner()) return
+            if (origin == BackupReadOrigin.INSPECTION && current.value == null) return
+            knownRecovery = false
+            retryAfter = awaitRetry(route, retryAfter, request)
+        }
+    }
+
+    private suspend fun awaitRetry(route: Any, retryAfter: Long, request: Any? = null): Long {
+        val changed = withTimeoutOrNull(retryAfter) {
+            routeChanges.combine(readRequests) { network, next ->
+                network !== route || (request != null && request !== next)
+            }.first { it }
+        }
+        if (changed != null) delay(500L)
+        return (retryAfter * 2).coerceAtMost(180_000L)
     }
 
     // Opening Devices, cancelling SAS or failing to read a credential never consumes this offer.

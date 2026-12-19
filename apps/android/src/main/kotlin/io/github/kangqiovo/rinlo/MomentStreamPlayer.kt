@@ -23,12 +23,14 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import io.github.kangqiovo.rinlo.session.MOMENTS_VIDEO_LIMIT_BYTES
 import io.github.kangqiovo.rinlo.ui.MomentsMediaReference
 import io.github.kangqiovo.rinlo.ui.RinloVideoControls
+import io.github.kangqiovo.rinlo.ui.ZoomableMedia
 import io.github.kangqiovo.rinlo.ui.resources.Res
 import io.github.kangqiovo.rinlo.ui.resources.moments_media_video
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +63,7 @@ internal fun MomentStreamPlayer(
         mutableFloatStateOf((attachment.width ?: 1).coerceAtLeast(1).toFloat() / (attachment.height ?: 1).coerceAtLeast(1))
     }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
+    var software by remember(attachment) { mutableStateOf(false) }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) player?.pause()
@@ -70,7 +73,7 @@ internal fun MomentStreamPlayer(
         onDispose { lifecycle.removeObserver(observer) }
     }
     if (!foreground) return
-    DisposableEffect(attachment, lifecycle) {
+    DisposableEffect(attachment, lifecycle, software) {
         val lifetime = SupervisorJob()
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
@@ -86,7 +89,13 @@ internal fun MomentStreamPlayer(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                if (lifetime.isActive) onFailure()
+                if (!lifetime.isActive) return
+                // A decoder may advertise support and then reject the first access unit.
+                // Retry decoding once through the same authorized range source, never on IO errors.
+                if (!software && (error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED)
+                ) software = true else onFailure()
             }
         }
         val opened = runCatching {
@@ -99,7 +108,10 @@ internal fun MomentStreamPlayer(
                 .setBufferDurationsMs(3_000, 10_000, 500, 1_200)
                 .setTargetBufferBytes(8 * 1024 * 1024)
                 .build()
-            ExoPlayer.Builder(context).setLoadControl(buffering)
+            val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+            if (software) renderers.setMediaCodecSelector(softwareVideoDecoder())
+            ExoPlayer.Builder(context, renderers).setLoadControl(buffering)
+                .setUsePlatformDiagnostics(false)
                 .setAudioAttributes(AudioAttributes.DEFAULT, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build().also { media ->
@@ -129,32 +141,34 @@ internal fun MomentStreamPlayer(
         }
     }
     fun toggle() {
+        // The delayed single-tap callback can outlive a decoder swap. Resolve its player now.
+        val active = player ?: return
         if (!foreground || duration <= 0) return
-        if (playing) media.pause() else {
-            if (media.playbackState == Player.STATE_ENDED || position >= duration) media.seekTo(0L)
-            media.play()
+        if (playing) active.pause() else {
+            if (active.playbackState == Player.STATE_ENDED || position >= duration) active.seekTo(0L)
+            active.play()
         }
     }
-    val menu = onLongPress?.let { show -> { media.pause(); show() } }
+    val menu = onLongPress?.let { show -> { player?.pause(); show() } }
     Column(Modifier.fillMaxSize()) {
-        BoxWithConstraints(
-            Modifier.weight(1f).fillMaxSize().previewMenu(attachment, menu),
-            contentAlignment = Alignment.Center,
-        ) {
-            AndroidView(
-                modifier = Modifier.width(minOf(maxWidth, maxHeight * ratio)).aspectRatio(ratio),
-                factory = { host -> TextureView(host).also { media.setVideoTextureView(it) } },
-                update = { view ->
-                    view.contentDescription = name
-                    view.setOnClickListener { toggle() }
-                    view.keepScreenOn = playing
-                },
-                onRelease = { it.keepScreenOn = false },
-            )
+        ZoomableMedia(attachment, ratio, Modifier.weight(1f).fillMaxSize(), onTap = ::toggle, onLongPress = menu) {
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                key(media) {
+                    AndroidView(
+                        modifier = Modifier.width(minOf(maxWidth, maxHeight * ratio)).aspectRatio(ratio),
+                        factory = { host -> TextureView(host).also { media.setVideoTextureView(it) } },
+                        update = { view ->
+                            view.contentDescription = name
+                            view.keepScreenOn = playing
+                        },
+                        onRelease = { it.keepScreenOn = false },
+                    )
+                }
+            }
         }
         RinloVideoControls(duration, position, playing, false, ::toggle) {
             position = it
-            media.seekTo(it.toLong())
+            player?.seekTo(it.toLong())
         }
     }
 }

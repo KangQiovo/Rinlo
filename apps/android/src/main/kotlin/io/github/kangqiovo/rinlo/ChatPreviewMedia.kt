@@ -1,5 +1,6 @@
 package io.github.kangqiovo.rinlo
 
+import android.graphics.SurfaceTexture
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
 import android.media.AudioAttributes
@@ -9,8 +10,9 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.Surface
+import android.view.TextureView
 import android.widget.ImageView
-import android.widget.VideoView
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -46,6 +48,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.kangqiovo.rinlo.ui.RinloVideoControls
 import io.github.kangqiovo.rinlo.ui.SessionScreen
+import io.github.kangqiovo.rinlo.ui.ZoomableMedia
 import io.github.kangqiovo.rinlo.ui.resources.Res
 import io.github.kangqiovo.rinlo.ui.resources.file_preview_failed
 import io.github.kangqiovo.rinlo.ui.resources.file_preview_loading
@@ -93,10 +96,12 @@ internal fun ChatPreviewMedia(file: File, name: String, onLongPress: (() -> Unit
 @Composable
 internal fun ChatPreviewMedia(uri: Uri, name: String, onLongPress: (() -> Unit)?) {
     var ratio by remember(uri) { mutableStateOf<Float?>(null) }
-    var video by remember(uri) { mutableStateOf<VideoView?>(null) }
+    var texture by remember(uri) { mutableStateOf<SurfaceTexture?>(null) }
+    var video by remember(uri) { mutableStateOf<MediaPlayer?>(null) }
     var playback by remember(uri) { mutableStateOf(VideoPlayback()) }
     var focusRequest by remember(uri) { mutableStateOf<AudioFocusRequest?>(null) }
-    val audioManager = checkNotNull(LocalContext.current.getSystemService(AudioManager::class.java))
+    val context = LocalContext.current
+    val audioManager = checkNotNull(context.getSystemService(AudioManager::class.java))
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     fun releaseAudioFocus() {
         val request = focusRequest ?: return
@@ -118,7 +123,7 @@ internal fun ChatPreviewMedia(uri: Uri, name: String, onLongPress: (() -> Unit)?
     }
     fun togglePlayback() {
         val player = video ?: return
-        if (playback.duration <= 0 || playback.failed) return
+        if (playback.duration <= 0 || playback.failed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         if (playback.playing) {
             pausePlayback()
         } else {
@@ -138,6 +143,45 @@ internal fun ChatPreviewMedia(uri: Uri, name: String, onLongPress: (() -> Unit)?
             playback = playback.copy(playing = true, position = player.currentPosition)
         }
     }
+    // TextureView participates in the same clipped graphics layer as photos. Its player
+    // lives for the surface lifetime, independent of scale, pan and control recompositions.
+    texture?.let { surfaceTexture ->
+        DisposableEffect(uri, surfaceTexture) {
+            val player = MediaPlayer()
+            fun fail() {
+                video = null
+                playback = VideoPlayback(failed = true)
+                releaseAudioFocus()
+            }
+            try {
+                val surface = Surface(surfaceTexture)
+                try { player.setSurface(surface) } finally { surface.release() }
+                player.setOnPreparedListener {
+                    ratio = mediaRatio(it.videoWidth, it.videoHeight)
+                    val duration = it.duration.coerceAtLeast(0)
+                    val position = playback.position.coerceIn(0, duration)
+                    playback = VideoPlayback(duration, position)
+                    video = it
+                    // Render a paused frame without requesting audio focus.
+                    if (ratio != null && duration > 0) it.seekTo(position.toLong(), MediaPlayer.SEEK_CLOSEST)
+                }
+                player.setOnCompletionListener {
+                    playback = playback.copy(position = playback.duration, playing = false)
+                    releaseAudioFocus()
+                }
+                player.setOnErrorListener { _, _, _ -> fail(); true }
+                player.setDataSource(context, uri)
+                player.prepareAsync()
+            } catch (_: Exception) {
+                fail()
+            }
+            onDispose {
+                video = null
+                player.release()
+                releaseAudioFocus()
+            }
+        }
+    }
     DisposableEffect(lifecycle, video) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) pausePlayback()
@@ -153,43 +197,35 @@ internal fun ChatPreviewMedia(uri: Uri, name: String, onLongPress: (() -> Unit)?
         }
     }
     Column(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxSize().previewMenu(uri, showMenu), contentAlignment = Alignment.Center) {
-            key(uri) {
+        ZoomableMedia(uri, ratio, Modifier.weight(1f).fillMaxSize(),
+            onTap = ::togglePlayback, onLongPress = showMenu,
+        ) {
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 AndroidView(
                     modifier = fitMedia(ratio),
-                    factory = { context ->
-                        VideoView(context).apply {
-                            video = this
-                            contentDescription = name
-                            // Preparing a preview should not take focus from another app.
-                            setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
-                            setOnPreparedListener { player ->
-                                ratio = mediaRatio(player.videoWidth, player.videoHeight)
-                                playback = VideoPlayback(duration = player.duration.coerceAtLeast(0))
-                                // Ask the paused surface to render a frame. No autoplay or audio focus.
-                                if (player.videoWidth > 0 && player.videoHeight > 0 && player.duration > 0) {
-                                    player.seekTo(0L, MediaPlayer.SEEK_CLOSEST)
+                    factory = { host ->
+                        TextureView(host).apply {
+                            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                                override fun onSurfaceTextureAvailable(output: SurfaceTexture, width: Int, height: Int) {
+                                    texture = output
                                 }
+                                override fun onSurfaceTextureDestroyed(output: SurfaceTexture): Boolean {
+                                    pausePlayback()
+                                    texture = null
+                                    return true
+                                }
+                                override fun onSurfaceTextureSizeChanged(output: SurfaceTexture, width: Int, height: Int) = Unit
+                                override fun onSurfaceTextureUpdated(output: SurfaceTexture) = Unit
                             }
-                            setOnCompletionListener {
-                                playback = playback.copy(position = playback.duration, playing = false)
-                                releaseAudioFocus()
-                            }
-                            setOnErrorListener { _, _, _ ->
-                                playback = VideoPlayback(failed = true)
-                                releaseAudioFocus()
-                                true
-                            }
-                            setVideoURI(uri)
                         }
                     },
                     onRelease = {
-                        it.stopPlayback()
-                        releaseAudioFocus()
-                        if (video === it) video = null
+                        it.surfaceTextureListener = null
+                        it.keepScreenOn = false
                     },
-                    update = { player ->
-                        player.setOnClickListener { togglePlayback() }
+                    update = { view ->
+                        view.contentDescription = name
+                        view.keepScreenOn = playback.playing
                     },
                 )
             }
@@ -239,8 +275,8 @@ internal fun ChatPreviewImage(
         return
     }
     val ratio = mediaRatio(image.intrinsicWidth, image.intrinsicHeight)
-    BoxWithConstraints(Modifier.fillMaxSize().previewMenu(file, onLongPress), contentAlignment = Alignment.Center) {
-        key(file) {
+    ZoomableMedia(file, ratio, onLongPress = onLongPress) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             AndroidView(
                 modifier = fitMedia(ratio),
                 factory = { context -> ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },

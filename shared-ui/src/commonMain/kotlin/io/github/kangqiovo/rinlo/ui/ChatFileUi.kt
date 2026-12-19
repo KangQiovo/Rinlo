@@ -138,8 +138,8 @@ internal fun ChatFileDraftRow(
             AppText(secondary, style = RinloType.caption, color = LocalRinloColors.current.muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (onClear != null) AppButton(
-            stringResource(Res.string.chat_remove_file), onClear, enabled = !busy, primary = false, compact = true,
+        if (onClear != null) ComposerAction(
+            stringResource(Res.string.chat_remove_file), onClear, enabled = !busy,
         )
     }
 }

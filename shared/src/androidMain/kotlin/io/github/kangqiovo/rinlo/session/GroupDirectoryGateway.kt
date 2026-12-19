@@ -122,19 +122,29 @@ internal class GroupDirectoryGateway(
 
     override suspend fun inbox(): Set<String> = inbox(emptySet())
 
-    override suspend fun inbox(adminRooms: Set<String>): Set<String> {
+    override suspend fun inbox(adminRooms: Set<String>): Set<String> = inboxSnapshot(adminRooms).rooms
+
+    override suspend fun inboxSnapshot(adminRooms: Set<String>): GroupInboxSnapshot {
         // Each response also includes the owner's own groups. No request lists or
         // account data are exposed by this operation. Never truncate a long roster.
         val pending = mutableSetOf<String>()
+        val revisions = mutableMapOf<String, String>()
         for (batch in adminRooms.chunked(16).ifEmpty { listOf(emptyList()) }) {
             bounded {
                 val response = send("inbox", buildJsonObject {
                     if (batch.isNotEmpty()) put("rooms", JsonArray(batch.map { JsonPrimitive(it.checkedRoom()) }))
                 }).second
-                response.getValue("rooms").jsonArray.mapTo(pending) { it.stringValue().checkedRoom() }
+                val rooms = response.getValue("rooms").jsonArray.map { it.stringValue().checkedRoom() }.toSet()
+                response["revisions"]?.jsonObject?.let { versions ->
+                    check(versions.keys == rooms)
+                    for ((room, value) in versions) {
+                        revisions[room] = value.stringValue().also { check(it.matches(requestId)) }
+                    }
+                }
+                pending.addAll(rooms)
             }
         }
-        return pending
+        return GroupInboxSnapshot(pending, revisions)
     }
 
     private suspend fun search(op: String, number: String) = bounded {

@@ -22,6 +22,7 @@ import de.connect2x.trixnity.clientserverapi.client.MatrixClientServerApiBaseCli
 import de.connect2x.trixnity.clientserverapi.client.SyncState
 import de.connect2x.trixnity.clientserverapi.client.classicLoginWithPassword
 import de.connect2x.trixnity.clientserverapi.model.authentication.IdentifierType
+import de.connect2x.trixnity.core.ClientEventEmitter.Priority
 import de.connect2x.trixnity.core.model.events.m.Presence
 import de.connect2x.trixnity.crypto.key.DeviceTrustLevel
 import io.github.kangqiovo.rinlo.admin.AdminAccess
@@ -34,6 +35,7 @@ import io.github.kangqiovo.rinlo.chat.ChatStoragePreview
 import io.github.kangqiovo.rinlo.chat.ChatStorageResult
 import io.github.kangqiovo.rinlo.chat.CloudStorageUsage
 import io.github.kangqiovo.rinlo.chat.ChatHistoryQuery
+import io.github.kangqiovo.rinlo.chat.ChatHistorySearchPage
 import io.github.kangqiovo.rinlo.chat.DirectChatFailure
 import io.github.kangqiovo.rinlo.chat.DirectChatFailureReason
 import io.github.kangqiovo.rinlo.chat.DirectIncoming
@@ -58,6 +60,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import kotlin.time.Duration
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -110,6 +113,7 @@ enum class SessionFailureReason {
 /** Diagnostics remain fixed. A validated member-facing explanation stays out of message and cause. */
 class MatrixSessionFailure(
     val stage: SessionStage, val reason: SessionFailureReason, val restrictionReason: String? = null,
+    val retryAfterMillis: Long? = null,
 ) :
     IllegalStateException("Matrix session unavailable: ${stage.name}/${reason.name}")
 
@@ -158,6 +162,8 @@ class AndroidMatrixSession private constructor(
     // the local unread flow subscribe even when either network request stalls.
     private val activityCountMutex = Mutex()
     private val announcementMutex = Mutex()
+    private val announcementBodies = AnnouncementBodyCache()
+    private val inboxBodies = AnnouncementBodyCache()
     private val unreadFlowMutex = Mutex()
     // Volume polling and manual service diagnostics share one lane, separate from profile writes.
     private val adminStorageMutex = Mutex()
@@ -189,6 +195,7 @@ class AndroidMatrixSession private constructor(
     private val callLane = Mutex()
     // A slow metadata request must not hold the SDK owner lock while the user is sending.
     private val typingLane = Mutex()
+    private val autoReplyReadLane = Mutex()
     private val readReceiptLane = Mutex()
     private val invitationLane = Mutex()
     private val groupDirectoryLane = Mutex()
@@ -211,6 +218,8 @@ class AndroidMatrixSession private constructor(
     private val momentsTransferMutex = Mutex()
     private val momentsVideoMutex = Mutex()
     private val momentsCoverMutex = Mutex()
+    // A pending wake-up is cancelled with its SDK owner, never drained as an account operation.
+    private val rinloPushMutex = Mutex()
     private val updateTransferMutex = Mutex()
     private val policyMutex = Mutex()
     private val runtimeMutex = Mutex()
@@ -224,7 +233,7 @@ class AndroidMatrixSession private constructor(
     private var bootstrap: SessionBootstrap? = null
     private var resourceAttempt: Any? = null
     private var ownsStore = false
-    private var ready = false
+    @Volatile private var ready = false
     private var closed = false
 
     /** Consumes the caller's mutable password, clearing it on success, failure, and cancellation. */
@@ -437,31 +446,59 @@ class AndroidMatrixSession private constructor(
         sdk.di.get<AccountStore>().getAccountAsFlow().filterNotNull()
             .map { it.syncBatchToken }.distinctUntilChanged().drop(1)
             .collect { cursor ->
-                if (cursor.isNullOrBlank()) throw invalidatedSession()
+                if (cursor.isNullOrBlank()) missingSyncCursor()
                 emit(Unit)
             }
     }.flowOn(Dispatchers.IO)
 
-    /** Continuity uses the SDK long poll and wakes only on committed cursor changes.
+    /** An idle /sync may repeat the stored cursor. Require a new authenticated
+     * response from this SDK and match its cursor without starting another poll. */
+    suspend fun awaitForegroundSyncResponse(expected: SessionIdentity): Boolean = withContext(Dispatchers.IO) {
+        val sdk = mutex.withLock { checkOpen(); checkNotNull(client) }
+        if (SessionIdentity(sdk.userId.full, sdk.deviceId) != expected || sdk.syncState.value != SyncState.RUNNING) {
+            return@withContext false
+        }
+        val clock = sdk.di.get<MessageRecallClock>()
+        val previous = clock.syncHeadersAt
+        val received = CompletableDeferred<String>()
+        val unsubscribe = sdk.api.sync.subscribe(Priority.AFTER_DEFAULT) { sync ->
+            val headers = clock.syncHeadersAt
+            val next = sync.syncResponse.nextBatch
+            if (headers != null && headers != previous && next.isNotBlank()) received.complete(next)
+        }
+        val cursor = try { received.await() } finally { unsubscribe() }
+        sdk.di.get<AccountStore>().getAccountAsFlow().first { it?.syncBatchToken == cursor }
+        mutex.withLock { client === sdk && !closed && bootstrap?.isInvalidated == false && sdk.syncState.value == SyncState.RUNNING }
+    }
+
+    /** The SDK long poll and its local notification index drive the same receiver.
      * Neither the cursor nor the response leaves the SDK layer. */
     fun notificationBatches(): Flow<Unit> = flow {
-        val sdk = mutex.withLock {
+        val (sdk, unread) = mutex.withLock {
             checkOpen()
             val active = checkNotNull(client)
             val resume = !active.di.get<AccountStore>().getAccountAsFlow().first()?.syncBatchToken.isNullOrBlank()
             checkNotNull(directChat).beginNotificationWake(resume)
-            active
+            active to checkNotNull(unreadCounts)
         }
         startSync()
         check(awaitInitialSync())
-        sdk.di.get<AccountStore>().getAccountAsFlow()
+        val commits = sdk.di.get<AccountStore>().getAccountAsFlow()
             .map { it?.syncBatchToken }
             .distinctUntilChanged()
-            .collect { cursor ->
-                if (cursor.isNullOrBlank()) throw invalidatedSession()
-                emit(Unit)
+            .map { cursor ->
+                if (cursor.isNullOrBlank()) missingSyncCursor()
+                Unit
             }
+        emitAll(unread.notificationBatches(commits))
     }.flowOn(Dispatchers.IO)
+
+    // Only a terminal SDK auth event invalidates the login. An empty cursor by
+    // itself must not retire the local binding or turn off the user's receiver.
+    private suspend fun missingSyncCursor(): Nothing = mutex.withLock {
+        checkOpen()
+        throw MatrixSessionFailure(SessionStage.SYNC_START, SessionFailureReason.OPERATION_FAILED)
+    }
 
     /** A cold owner may advance an existing sync cursor once while preserving its device identity. */
     suspend fun syncExistingSessionForWake(expected: SessionIdentity): Boolean = withContext(Dispatchers.IO) {
@@ -553,9 +590,9 @@ class AndroidMatrixSession private constructor(
         status
     }
 
-    suspend fun settingsBackup(encoded: String? = null): String? =
+    suspend fun settingsBackup(encoded: String? = null, layout: Boolean = false): String? =
         withAccountClient(SessionStage.REPOSITORY, requestMutex = settingsBackupMutex) { sdk ->
-            sdk.settingsBackupRequest(encoded)
+            sdk.settingsBackupRequest(encoded, layout)
         }
 
     suspend fun inspectChatStorage(range: ChatCacheRange): ChatStoragePreview =
@@ -571,10 +608,10 @@ class AndroidMatrixSession private constructor(
             store.clear(preview) { bootstrap?.isInvalidated != true && current() }
         }
 
-    suspend fun archiveReceived(range: ChatCacheRange, current: () -> Boolean): ChatStorageResult =
+    suspend fun archiveReceived(range: ChatCacheRange, pass: ReceivedArchivePass, current: () -> Boolean): ChatStorageResult =
         withAccountClient(SessionStage.REPOSITORY, requestMutex = archiveMutex) { sdk ->
             val media = sdk.di.get<MediaStore>() as? CiphertextChatMediaStore ?: throw MediaUnavailable()
-            media.archive(range, { bootstrap?.isInvalidated != true && current() }, sdk::canFetchArchive)
+            media.archive(range, { bootstrap?.isInvalidated != true && current() }, pass, sdk::canFetchArchive)
         }
 
     suspend fun setNickname(nickname: String): String = withAccountApi(SessionStage.NICKNAME_PROFILE) { it.writeNickname(nickname) }
@@ -683,6 +720,8 @@ class AndroidMatrixSession private constructor(
                 requireSilentSdkLogging()
                 withGatewayErrors(SessionStage.DEVICE_MANAGEMENT) {
                     checkNotNull(client).api.authentication.logout().getOrThrow()
+                    announcementBodies.clear()
+                    inboxBodies.clear()
                     checkNotNull(bootstrap).retireAfterLogout()
                 }
             }
@@ -795,6 +834,9 @@ class AndroidMatrixSession private constructor(
 
     suspend fun backupUsesPhrase(): Boolean = withDeviceClient(3_000L, historyTrustMutex) { it.backupUsesPhrase() }
 
+    suspend fun waitForRinloPush(cursor: String): RinloPushSignal =
+        withTransferApi(rinloPushMutex, null) { it.waitForRinloPush(cursor) }
+
     suspend fun pushBinding(expected: SessionIdentity): ManagedPushBinding? =
         withOfficialAccountClient(expected) { it.api.baseClient.managedPushBinding() }
 
@@ -841,6 +883,29 @@ class AndroidMatrixSession private constructor(
     suspend fun mapTile(expected: SessionIdentity, zoom: Int, x: Int, y: Int): ByteArray? =
         withOfficialAccountClient(expected, requestMutex = tileLanes[(x xor y).mod(tileLanes.size)]) {
             it.api.baseClient.mapTileRequest(zoom, x, y, appContext.cacheDir)
+        }
+
+    private suspend fun momentDraftStorage(userId: String) = mutex.withLock {
+        check(userId.isNotBlank() && client?.userId?.full == userId)
+        checkNotNull(availableChat().timings)
+    }
+
+    suspend fun readMomentDrafts(userId: String) = withContext(Dispatchers.IO) {
+        momentDraftStorage(userId).readMomentDrafts(userId)
+    }
+
+    suspend fun writeMomentDraft(userId: String, source: String, body: String?) = withContext(Dispatchers.IO) {
+        momentDraftStorage(userId).writeMomentDraft(userId, source, body)
+    }
+
+    suspend fun discardDamagedMomentDraft(userId: String, source: String, expected: String): Boolean =
+        withContext(Dispatchers.IO) {
+            // Keep disposal and account changes behind the same lock through the conditional delete.
+            mutex.withLock {
+                if (userId.isBlank() || client?.userId?.full != userId || !ready || closed ||
+                    bootstrap?.isInvalidated == true) return@withLock false
+                availableChat().timings?.discardDamagedMomentDraft(userId, source, expected) == true
+            }
         }
 
     suspend fun openingMomentsActivity(): MomentsResponse = withAccountClient(
@@ -992,9 +1057,14 @@ class AndroidMatrixSession private constructor(
         }
     }
 
+    suspend fun inboxBannerPage(cursor: String?): ManagedAnnouncementPage =
+        withAccountClient(SessionStage.NICKNAME_PROFILE, requestMutex = announcementMutex) {
+            it.api.baseClient.activeAnnouncementPage(cursor, inboxBodies, inbox = true)
+        }
+
     suspend fun activeAnnouncementPage(cursor: String?): ManagedAnnouncementPage =
         withAccountClient(SessionStage.NICKNAME_PROFILE, requestMutex = announcementMutex) {
-            it.api.baseClient.activeAnnouncementPage(cursor)
+            it.api.baseClient.activeAnnouncementPage(cursor, announcementBodies)
         }
 
     suspend fun <T> administer(expected: SessionIdentity, operation: suspend (RinloAdminApi) -> T): T =
@@ -1039,13 +1109,16 @@ class AndroidMatrixSession private constructor(
         }
 
     suspend fun chatNotificationCounts(): Flow<Map<String, Int>> =
-        withAccountClient(SessionStage.SYNC_START, requestMutex = unreadFlowMutex) { checkNotNull(unreadCounts).counts }
+        chatNotificationSnapshots().map { it.counts }.distinctUntilChanged()
+
+    suspend fun chatNotificationSnapshots(): Flow<ChatNoticeSnapshot> =
+        withAccountClient(SessionStage.SYNC_START, requestMutex = unreadFlowMutex) { checkNotNull(unreadCounts).snapshots }
 
     suspend fun backgroundNotices(chat: Boolean, contacts: Boolean): MatrixWakeSnapshot =
         withAccountClient(SessionStage.SYNC_START) {
-            checkNotNull(directChat).notificationSnapshot(chat, contacts) {
-                if (chat) checkNotNull(unreadCounts).snapshot() else emptyMap()
-            }
+            val counts = if (chat) checkNotNull(unreadCounts).snapshot()
+                else ChatNoticeSnapshot(emptyMap(), indexLoaded = true)
+            checkNotNull(directChat).notificationSnapshot(chat, contacts, counts)
         }
 
     fun newRecoveryKey(): CharArray = generateDeviceRecoveryKey()
@@ -1127,6 +1200,13 @@ class AndroidMatrixSession private constructor(
 
     fun observeGroupPackets(): Flow<GroupPacket> = observeChat { it.groupTransport.incoming }
 
+    /** An existing ring needs fresh membership and mute settings even on an empty sync.
+     * Skip message previews and leave the one-shot Olm packets untouched during lookup. */
+    suspend fun groupInvitationRooms(ringing: Boolean): List<DirectRoom>? {
+        if (!ringing && !mutex.withLock { availableChat() }.groupTransport.hasPendingInvitations()) return null
+        return observeReviewRooms().first()
+    }
+
     suspend fun drainGroupInvitations(): List<GroupPacket> =
         mutex.withLock { availableChat() }.groupTransport.drainInvitations()
 
@@ -1155,6 +1235,13 @@ class AndroidMatrixSession private constructor(
 
     fun observeDirectRooms(): Flow<List<DirectRoom>> = observeChat(MatrixDirectChat::rooms)
 
+    /** Only the active inbox may request backup keys for visible, locked previews. */
+    fun observeDirectRooms(visiblePreviews: Flow<Set<String>>): Flow<List<DirectRoom>> =
+        observeChat { it.rooms(visiblePreviews) }
+
+    /** Watch membership, roles and mute changes without decrypting timeline previews. */
+    fun observeReviewRooms(): Flow<List<DirectRoom>> = observeChat(MatrixDirectChat::reviewRooms)
+
     /** Refresh one visible incoming DM invitation without mutating the SDK's stripped room state. */
     suspend fun refreshInvitationProfile(room: DirectRoom): DirectRoom = try {
         withAccountClient(SessionStage.NICKNAME_PROFILE, requestMutex = invitationProfileMutex) { owner ->
@@ -1172,6 +1259,10 @@ class AndroidMatrixSession private constructor(
 
     fun observeMessageRedactions(roomId: String): Flow<String> = observeChat { it.messageRedactions(roomId) }
 
+    fun observeInboxRedactions(): Flow<Pair<String, String>> = observeChat(MatrixDirectChat::inboxRedactions)
+
+    fun observeIncomingVoices(): Flow<IncomingVoiceUpdate> = observeChat(MatrixDirectChat::incomingVoices)
+
     suspend fun reportMessage(roomId: String, eventId: String, category: ReportCategory): ReportOutcome =
         changeChat { it.reportMessage(roomId, eventId, category) }
 
@@ -1182,6 +1273,13 @@ class AndroidMatrixSession private constructor(
     suspend fun recallSelectedMessage(roomId: String, eventId: String) = changeChat { it.recallSelectedMessage(roomId, eventId) }
 
     fun observeContactInvitationDecisions() = observeChat(MatrixDirectChat::contactInvitationDecisions)
+
+    fun pendingContactDecision(id: String) = directChat?.pendingContactDecision(id) == true
+
+    /** A verified handoff is not complete until the foreground publisher handles it. */
+    suspend fun confirmContactDecisions(ids: Set<String>) = withContext(Dispatchers.IO + NonCancellable) {
+        mutex.withLock { directChat?.confirmContactDecisions(ids) == true }
+    }
 
     fun observeContactUpdates() = observeChat(MatrixDirectChat::contactUpdates)
 
@@ -1214,8 +1312,9 @@ class AndroidMatrixSession private constructor(
     suspend fun recordAdminUpdates(events: List<io.github.kangqiovo.rinlo.chat.ContactUpdate>) =
         chatRequest(contactUpdateLane) { it.recordAdminUpdates(events) }
 
-    suspend fun pauseContactInvitationDecisions() {
+    suspend fun pauseContactInvitationDecisions() = withContext(Dispatchers.IO) {
         mutex.withLock { directChat?.pauseContactInvitationDecisions() }
+        Unit
     }
 
     suspend fun setDirectRoomOption(
@@ -1281,6 +1380,17 @@ class AndroidMatrixSession private constructor(
 
     fun observeGroupMembers(roomId: String): Flow<GroupRoster?> = observeChat { it.groupRoster(roomId) }
 
+    fun observeGroupHistory(roomId: String): Flow<io.github.kangqiovo.rinlo.chat.GroupHistoryState> =
+        observeChat { it.groupHistory(roomId) }
+
+    fun requestGroupHistory(roomId: String) {
+        if (ready) directChat?.requestGroupHistory(roomId)
+    }
+
+    fun historyFileDetails(
+        roomId: String, eventId: String, forwardedEntry: Int? = null, retainForPicker: Boolean = false,
+    ): ChatFileDetails? = if (ready) directChat?.historyFileDetails(roomId, eventId, forwardedEntry, retainForPicker) else null
+
     fun observeDirectTimeline(roomId: String, limit: Int = 40): Flow<DirectTimeline> =
         observeChat { it.timeline(roomId, limit) }
 
@@ -1297,7 +1407,7 @@ class AndroidMatrixSession private constructor(
         entryIndex: Int,
         openDestination: () -> OutputStream?,
         onProgress: (Long, Long?) -> Unit = { _, _ -> },
-    ): Boolean = withForwardingOwner(fallback = false, ownerLost = false) {
+    ): Boolean = withForwardingOwner(fallback = false, ownerLost = false, timeoutMillis = ChatFileTransferTimeoutMillis) {
         it.copyForwardedRecordMedia(roomId, eventId, entryIndex, openDestination, onProgress)
     }
 
@@ -1313,17 +1423,22 @@ class AndroidMatrixSession private constructor(
         roomId: String,
         actions: Flow<io.github.kangqiovo.rinlo.chat.DirectHistoryAction>,
         followsLatest: kotlinx.coroutines.flow.StateFlow<Boolean>,
+        visibleConnection: kotlinx.coroutines.flow.StateFlow<Boolean?>? = null,
     ): Flow<DirectTimeline> {
         val since = recentDays?.let { System.currentTimeMillis() - it * 86_400_000L }
-        return observeChat { it.historyWindow(roomId, actions, followsLatest, since) }
+        return observeChat { it.historyWindow(roomId, actions, followsLatest, since, visibleConnection) }
     }
 
     fun searchLocalDirectHistory(roomId: String, query: String, after: String?) =
         searchDirectHistory(roomId, ChatHistoryQuery(query), after) { false }
 
     fun searchDirectHistory(
-        roomId: String, query: ChatHistoryQuery, after: String?, allowedLink: (String) -> Boolean,
-    ) = observeChat { it.searchHistory(roomId, query, after, allowedLink) }
+        roomId: String, query: ChatHistoryQuery, after: String?, inbox: Boolean = false, allowedLink: (String) -> Boolean,
+    ) = observeChat { it.searchHistory(roomId, query, after, allowedLink, inbox) }
+
+    fun searchArchivedInbox(
+        room: String, query: ChatHistoryQuery, after: String?,
+    ): Flow<ChatHistorySearchPage> = observeChat { it.searchArchivedInbox(room, query, after) }
 
     fun observeDirectTyping(roomId: String): Flow<Boolean> = observeChat { it.typing(roomId) }
 
@@ -1333,15 +1448,21 @@ class AndroidMatrixSession private constructor(
         notBefore: Long = System.currentTimeMillis(),
     ): Flow<DirectIncoming> = observeChat { it.autoReplyMessages(roomId, expectedPeerId, notBefore) }
 
-    suspend fun sendAutoReply(
-        roomId: String, expectedPeerId: String, text: String, isCurrent: () -> Boolean,
-    ): Boolean = changeChat { it.sendAutoReply(roomId, expectedPeerId, text) { isCurrent() } }
+    /** Recheck the entire input before sharing a turn with the model. Keep local reads off the send lane. */
+    suspend fun validAutoReplySources(room: String, peerId: String, sourceEventIds: List<String>): Boolean {
+        val sources = sourceEventIds.toList()
+        return chatRequest(autoReplyReadLane, timeoutMillis = 7_000L) {
+            it.validAutoReplySources(room, peerId, sources)
+        }
+    }
 
     /** GIFs are optional. Never enqueue a second message if dispatch has already started. */
-    suspend fun sendAutoReply(
-        roomId: String, expectedPeerId: String, text: String, gif: ByteArray?, isCurrent: () -> Boolean,
+    suspend fun sendAutoReplyTo(
+        roomId: String, expectedPeerId: String, sourceEventId: String, text: String,
+        gif: ByteArray? = null, sourceEventIds: List<String> = listOf(sourceEventId), isCurrent: () -> Boolean,
     ): Boolean = try {
-        changeChat { it.sendAutoReply(roomId, expectedPeerId, text, gif) { isCurrent() } }
+        val sources = sourceEventIds.toList()
+        changeChat { it.sendAiMessage(roomId, expectedPeerId, text, sourceEventId, gif, sources) { isCurrent() } }
     } finally {
         gif?.fill(0)
     }
@@ -1350,7 +1471,9 @@ class AndroidMatrixSession private constructor(
     suspend fun sendReviewedAgentMessage(
         roomId: String, expectedPeerId: String, text: String, isCurrent: () -> Boolean,
     ): Boolean = changeChat { chat ->
-        chat.sendAutoReply(roomId, expectedPeerId, text) { withContext(Dispatchers.Main.immediate) { isCurrent() } }
+        chat.sendAiMessage(roomId, expectedPeerId, text, sourceEventId = null) {
+            withContext(Dispatchers.Main.immediate) { isCurrent() }
+        }
     }
 
     suspend fun setDirectTyping(roomId: String, typing: Boolean) = chatRequest(typingLane) { it.setTyping(roomId, typing) }
@@ -1466,7 +1589,9 @@ class AndroidMatrixSession private constructor(
         sourceEventId: String,
         targetRoomId: String,
         onProgress: (Long, Long?) -> Unit = { _, _ -> },
-    ): MessageForwardResult = withForwardingOwner(MessageForwardResult.Unconfirmed, MessageForwardResult.AuthorizationChanged) {
+    ): MessageForwardResult = withForwardingOwner(
+        MessageForwardResult.Unconfirmed, MessageForwardResult.AuthorizationChanged, timeoutMillis = ChatFileTransferTimeoutMillis,
+    ) {
         it.forwardMessage(operationId, sourceRoomId, sourceEventId, targetRoomId, onProgress)
     }
 
@@ -1478,7 +1603,9 @@ class AndroidMatrixSession private constructor(
         entryIndex: Int,
         targetRoomId: String,
         onProgress: (Long, Long?) -> Unit = { _, _ -> },
-    ): MessageForwardResult = withForwardingOwner(MessageForwardResult.Unconfirmed, MessageForwardResult.AuthorizationChanged) {
+    ): MessageForwardResult = withForwardingOwner(
+        MessageForwardResult.Unconfirmed, MessageForwardResult.AuthorizationChanged, timeoutMillis = ChatFileTransferTimeoutMillis,
+    ) {
         it.forwardRecordMedia(operationId, sourceRoomId, recordEventId, entryIndex, targetRoomId, onProgress)
     }
 
@@ -1495,15 +1622,18 @@ class AndroidMatrixSession private constructor(
         return withForwardingOwner(
             MergedForwardResult.Rejected(MergedForwardFailure.UNCONFIRMED),
             MergedForwardResult.Rejected(MergedForwardFailure.AUTHORIZATION_CHANGED),
+            timeoutMillis = ChatFileTransferTimeoutMillis,
         ) { it.forwardMerged(operationId, sourceRoomId, selection, targetRoomId, onProgress) }
     }
 
-    private suspend fun <T> withForwardingOwner(fallback: T, ownerLost: T, run: suspend (MatrixDirectChat) -> T): T =
+    private suspend fun <T> withForwardingOwner(
+        fallback: T, ownerLost: T, timeoutMillis: Long = ChatFileOperationTimeout, run: suspend (MatrixDirectChat) -> T,
+    ): T =
         withContext(Dispatchers.IO) {
             try {
                 val (chat, lifetime) = mutex.withLock { availableChat() to checkNotNull(ownerJob) }
                 val attempt = CoroutineScope(Dispatchers.IO + lifetime).async {
-                    withTimeoutOrNull(ChatFileOperationTimeout) { run(chat) } ?: fallback
+                    withTimeoutOrNull(timeoutMillis) { run(chat) } ?: fallback
                 }
                 try {
                     attempt.await()
@@ -1624,7 +1754,9 @@ class AndroidMatrixSession private constructor(
     ): String = withContext(Dispatchers.IO) {
         try {
             val chat = mutex.withLock { availableChat() }
-            withTimeoutOrNull(ChatFileOperationTimeout) {
+            val timeout = if (details.size == null || details.size > LegacyChatFileLimit)
+                ChatFileTransferTimeoutMillis else ChatFileOperationTimeout
+            withTimeoutOrNull(timeout) {
                 chat.sendFile(roomId, openSource, details, caption, replyTo, poster, externalShare, aiGenerated, onProgress)
             } ?: throw DirectChatFailure(DirectChatFailureReason.OPERATION_FAILED)
         } catch (failure: Exception) {
@@ -1677,7 +1809,7 @@ class AndroidMatrixSession private constructor(
         openDestination: () -> OutputStream?,
         onProgress: (Long, Long?) -> Unit = { _, _ -> },
         cacheOnly: Boolean,
-    ): Boolean = withForwardingOwner(fallback = false, ownerLost = false) {
+    ): Boolean = withForwardingOwner(fallback = false, ownerLost = false, timeoutMillis = ChatFileTransferTimeoutMillis) {
         it.saveFile(roomId, eventId, openDestination, onProgress, cacheOnly)
     }
 
@@ -1836,10 +1968,10 @@ class AndroidMatrixSession private constructor(
             (activeClient.di.get<MediaStore>() as? CiphertextChatMediaStore)?.receipts =
                 EncryptedDownloadReceipts(timings, chatMediaDirectory)
             directChat = MatrixDirectChat(activeClient, File(chatMediaDirectory, ChatFileIntegrityDirectory),
-                timings, recallClock) {
+                job, timings, recallClock) {
                 job.isActive && !activeBootstrap.isInvalidated
             }
-            unreadCounts = ChatUnreadCounts(activeClient, checkNotNull(directChat).calls)
+            unreadCounts = ChatUnreadCounts(activeClient, checkNotNull(directChat).calls, ChatUnreadCache(timings, actualIdentity))
             withAccountRequestsDrained {
                 if (activeBootstrap.isInvalidated) throw invalidatedSession()
                 ready = true
@@ -1876,13 +2008,23 @@ class AndroidMatrixSession private constructor(
     private suspend fun dispose(): Boolean = withContext(NonCancellable) {
         historyVerification?.close()
         historyVerification = null
+        // Existing requests may still be reading the notification snapshot. Keep the count
+        // listener until the last sync is stopped, including during a slow account request.
+        withAccountRequestsDrained {
+            ready = false
+            announcementBodies.clear()
+            inboxBodies.clear()
+        }
+        var success = true
+        try {
+            if (unreadCounts != null) client?.stopSync()
+        } catch (_: Exception) { success = false }
+        catch (_: LinkageError) { success = false }
+        unreadCounts?.close()
         directChat?.close()
         // Retained resources after a failed close are only available to a later close retry.
-        withAccountRequestsDrained { ready = false }
-        unreadCounts?.close()
         unreadCounts = null
         directChat = null
-        var success = true
         var ownerStopped = false
         var engineStopped = false
         diagnostic(SessionDiagnosticPhase.CLIENT_CLOSE_BEGIN)

@@ -20,6 +20,7 @@ import io.github.kangqiovo.rinlo.chat.DirectMembership
 import io.github.kangqiovo.rinlo.chat.DirectMessage
 import io.github.kangqiovo.rinlo.chat.DirectRoom
 import io.github.kangqiovo.rinlo.chat.DirectRoomOption
+import io.github.kangqiovo.rinlo.chat.RoomDirectory
 import io.github.kangqiovo.rinlo.chat.samePendingInvitation
 import io.github.kangqiovo.rinlo.chat.ForwardedRecord
 import io.github.kangqiovo.rinlo.chat.GroupSettingsAction
@@ -35,6 +36,7 @@ import io.github.kangqiovo.rinlo.session.beginTrustedDeviceLogin
 import io.github.kangqiovo.rinlo.session.trustedDeviceLoginStatus
 import io.github.kangqiovo.rinlo.session.MatrixSessionFailure
 import io.github.kangqiovo.rinlo.session.CurrentDeviceTrust
+import io.github.kangqiovo.rinlo.session.HistoryVerificationPhase
 import io.github.kangqiovo.rinlo.session.SessionHistoryVerification
 import io.github.kangqiovo.rinlo.session.SessionFailureReason
 import io.github.kangqiovo.rinlo.session.SessionStage
@@ -47,16 +49,19 @@ import io.github.kangqiovo.rinlo.ui.AiIssue
 import io.github.kangqiovo.rinlo.ui.DeviceManagementState
 import io.github.kangqiovo.rinlo.ui.AvatarIssue
 import io.github.kangqiovo.rinlo.ui.AvatarProfile
+import io.github.kangqiovo.rinlo.ui.MomentPublishStage
 import io.github.kangqiovo.rinlo.ui.MomentsAction
 import io.github.kangqiovo.rinlo.ui.MomentsActivity
 import io.github.kangqiovo.rinlo.ui.MomentsMediaReference
 import io.github.kangqiovo.rinlo.ui.MomentsPickerTarget
 import io.github.kangqiovo.rinlo.ui.MomentsPost
 import io.github.kangqiovo.rinlo.ui.MomentsRoute
+import io.github.kangqiovo.rinlo.ui.MomentsUiState
 import io.github.kangqiovo.rinlo.ui.RinloNoticeCounts
 import io.github.kangqiovo.rinlo.ui.RinloNoticeKind
 import io.github.kangqiovo.rinlo.ui.RinloNoticePreferences
 import io.github.kangqiovo.rinlo.ui.DeliveryCheck
+import io.github.kangqiovo.rinlo.ui.DeliveryMode
 import io.github.kangqiovo.rinlo.ui.DeliveryRoute
 import io.github.kangqiovo.rinlo.ui.RinloAction
 import io.github.kangqiovo.rinlo.ui.AiAssistAction
@@ -121,6 +126,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
@@ -147,7 +153,9 @@ enum class LoginPhase {
 
 enum class LoginEntry { Default, Registration }
 
-enum class LoginHostIssue { LoginFailed, RestoreFailed, StorageUnavailable, OwnerBusy, SyncUnavailable }
+enum class LoginHostIssue {
+    LoginFailed, RestoreFailed, StorageUnavailable, OwnerBusy, SyncUnavailable, DraftSaveFailed, Publishing,
+}
 
 internal sealed interface PasswordSaveAuthorization {
     class Confirmed(val userId: String) : PasswordSaveAuthorization
@@ -295,6 +303,27 @@ internal fun LoginUiState.withoutLoginChallenge(error: LoginError? = null): Logi
     loginError = error, restrictionReason = null, issue = LoginHostIssue.LoginFailed.takeIf { error != null },
 )
 
+/** The platform chooser may outlive the sign-in form that launched it. */
+internal fun StoredPasswordLookup.forLoginForm(requested: LoginUiState, current: LoginUiState): StoredPasswordLookup {
+    if (requested === current && current.phase == LoginPhase.SignIn && current.entry == LoginEntry.Default &&
+        current.secondFactor == null) return this
+    (this as? StoredPasswordLookup.Found)?.password?.fill('\u0000')
+    return StoredPasswordLookup.Cancelled
+}
+
+internal fun LoginUiState.blockedByDraft(post: MomentsUiState, consumedChallenge: Boolean): LoginUiState {
+    val publishing = post.busy || when (post.publication?.stage) {
+        null, MomentPublishStage.FAILED, MomentPublishStage.COMPLETE -> false
+        else -> true
+    }
+    val returning = if (consumedChallenge) withoutLoginChallenge() else this
+    return returning.copy(
+        phase = if (addingAccount) LoginPhase.SignIn else LoginPhase.Ready,
+        issue = if (publishing && !post.draftStorageFailed) LoginHostIssue.Publishing else LoginHostIssue.DraftSaveFailed,
+        accountSwitchFailed = false, signOutFailed = false,
+    )
+}
+
 internal fun LoginUiState.afterTrustedRequestFailure(error: LoginError): LoginUiState =
     if (error.endsLoginChallenge) withoutLoginChallenge(error)
     else copy(trustedSecondFactor = TrustedSecondFactor.Unavailable, loginError = error)
@@ -361,25 +390,36 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         readyOwner(namespace)?.let { social.prepareHomeFeed(it.session) }
     }
 
+    internal suspend fun loadFeedEnd(namespace: String) = readyOwner(namespace)?.let { social.loadFeedEnd(it.session) }
+
     val directChat = chat.state
     private val chatCamera = ChatCameraCapture(application, viewModelScope, canUseRoom = { owner, roomId ->
         readyOwner(owner.namespace) === owner && directChat.value.selectedRoomId == roomId &&
             directChat.value.rooms.any { it.id == roomId && it.membership == DirectMembership.JOINED }
-    }, sendImage = chat::sendImage)
+    }, sendImage = { room, image -> memberFeatures.value.chat && chat.sendImage(room, image) })
     internal val chatCameraState = chatCamera.state
     private val chatLocation = ChatLocationCapture(application, viewModelScope, canUseRoom = { owner, roomId ->
         readyOwner(owner.namespace) === owner && directChat.value.selectedRoomId == roomId &&
             directChat.value.rooms.any { it.id == roomId && it.membership == DirectMembership.JOINED }
-    }, sendLocation = chat::sendLocation)
+    }, sendLocation = { room, location -> memberFeatures.value.chat && chat.sendLocation(room, location) })
     internal val chatLocationState = chatLocation.state
     private val announcements = ManagedAnnouncements(application, viewModelScope)
+    private val banners = InboxBanners(viewModelScope)
+    internal val inboxBanners = banners.state
+    internal fun visibleBanners(namespace: String, snapshot: InboxBanners.Snapshot?) =
+        snapshot?.forOwner(readyOwner(namespace)).orEmpty()
+
     internal val activeAnnouncement = announcements.notice
+    internal val openingFullScreenAnnouncement = announcements.openingFullScreen
+    private val mainAnnouncementWindow = MutableStateFlow(false)
     internal val groupRoster = chat.groupRoster
     internal val chatFiles = ChatFiles(application, viewModelScope, chat.state, mediaOffline)
     internal val chatVoice = ChatVoiceController(application, viewModelScope, canUseRoom = { owner, roomId ->
         readyOwner(owner.namespace) === owner && directChat.value.selectedRoomId == roomId &&
             directChat.value.rooms.any { it.id == roomId && it.membership == DirectMembership.JOINED }
-    }, sendVoice = { owner, roomId, clip -> chatFiles.sendVoice(owner.session, roomId, clip) })
+    }, sendVoice = { owner, roomId, clip ->
+        manualChatSend(roomId) { chatFiles.sendVoice(owner.session, roomId, clip) }
+    })
     private val social = MomentsController(
         viewModelScope, chat.state, ::refreshChangedProfile, presenceRoutes(getApplication<Application>()), application,
     )
@@ -399,6 +439,12 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     private val pushEnrollment = RinloPushEnrollment(application, systemNotices)
     private val mutableDeliveryCheck = MutableStateFlow<DeliveryCheck?>(null)
     internal val deliveryCheck = mutableDeliveryCheck.asStateFlow()
+    private val mutableDeliveryMode = MutableStateFlow<DeliveryMode?>(null)
+    internal val deliveryMode = mutableDeliveryMode.asStateFlow()
+    private val choosingDelivery = MutableStateFlow(false)
+    internal val selectingDelivery = choosingDelivery.asStateFlow()
+    private val unconfirmedProvider = MutableStateFlow(false)
+    internal val registrationFailed = unconfirmedProvider.asStateFlow()
     private var deliveryCheckJob: Job? = null
     private val mutableNoticePreferences = MutableStateFlow(systemNotices.read())
     internal val noticePreferences = mutableNoticePreferences.asStateFlow()
@@ -422,11 +468,11 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch {
                 previous.join()
                 if (deviceTrustOperation === previous && verifier.value === request &&
-                    readyOwner(owner.namespace) === owner) refreshDeviceTrust(owner)
+                    readyOwner(owner.namespace) === owner) refreshDeviceTrust(owner, BackupReadOrigin.RECHECK)
             }
         } else {
             previous?.cancel()
-            refreshDeviceTrust(owner)
+            refreshDeviceTrust(owner, BackupReadOrigin.RECHECK)
         }
     }
 
@@ -486,10 +532,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     private fun closeCalls() {
         callWatcher?.cancel()
         callWatcher = null
-        clearColdCall(getApplication<Application>())
-        val current = mutableCalls.value
-        mutableCalls.value = null
-        current?.close()
+        try {
+            clearColdCall(getApplication<Application>())
+        } finally {
+            val current = mutableCalls.value
+            mutableCalls.value = null
+            current?.close()
+        }
     }
 
     private fun startCalls(owner: LoginSessionOwner, wake: ForegroundMatrixWake) {
@@ -602,6 +651,25 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     internal val diagnosticRuns = DiagnosticRuns(application, viewModelScope)
 
     init {
+        // A minimized transfer can finish with no active home composition.
+        viewModelScope.launch {
+            verifier.collectLatest { request ->
+                if (request != null) request.state.collect { step ->
+                    if (step?.phase == HistoryVerificationPhase.FINISHED) refreshAfterVerification(request)
+                }
+            }
+        }
+        viewModelScope.launch {
+            combine(state, mainAnnouncementWindow, AnnouncementWindows.secondaryVisible, AnnouncementWindows.owner) {
+                login, main, secondary, host ->
+                login.ownerNamespace.takeIf { login.phase == LoginPhase.Ready &&
+                    (main || (secondary && host === this@LoginViewModel)) }
+            }.distinctUntilChanged().collect { namespace ->
+                val owner = namespace?.let(::readyOwner)
+                announcements.setForegroundOwner(owner)
+                banners.setForegroundOwner(owner)
+            }
+        }
         viewModelScope.launch {
             combine(state, administration.state) { login, admin ->
                 val namespace = login.ownerNamespace.takeIf { login.phase == LoginPhase.Ready }
@@ -642,82 +710,117 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             BackgroundDelivery.route.collect { route ->
+                if (route == DeliveryRoute.FCM) unconfirmedProvider.value = false
                 mutableDeliveryCheck.update { it.currentOn(route) }
             }
         }
+        // An additional sign-in is still using the original SDK lease until adoption.
+        // Keep its delivery jobs alive, including a provider refresh already in progress.
+        val receiving = state.map { notificationOwner() }.distinctUntilChanged()
         viewModelScope.launch {
-            combine(state.map { login -> login.ownerNamespace.takeIf { login.phase == LoginPhase.Ready } },
-                noticeFocus.map { it.foreground }) { namespace, foreground -> namespace.takeIf { foreground } }
-                .distinctUntilChanged().collectLatest { namespace ->
-                    val owner = namespace?.let(::readyOwner) ?: return@collectLatest
+            combine(receiving, noticeFocus.map { it.foreground }) { owner, foreground -> owner.takeIf { foreground } }
+                .distinctUntilChanged().collectLatest { owner ->
+                    if (owner == null) return@collectLatest
                     val identity = owner.identity ?: return@collectLatest
                     withContext(Dispatchers.IO) {
                         owner.ifReadyForPush(identity) {
-                            if (noticeFocus.value.foreground && readyOwner(namespace) === owner) {
-                                BackgroundDelivery.restoreContinuity(application, namespace, identity)
+                            if (noticeFocus.value.foreground && notificationOwner() === owner) {
+                                BackgroundDelivery.restoreContinuity(application, owner.namespace, identity)
                             }
                         }
                     }
                 }
         }
         viewModelScope.launch {
-            // Reopening a saved account can give the same namespace a new SDK lease.
-            // Distinguish those owners even when a fast switch conflates the loading state.
-            val pushOwner = state.map { login ->
-                login.ownerNamespace.takeIf { login.phase == LoginPhase.Ready }?.let(::readyOwner)
+            val choices = combine(noticePreferences, deliveryMode) { prefs, mode ->
+                PushSelection.from(prefs) to mode
             }.distinctUntilChanged()
-            val choices = noticePreferences.map { PushSelection.from(it) }.distinctUntilChanged()
             // Never cancel enrollment on backgrounding. An owner becoming ready or a token
             // rotating while hidden must still be processed. Resume also retries failed binds.
             val resume = noticeFocus.map { it.foreground }.distinctUntilChanged()
                 .filter { it }.onStart { emit(false) }
-            combine(pushOwner, choices, resume, RinloFirebaseTransport.tokenChanges) { owner, desired, _, _ ->
+            combine(receiving, choices, resume, RinloFirebaseTransport.tokenChanges) { owner, desired, _, _ ->
                 owner to desired
-            }.collectLatest { (owner, desired) ->
-                val namespace = owner?.namespace ?: return@collectLatest
-                if (readyOwner(namespace) !== owner) return@collectLatest
+            }.collectLatest { (owner, selection) ->
+                if (owner == null || notificationOwner() !== owner) return@collectLatest
+                val (desired, mode) = selection
+                if (mode != deliveryMode.value) return@collectLatest
                 if (desired.any) {
                     refreshPushRoute(
-                        current = { readyOwner(namespace) === owner && PushSelection.from(noticePreferences.value) == desired },
+                        current = { notificationOwner() === owner && deliveryMode.value == mode &&
+                            PushSelection.from(noticePreferences.value) == desired },
                         route = { BackgroundDelivery.route.value },
                     ) { deferred -> pushEnrollment.reconcile(owner, desired, deferFallback = deferred) }
                 } else pushEnrollment.reconcile(owner, desired)
-                if (desired.any && noticeFocus.value.foreground && RinloFirebaseTransport.allowsProvider(application) &&
+                if (mode.permitsFcm && desired.any && noticeFocus.value.foreground &&
+                    withContext(Dispatchers.IO) { RinloFirebaseTransport.allowsProvider(application) } &&
                     BackgroundDelivery.route.value == DeliveryRoute.PERIODIC
                 ) {
                     delay(30_000)
-                    if (readyOwner(namespace) === owner && BackgroundDelivery.route.value == DeliveryRoute.PERIODIC) {
+                    if (notificationOwner() === owner && BackgroundDelivery.route.value == DeliveryRoute.PERIODIC) {
                         pushEnrollment.reconcile(owner, desired)
                     }
                 }
             }
         }
         viewModelScope.launch {
-            val conversations = directChat.map { it.rooms }.distinctUntilChanged()
-            state.map { it.phase to it.ownerNamespace }.distinctUntilChanged().collectLatest { (phase, namespace) ->
-                if (phase != LoginPhase.Ready || namespace == null) {
+            val conversations = directChat.map { it.rooms to it.directory }.distinctUntilChanged()
+            state.map { login ->
+                // Preserve startup transitions even when there is no SDK yet. Once ready,
+                // restart only on a new SDK instance, including reopening the same account.
+                val owner = notificationOwner()
+                owner to if (owner == null) login.phase else LoginPhase.Ready
+            }.distinctUntilChanged().collectLatest { (owner, phase) ->
+                if (owner == null) {
                     // Keep a cold wake through startup until the SDK confirms its owner.
-                    if (state.value.phase !in setOf(LoginPhase.CheckingStorage, LoginPhase.Restoring, LoginPhase.StartingSync)) {
+                    if (state.value.phase == phase && phase !in setOf(
+                            LoginPhase.CheckingStorage, LoginPhase.Restoring, LoginPhase.StartingSync,
+                        )
+                    ) {
                         systemNotices.clear()
                     }
                     return@collectLatest
                 }
-                val owner = readyOwner(namespace) ?: return@collectLatest
+                if (notificationOwner() !== owner) return@collectLatest
+                val namespace = owner.namespace
                 val visibility = NoticeVisibility(namespace, noticeFocus, calls)
+                val incoming = IncomingRequestNotices()
                 val noticeInputs = combine(
                     social.activityNoticeCounts, social.chatNoticeCounts, noticePreferences, visibility.changes,
-                    conversations, ::projectSystemNotices,
-                ).distinctUntilChanged()
+                    conversations,
+                ) { counts, snapshot, options, focus, (rooms, directory) ->
+                    val input = projectSystemNotices(counts, snapshot.counts, options, focus, rooms, directory,
+                        snapshot.indexLoaded)
+                    // Derive invitations from the same directory and focus as readiness. An
+                    // independently collected empty list could retire a cold request first.
+                    val suppress = focus.viewingContacts(namespace) || !options.systemAllowed ||
+                        RinloNoticeKind.CONTACT !in options.enabled
+                    val invitations = incoming.update(input.rooms, suppress)
+                    if (suppress) input else input.copy(rooms = input.rooms.filterNot {
+                        it.membership == DirectMembership.INVITED && !it.muted
+                    } + invitations)
+                }.distinctUntilChanged()
                 val contacts = MutableStateFlow(ContactNoticeSet())
                 coroutineScope {
                     launch { collectContactNotices(owner, contacts, visibility) }
+                    launch {
+                        // Home keeps the original SDK alive. Its service cannot open another
+                        // encrypted store and the UI's slow reconciliation alone misses bursts.
+                        // The outer collector already tracks the notification owner. A sign-in
+                        // form for another account covers the UI without retiring that owner.
+                        // Keep the authenticated wait across Home, in-app browsing and brief overlays.
+                        // Pausing direct delivery or changing network/owner still cancels this exact wait.
+                        BackgroundDelivery.receiverRoute.collectLatest { route ->
+                            if (route != null && notificationOwner() === owner) listenForDirectHints(owner, route)
+                        }
+                    }
                     launch {
                         // A minimized Activity can still own the SDK while the opt-in foreground
                         // service waits for its lease. Keep the same directory cadence in that gap.
                         combine(noticeFocus, BackgroundDelivery.connected, noticePreferences) { focus, connected, options ->
                             focus.foreground || connected && options.systemAllowed && RinloNoticeKind.CONTACT in options.enabled
                         }.distinctUntilChanged().collectLatest { enabled ->
-                            if (enabled) while (readyOwner(namespace) === owner) {
+                            if (enabled) while (notificationOwner() === owner) {
                                 owner.session.tryRefreshAdminUpdates()
                                 if (!noticeFocus.value.foreground) refreshAppealsAfterWake(owner)
                                 delay(120_000L)
@@ -726,36 +829,38 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     launch {
                         val id = owner.identity?.userId ?: return@launch
-                        contactUpdates(namespace).map { latestAdminGrant(id, it) }.distinctUntilChanged().collect { granted ->
+                        contactUpdates(owner).map { latestAdminGrant(id, it) }.distinctUntilChanged().collect { granted ->
                             if (granted != null && readyOwner(namespace) === owner && noticeFocus.value.foreground &&
                                 granted != (administration.state.value.administratorId == id)
                             ) administration.revisitAccount(owner)
                         }
                     }
-                    val contactInput = combine(contacts, contactUpdates(namespace)) { status, updates -> status to updates }
+                    val contactInput = combine(contacts, contactUpdates(owner)) { status, updates -> status to updates }
                     combine(noticeInputs, social.activityNoticePreviews, contactInput, ::Triple)
                         .collectLatest delivery@{ (input, activity, joinedContacts) ->
                             val (contactResults, updates) = joinedContacts
-                            val current = visibility.authorization(input.focus) { readyOwner(namespace) === owner }
+                            val current = visibility.authorization(input.focus) { notificationOwner() === owner }
                             if (!current.runIfCurrent {}) return@delivery
                             val interactions = activity.filterKeys {
                                 input.preferences.systemAllowed && it in input.preferences.enabled && !input.viewingActivity
                             }
                             val previews = buildNoticePreviews(emptyList(), emptyMap(), null, interactions)
                             val viewingContacts = input.focus.viewingContacts(namespace)
-                            // Include suppressed rooms so the publisher can recognize the same
-                            // event on a later cold wake, even after this process is gone.
-                            val rooms = if (viewingContacts || !input.preferences.systemAllowed ||
-                                RinloNoticeKind.CONTACT !in input.preferences.enabled) input.rooms
-                            else input.rooms.filterNot { it.membership == DirectMembership.INVITED } + contactResults.invitations
-                            systemNotices.updateMatrix(
-                                namespace, rooms, input.unread,
+                            val published = systemNotices.updateMatrix(
+                                namespace, input.rooms, input.unread,
                                 contactResults.previews, contactResults.count, input.preferences, current,
                                 clearDecisions = viewingContacts,
                                 updates = updates,
                                 activeRoomId = input.activeRoomId,
                                 ownId = checkNotNull(owner.identity).userId,
+                                chatsReady = input.chatsReady,
                             )
+                            // A foreground owner can take over after the service committed its
+                            // sync cursor. Keep those exact IDs retryable until this publication.
+                            val handled = contactResults.handoffs
+                            if (published && handled.isNotEmpty() && owner.session.confirmContactDecisions(handled)) {
+                                contacts.update { it.copy(handoffs = it.handoffs - handled) }
+                            }
                             if (current.runIfCurrent {}) {
                                 systemNotices.update(
                                     input.counts, input.preferences, input.viewingActivity, previews, scope = namespace,
@@ -774,17 +879,12 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         coroutineScope {
             val namespace = owner.namespace
             launch {
-                val pending = IncomingRequestNotices()
-                combine(
-                    directChat.map { it.rooms }.distinctUntilChanged(),
-                    visibility.changes.map { it.viewingContacts(namespace) }.distinctUntilChanged(),
-                    noticePreferences.map { it.systemAllowed && RinloNoticeKind.CONTACT in it.enabled }.distinctUntilChanged(),
-                ) { rooms, _, enabled ->
-                    val visible = visibility.current.viewingContacts(namespace)
-                    pending.update(rooms, visible || !enabled) to visible
-                }.collect { (invitations, visible) ->
-                    if (readyOwner(namespace) !== owner) return@collect
-                    contacts.update { if (visible) ContactNoticeSet() else it.copy(invitations = invitations) }
+                visibility.changes.map { it.viewingContacts(namespace) }.distinctUntilChanged().collect { visible ->
+                    if (visible && notificationOwner() === owner) {
+                        val handled = contacts.value.handoffs
+                        contacts.value = ContactNoticeSet()
+                        if (handled.isNotEmpty()) owner.session.confirmContactDecisions(handled)
+                    }
                 }
             }
             noticePreferences.map { it.systemAllowed && RinloNoticeKind.CONTACT in it.enabled }
@@ -797,13 +897,18 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     owner.session.observeContactInvitationDecisions().catch { failure ->
                         if (failure is CancellationException) throw failure
                     }.collect { decision ->
-                        if (readyOwner(namespace) !== owner) return@collect
+                        if (notificationOwner() !== owner) return@collect
                         val preview = decision.contactPreview()
-                        if (readyOwner(namespace) === owner && !visibility.current.viewingContacts(namespace)) {
+                        if (notificationOwner() !== owner) return@collect
+                        val handoff = owner.session.pendingContactDecision(decision.eventId)
+                        if (visibility.current.viewingContacts(namespace)) {
+                            if (handoff) owner.session.confirmContactDecisions(setOf(decision.eventId))
+                        } else {
                             contacts.update {
                                 val nextCount = if (it.count == Int.MAX_VALUE) it.count else it.count + 1
-                                it.copy(count = nextCount, previews = (listOf(preview) +
-                                    it.previews).take(NoticePreviewLimit))
+                                it.copy(count = nextCount,
+                                    previews = (listOf(preview) + it.previews).take(NoticePreviewLimit),
+                                    handoffs = if (handoff) it.handoffs + decision.eventId else it.handoffs)
                             }
                         }
                     }
@@ -884,7 +989,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             send = { roomId, id ->
                 val card = candidates[id]
                 room == roomId && card != null && current() && (administrator || id in contacts()) &&
-                    chat.sendContactCard(room, card)
+                    manualChatSend(room) { chat.sendContactCard(room, card) }
             },
         )
     }
@@ -898,15 +1003,45 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     @OptIn(ExperimentalCoroutinesApi::class)
     internal fun searchChatHistory(
         namespace: String, roomId: String, query: ChatHistoryQuery, after: String?,
+        inbox: Boolean = false,
     ): Flow<ChatHistorySearchPage> {
         val empty = flowOf(ChatHistorySearchPage(emptyList(), complete = true))
         val owner = readyOwner(namespace) ?: return empty
-        return combine(state, directChat) { login, conversation ->
-            login.phase == LoginPhase.Ready && login.ownerNamespace == namespace &&
-                activeOwner === owner && conversation.selectedRoomId == roomId
-        }.distinctUntilChanged().flatMapLatest { current ->
-            if (current) owner.session.searchDirectHistory(roomId, query, after) { messageWebPage(it) != null } else empty
+        return combine(state, directChat, memberFeatures) { login, conversation, features ->
+            if (login.phase == LoginPhase.Ready && login.ownerNamespace == namespace &&
+                activeOwner === owner && features.chat && (inbox || conversation.selectedRoomId == roomId)
+            ) conversation.rooms.firstOrNull { it.id == roomId }?.membership else null
+        }.distinctUntilChanged().flatMapLatest { membership ->
+            when (membership) {
+                DirectMembership.JOINED -> owner.session.searchDirectHistory(roomId, query, after, inbox) { messageWebPage(it) != null }
+                DirectMembership.ARCHIVED -> if (inbox && !query.includeOlder)
+                    owner.session.searchArchivedInbox(roomId, query, after) else empty
+                else -> empty
+            }
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal fun groupHistory(namespace: String, roomId: String): Flow<io.github.kangqiovo.rinlo.chat.GroupHistoryState> {
+        val empty = flowOf(io.github.kangqiovo.rinlo.chat.GroupHistoryState(canLoadOlder = false))
+        val owner = readyOwner(namespace) ?: return empty
+        return combine(state, directChat, memberFeatures) { login, conversation, features ->
+            features.chat && login.phase == LoginPhase.Ready && login.ownerNamespace == namespace &&
+                activeOwner === owner && conversation.selectedRoomId == roomId && conversation.rooms.any {
+                    it.id == roomId && it.group != null && it.membership == DirectMembership.JOINED
+                }
+        }.distinctUntilChanged().flatMapLatest { allowed -> if (allowed) owner.session.observeGroupHistory(roomId) else empty }
+    }
+
+    internal fun inboxRedactions(namespace: String): Flow<Pair<String, String>> =
+        readyOwner(namespace)?.session?.observeInboxRedactions() ?: kotlinx.coroutines.flow.emptyFlow()
+
+    internal fun loadGroupHistory(namespace: String, roomId: String) {
+        val owner = readyOwner(namespace) ?: return
+        val conversation = directChat.value
+        if (memberFeatures.value.chat && conversation.selectedRoomId == roomId && conversation.rooms.any {
+                it.id == roomId && it.group != null && it.membership == DirectMembership.JOINED
+            }) owner.session.requestGroupHistory(roomId)
     }
 
     /** Search never downloads an attachment. The SDK revalidates the encrypted event and its audience. */
@@ -945,8 +1080,10 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         namespace: String, roomId: String, code: String, replyTo: String?, animated: Boolean,
     ): Boolean {
         val owner = readyOwner(namespace) ?: return false
-        return chatFiles.sendNotoEmoji(owner.session, roomId, code, replyTo, animated) {
-            readyOwner(namespace) === owner && memberFeatures.value.chat && autoReply.value.roomId != roomId
+        return manualChatSend(roomId) {
+            chatFiles.sendNotoEmoji(owner.session, roomId, code, replyTo, animated) {
+                readyOwner(namespace) === owner && memberFeatures.value.chat
+            }
         }
     }
 
@@ -955,10 +1092,14 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun sendComposerMessage(
         roomId: String, text: String, replyTo: String?, originalQuality: Boolean, aiGenerated: Boolean,
-    ): Boolean =
-        if (!memberFeatures.value.chat) false
-        else if (chatFiles.hasDraft(roomId)) chatFiles.sendDraft(roomId, text, replyTo, originalQuality, aiGenerated)
-        else chat.sendMessage(roomId, text, replyTo, originalQuality, aiGenerated)
+    ): Boolean {
+        if (!memberFeatures.value.chat) return false
+        if (chatFiles.hasDraft(roomId)) return chatFiles.sendDraft(roomId, text, replyTo, originalQuality, aiGenerated)
+        return chat.sendMessage(roomId, text, replyTo, originalQuality, aiGenerated)
+    }
+
+    private suspend fun manualChatSend(roomId: String, send: suspend () -> Boolean): Boolean =
+        memberFeatures.value.chat && sendManualReply(roomId, { AutoReplySession.request }, send)
 
     internal suspend fun reportMessage(namespace: String, roomId: String, eventId: String, category: ReportCategory) =
         if (readyOwner(namespace) != null) chat.reportMessage(roomId, eventId, category) else ReportOutcome.UNAVAILABLE
@@ -1054,7 +1195,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         pendingPhotoCrop.value = null
-        completeMomentsPick(destination.pick.token, request.photos, crops = regions)
+        completeMomentsPick(destination.pick.token, request.photos, crops = regions, liveCover = destination.liveCover)
     }
 
     internal fun openChatCamera(namespace: String, roomId: String): Boolean =
@@ -1136,9 +1277,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         val namespace = mutableState.value.ownerNamespace ?: return
         readyOwner(namespace)?.let { social.markUserInteraction(it.session) }
     }
-    internal fun watchAnnouncements(namespace: String?, foreground: Boolean) {
-        announcements.setForegroundOwner(namespace?.takeIf { foreground }?.let(::readyOwner))
-    }
+    internal fun watchAnnouncements(foreground: Boolean) { mainAnnouncementWindow.value = foreground }
+    internal fun cancelOpeningAnnouncement() = announcements.cancelOpening()
+
+    internal fun ownsAnnouncement(namespace: String, notice: AnnouncementNotice): Boolean =
+        readyOwner(namespace)?.let { announcements.isCurrent(it, notice) } == true
+
+    internal fun openAnnouncement(token: String) = announcements.open(token)
 
     internal fun dismissAnnouncement(namespace: String, announcement: io.github.kangqiovo.rinlo.session.ManagedAnnouncement) {
         readyOwner(namespace)?.let { announcements.dismiss(it, announcement) }
@@ -1173,7 +1318,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             if (!preferences.systemAllowed || RinloNoticeKind.CONTACT !in preferences.enabled) {
                 AdminAppealNotices.clear(getApplication<Application>())
             }
-            mutableDeliveryCheck.value = null
+            // Only a different subscription restarts reconciliation. A change within
+            // the same subscription (e.g. likes vs comments) must finish its check.
+            if (PushSelection.from(mutableNoticePreferences.value) != PushSelection.from(preferences)) {
+                deliveryCheckJob?.cancel()
+                deliveryCheckJob = null
+                mutableDeliveryCheck.value = null
+            }
             if (!PushSelection.from(preferences).matrix) {
                 BackgroundDelivery.setConnected(getApplication<Application>(), false)
             }
@@ -1181,15 +1332,67 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         mutableNoticePreferences.value = preferences
     }
 
+    internal fun pauseDelivery(namespace: String, failed: () -> Unit) {
+        val owner = readyOwner(namespace) ?: return
+        if (!choosingDelivery.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                val paused = withContext(Dispatchers.IO) {
+                    readyOwner(namespace) === owner && BackgroundDelivery.pause(getApplication(), owner)
+                }
+                if (!paused && readyOwner(namespace) === owner) failed()
+            } finally {
+                choosingDelivery.value = false
+            }
+        }
+    }
+
+    internal fun chooseDelivery(namespace: String, mode: DeliveryMode, failed: () -> Unit) {
+        val owner = readyOwner(namespace) ?: return
+        if (!noticeFocus.value.foreground || deliveryCheckJob?.isActive == true ||
+            !choosingDelivery.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                refreshNoticePermission()
+                val previousFallback = deliveryMode.value.fellBackFromProvider(BackgroundDelivery.route.value)
+                val (saved, failedRegistration) = withContext(Dispatchers.IO) {
+                    val app = getApplication<Application>()
+                    val unconfirmed = previousFallback && RinloFirebaseTransport.available(app)
+                    val switched = noticeFocus.value.foreground && readyOwner(namespace) === owner &&
+                        BackgroundDelivery.choose(app, owner, mode)
+                    switched to unconfirmed
+                }
+                if (activeOwner !== owner) return@launch
+                if (saved) {
+                    unconfirmedProvider.value = mode != DeliveryMode.FCM &&
+                        (unconfirmedProvider.value || failedRegistration || deliveryCheck.value == DeliveryCheck.UNCONFIRMED)
+                    mutableDeliveryCheck.value = null
+                    mutableDeliveryMode.value = mode
+                } else if (readyOwner(namespace) === owner) failed()
+            } finally {
+                choosingDelivery.value = false
+            }
+        }
+    }
+
     internal fun checkDelivery(namespace: String) {
         val owner = readyOwner(namespace) ?: return
-        if (!noticeFocus.value.foreground || deliveryCheckJob?.isActive == true) return
+        if (!noticeFocus.value.foreground || deliveryCheckJob?.isActive == true || choosingDelivery.value) return
         refreshNoticePermission()
         mutableDeliveryCheck.value = DeliveryCheck.CHECKING
         deliveryCheckJob = viewModelScope.launch {
-            val result = pushEnrollment.verify(owner)
-            if (readyOwner(namespace) === owner && mutableDeliveryCheck.value == DeliveryCheck.CHECKING) {
-                mutableDeliveryCheck.value = result.currentOn(BackgroundDelivery.route.value)
+            try {
+                val result = pushEnrollment.verify(owner)
+                if (activeOwner === owner && coroutineContext[Job]?.isActive == true &&
+                    mutableDeliveryCheck.value == DeliveryCheck.CHECKING) {
+                    mutableDeliveryCheck.value = result.currentOn(BackgroundDelivery.route.value)
+                }
+            } finally {
+                // Adding another login can hide the original screen while its owner remains active.
+                // Never strand its radios in CHECKING or change a later owner's result.
+                if (activeOwner === owner && deliveryCheckJob === coroutineContext[Job]) {
+                    mutableDeliveryCheck.compareAndSet(DeliveryCheck.CHECKING, null)
+                }
             }
         }
     }
@@ -1200,12 +1403,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         return social.resolveActivityNotice(owner.session, namespace, target)?.takeIf { readyOwner(namespace) === owner }
     }
     internal fun momentsAction(action: MomentsAction, pick: (MomentsPickerTarget, Int) -> Unit = { _, _ -> }) {
+        // A departing screen can still deliver an input callback while its account is being saved.
+        val owner = mutableState.value.ownerNamespace?.let(::readyOwner) ?: return
         if (!memberFeatures.value.permits(action)) return
         if (action !is MomentsAction.ModerateDeletePost) {
             social.action(action, pick)
             return
         }
-        val owner = mutableState.value.ownerNamespace?.let(::readyOwner) ?: return
         val identity = owner.identity ?: return
         if (administration.state.value.administratorId != identity.userId) return
         social.action(action, pick) { postId ->
@@ -1247,10 +1451,10 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 if (social.currentMediaPick(owner.session, token) != pick) return@launch
                 if (item == null || item.kind == io.github.kangqiovo.rinlo.ui.MomentsMediaKind.VIDEO) {
                     completeMomentsPick(token, emptyList(), launchFailed = true)
-                } else if (item.motion) {
-                    completeMomentsPick(token, listOf(Uri.parse(item.uri)), liveCover = item)
                 } else if (pendingPhotoCrop.value == null) {
-                    pendingPhotoCrop.value = PickedPhotoCrop(owner, PickedPhotoDestination.Moments(pick), selection.distinct())
+                    // A matching MOV belongs to the still. Preview and confirm the pair only once.
+                    val destination = PickedPhotoDestination.Moments(pick, liveCover = item.takeIf { it.motion })
+                    pendingPhotoCrop.value = PickedPhotoCrop(owner, destination, listOf(Uri.parse(item.uri)))
                 } else completeMomentsPick(token, emptyList())
             }
         } else completeMomentsPick(token, selection)
@@ -1332,6 +1536,14 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         val owner = readyOwner(namespace) ?: return false
         return social.downloadPreview(owner.session, media, destination)
     }
+    internal fun ownsMomentExport(owner: LoginSessionOwner, route: MomentsRoute.Photo): Boolean =
+        readyOwner(owner.namespace) === owner && social.ownsExportPreview(owner.session, route)
+
+    internal suspend fun downloadMomentExport(owner: LoginSessionOwner, route: MomentsRoute.Photo, destination: java.io.File) {
+        check(ownsMomentExport(owner, route))
+        social.downloadExport(owner.session, route, destination)
+    }
+
     internal suspend fun prepareMomentsExternalShare(namespace: String, route: MomentsRoute.Photo): android.content.Intent? {
         val owner = readyOwner(namespace) ?: return null
         return chatFiles.prepareMomentsExternalShare(
@@ -1416,19 +1628,20 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             ai.automaticStatus(room, null)
+            suspend fun sendReply(message: AutoReplyMessage, gif: ByteArray?, current: () -> Boolean): Boolean =
+                allowed() && owner.session.sendAutoReplyTo(
+                    room, modelRoom.peerId, message.sourceEventId, message.text, gif, message.sourceEventIds, current,
+                )
             val reactions = AutoReplyReactions(
                 permitted = { allowed() && ai.allowsAutomaticReactions() },
-                send = { body, gif, current ->
-                    allowed() && owner.session.sendAutoReply(room, modelRoom.peerId, body, gif, current)
-                },
+                send = ::sendReply,
             )
             val started = try {
                 AutoReplySession.start(
                     context, room, owner.session.autoReplyMessages(room, modelRoom.peerId), allowed,
+                    sourcesCurrent = { ids -> allowed() && owner.session.validAutoReplySources(room, modelRoom.peerId, ids) },
                     generate = { incoming -> ai.automaticDraft(room, incoming)?.let(reactions::prepare) },
-                    send = { reply, isCurrent ->
-                        allowed() && owner.session.sendAutoReply(room, modelRoom.peerId, reply, isCurrent)
-                    },
+                    send = { reply, isCurrent -> sendReply(reply, null, isCurrent) },
                     report = { issue -> if (readyOwner(namespace) === owner) ai.automaticStatus(room, issue) },
                 )
             } catch (_: RuntimeException) {
@@ -1447,6 +1660,14 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     }
     internal fun setChatTimelineViewport(namespace: String, roomId: String, followsLatest: Boolean) {
         if (readyOwner(namespace) != null) chat.setTimelineViewport(roomId, followsLatest)
+    }
+    internal fun encryptedPreviewReporter(namespace: String): ((Any, Set<String>) -> Unit)? {
+        val owner = readyOwner(namespace) ?: return null
+        return { source, rooms ->
+            if (rooms.isEmpty() || readyOwner(namespace) === owner && memberFeatures.value.chat) {
+                chat.setVisiblePreviews(owner.session, source, rooms)
+            }
+        }
     }
     internal fun setChatTimelineConnection(namespace: String, roomId: String, online: Boolean?) {
         if (readyOwner(namespace) != null) chat.setTimelineConnection(roomId, online)
@@ -1492,7 +1713,51 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun dismissChatError() = chat.dismissError()
 
+    internal fun dismissDraftIssue() {
+        mutableState.update {
+            when (it.issue) {
+                LoginHostIssue.DraftSaveFailed, LoginHostIssue.Publishing -> it.copy(issue = null)
+                else -> it
+            }
+        }
+    }
+
+    private class DraftPending(val consumedChallenge: Boolean) : Exception()
+
+    /** Only voluntary departures can wait for a draft. Invalidation and teardown must always
+     * release the old account. Run before any rollback handler that can call closeOwner(). */
+    private suspend fun requireSavedDrafts(consumedChallenge: Boolean = false) {
+        if (activeOwner == null) return
+        val saved = try {
+            social.flushDraftsBeforeSwitch()
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            false
+        }
+        if (!saved) throw DraftPending(consumedChallenge)
+    }
+
+    /** On Main after any prepared device has been discarded. A completed remote registration
+     * goes through adoptAdditionalAccount's existing sign-in-required path instead. */
+    private fun resumeAfterDraftFailure(failure: DraftPending) {
+        if (failure.consumedChallenge) {
+            clearTrustedLogin()
+            clearChallengePassword()
+        }
+        val returning = mutableState.value.blockedByDraft(moments.value, failure.consumedChallenge)
+        mutableState.value = returning
+        // Submission suspended these clocks. Resume the original deadlines on a local veto.
+        if (returning.entry == LoginEntry.Registration) refreshSignupEmailClock()
+        if (returning.secondFactor != null) startChallengePasswordTimeout()
+    }
+
     internal fun beginAccountAddition() = beginAccountAddition(null)
+
+    private fun clearLoginCredentials() {
+        clearTrustedLogin()
+        clearChallengePassword()
+        clearSignupEmail()
+    }
 
     private fun beginAccountAddition(expired: SavedRinloAccount?) {
         val current = mutableState.value
@@ -1502,9 +1767,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         if (expired == null && savedAccounts.value.size >= MAX_RINLO_ACCOUNTS_PER_DEVICE) return
         if (expired != null && (!expired.requiresSignIn || expired !in savedAccounts.value)) return
         AutoReplySession.stop(getApplication<Application>())
-        clearTrustedLogin()
-        clearChallengePassword()
-        clearSignupEmail()
+        clearLoginCredentials()
         accountAddition = AccountAddition(current, expired)
         mutableState.value = LoginUiState(
             phase = LoginPhase.SignIn,
@@ -1513,14 +1776,14 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             ownerNamespace = current.ownerNamespace,
             addingAccount = true,
         )
+        // The sign-in form covers the previous conversation and both notification inboxes.
+        noticeFocus.update { NoticeFocus(foreground = it.foreground) }
     }
 
     internal fun cancelAccountAddition() {
         val addition = accountAddition ?: return
         if (running || cleared) return
-        clearTrustedLogin()
-        clearChallengePassword()
-        clearSignupEmail()
+        clearLoginCredentials()
         accountAddition = null
         if (addition.original.phase == LoginPhase.SignIn ||
             activeOwner?.let { it.namespace == addition.original.ownerNamespace && it.identity?.userId == addition.original.userId } == true
@@ -1552,6 +1815,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         }
         AutoReplySession.stop(getApplication<Application>())
         launchOperation(LoginPhase.SwitchingAccount) {
+            requireSavedDrafts()
             val checkpoint = metadata.readAccount()
             if (original.phase == LoginPhase.Ready) {
                 require(checkpoint?.namespace == original.ownerNamespace)
@@ -1932,18 +2196,22 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         clearTrustedLogin()
-        if (replacementPassword.isNotEmpty()) clearChallengePassword()
-        challengePassword.replace(secret)
+        val replacing = replacementPassword.isNotEmpty()
+        if (replacing) clearChallengePassword()
         // The request has its own bounded network timeout. Keep the original
         // deadline for fallback if it fails, even after multiple attempts.
         challengeTimeout?.cancel()
         mutableState.value = current.copy(
-            trustedSecondFactor = TrustedSecondFactor.Requesting, secondFactor = LoginSecondFactor.Code, loginError = null, restrictionReason = null,
+            trustedSecondFactor = TrustedSecondFactor.Requesting,
+            secondFactor = if (replacing) LoginSecondFactor.PasswordAndCode else LoginSecondFactor.Code,
+            loginError = null, restrictionReason = null,
         )
         trustedLoginJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val request = try {
-                beginTrustedDeviceLogin(identifier, secret,
-                    reauthenticationAccount = current.reauthenticationAccount, context = getApplication<Application>())
+                challengePassword.requestApproval(secret, replacing) { submitted ->
+                    beginTrustedDeviceLogin(identifier, submitted,
+                        reauthenticationAccount = current.reauthenticationAccount, context = getApplication<Application>())
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -1964,13 +2232,11 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 mutableState.update { it.copy(trustedSecondFactor = TrustedSecondFactor.Unavailable) }
                 startChallengePasswordTimeout()
                 return@launch
-            } finally {
-                secret.fill('\u0000')
             }
             ensureActive()
             trustedLoginRequest = request
             challengeDeadline = null
-            mutableState.update { it.copy(trustedSecondFactor = TrustedSecondFactor.Waiting) }
+            mutableState.update { it.copy(trustedSecondFactor = TrustedSecondFactor.Waiting, secondFactor = LoginSecondFactor.Code) }
             observeTrustedLogin(request)
         }
     }
@@ -2195,6 +2461,8 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     .also { submittedRegistrationTicket = it }
             val addition = accountAddition
             if (addition != null) {
+                // Do not consume an email ticket, login approval or create a device on a full disk.
+                requireSavedDrafts()
                 val checkpoint = metadata.readAccount()
                 if (addition.original.phase == LoginPhase.Ready) {
                     require(checkpoint?.namespace == addition.original.ownerNamespace)
@@ -2294,6 +2562,8 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 } else selectSavedAccount(checkpoint, saved)
                 return
             }
+            // An upload can finish and queue a new write while the remote login is in flight.
+            requireSavedDrafts(consumedChallenge = true)
             val namespace = registrationNamespace ?: metadata.newAccountNamespace(saved)
             if (!closeOwner()) throw LoginHostFailure(HostFailureReason.STORAGE_PRESERVED)
             val owner = LoginSessionOwner.acquire(getApplication<Application>(), RINLO_SERVER_URL, namespace)
@@ -2335,6 +2605,9 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
     fun retry() {
         if (running || cleared) return
+        // A stale retry from the loading screen must never close a live account or its add form.
+        if (mutableState.value.phase !in setOf(LoginPhase.CheckingStorage, LoginPhase.StorageFailed,
+                LoginPhase.RestoreFailed, LoginPhase.SyncFailed)) return
         if (mutableState.value.phase == LoginPhase.SyncFailed && activeOwner != null) {
             launchOperation(LoginPhase.StartingSync) { startSync(checkNotNull(activeOwner)) }
             return
@@ -2371,7 +2644,14 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         val owner = LoginSessionOwner.acquire(getApplication<Application>(), RINLO_SERVER_URL, namespace)
             .also { activeOwner = it }
         if (metadata.readAccount() != stored) throw LoginHostFailure(HostFailureReason.STORAGE_PRESERVED)
-        val identity = owner.session.resume()
+        val identity = try {
+            owner.session.resume()
+        } catch (failure: MatrixSessionFailure) {
+            if (failure.reason == SessionFailureReason.SESSION_INVALIDATED && stored != null) {
+                BackgroundDelivery.invalidatedOnRestore(getApplication<Application>(), owner, stored)
+            }
+            throw failure
+        }
         // SDK origin validation must succeed before an orphan repository gains host metadata.
         owner.rememberIdentity(identity)
         metadata.rememberVerifiedAccount(stored, RINLO_SERVER_URL, namespace, identity)
@@ -2394,17 +2674,110 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         startSync(owner, syncStarted)
     }
 
+    private suspend fun listenForDirectHints(owner: LoginSessionOwner, route: BackgroundDelivery.ReceiverRoute) {
+        val identity = owner.identity ?: return
+        val account = withContext(Dispatchers.IO) {
+            BackgroundDelivery.activeReceiver(getApplication<Application>(), route.generation)
+        } ?: return
+        if (account.namespace != owner.namespace || account.identity != identity) return
+        val auth = WakeAuthorization { publish ->
+            var current = false
+            owner.ifReadyForPush(identity) {
+                if (BackgroundDelivery.receiverRoute.value == route && notificationOwner() === owner) {
+                    current = true
+                    publish()
+                }
+            }
+            current
+        }
+        coroutineScope {
+            val content = Channel<Unit>(Channel.CONFLATED)
+            val reminderChanges = Channel<Unit>(Channel.CONFLATED)
+            val contentJob = launch(Dispatchers.Main.immediate) {
+                for (ignored in content) {
+                    if (!auth.runIfCurrent {}) break
+                    announcements.refresh(owner)
+                    banners.refresh(owner)
+                    delay(1_000L)
+                }
+            }
+            val interaction = Channel<Unit>(Channel.CONFLATED)
+            val directory = Channel<Unit>(Channel.CONFLATED)
+            val accessHints = Channel<Long>(Channel.CONFLATED)
+            val reviewHints = Channel<Unit>(Channel.CONFLATED)
+            val reviews = launch {
+                GroupReviewNotices.listen(getApplication<Application>(), owner.session, owner.namespace, auth, reviewHints)
+            }
+            val reminders = launch(Dispatchers.IO) {
+                // The foreground announcement window already refreshes and reconciles this schedule.
+                noticeFocus.map { it.foreground }.distinctUntilChanged().collectLatest { foreground ->
+                    if (!foreground) AnnouncementReminders.listenDirect(auth, waitForWake = { timeout ->
+                        withTimeoutOrNull(timeout) { reminderChanges.receive() }
+                    }) {
+                        AnnouncementReminders.refresh(getApplication<Application>(), owner.session, owner.namespace, identity, auth)
+                    }
+                }
+            }
+            val accessJob = launch {
+                RinloDirectPush.receiveAccessHints(accessHints, auth) { stamp ->
+                    restrictions.refreshAfterHint(owner, stamp, auth)
+                }
+            }
+            val activityJob = launch {
+                for (ignored in interaction) {
+                    if (!auth.runIfCurrent {}) break
+                    if (!systemNotices.allowsWake(WakeKind.Moments)) continue
+                    if (!social.refreshActivityForWake(owner.session, auth)) {
+                        delay(1_500L)
+                        if (auth.runIfCurrent {} && systemNotices.allowsWake(WakeKind.Moments)) {
+                            social.refreshActivityForWake(owner.session, auth)
+                        }
+                    }
+                }
+            }
+            val directoryJob = launch {
+                for (ignored in directory) {
+                    if (!auth.runIfCurrent {}) break
+                    owner.session.tryRefreshAdminUpdates()
+                    refreshAppealsAfterWake(owner)
+                    delay(15_000L)
+                }
+            }
+            try {
+                RinloDirectPush.receive(auth, owner.session::waitForRinloPush, signal = { hint ->
+                    if (hint.matrix) {
+                        accessHints.trySend(SystemClock.elapsedRealtimeNanos())
+                        reviewHints.trySend(Unit)
+                        directory.trySend(Unit)
+                    }
+                    if (hint.contentChanged) {
+                        content.trySend(Unit)
+                        if (!noticeFocus.value.foreground) reminderChanges.trySend(Unit)
+                    }
+                    if (hint.moments) interaction.trySend(Unit)
+                })
+            } finally {
+                contentJob.cancel()
+                activityJob.cancel()
+                accessJob.cancel()
+                reviews.cancel()
+                reminders.cancel()
+                directoryJob.cancel()
+            }
+        }
+    }
+
     private suspend fun refreshAppealsAfterWake(owner: LoginSessionOwner) {
         val identity = owner.identity ?: return
-        if (readyOwner(owner.namespace) !== owner) return
+        if (notificationOwner() !== owner) return
         if (noticeFocus.value.foreground) {
-            administration.refreshAppealCount(owner)
+            if (readyOwner(owner.namespace) === owner) administration.refreshAppealCount(owner)
             return
         }
         val auth = WakeAuthorization { publish ->
             var current = false
             owner.ifReadyForPush(identity) {
-                if (!noticeFocus.value.foreground && readyOwner(owner.namespace) === owner) {
+                if (!noticeFocus.value.foreground && notificationOwner() === owner) {
                     current = true
                     publish()
                 }
@@ -2418,24 +2791,32 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         mutableState.update { it.copy(phase = LoginPhase.StartingSync) }
         try {
             if (!syncStarted) owner.session.startSync()
+            val savedMode = withContext(Dispatchers.IO) {
+                DeliveryModePreference(getApplication<Application>(), owner.namespace, checkNotNull(owner.identity)).mode
+            }
             withContext(Dispatchers.Main.immediate) {
                 homeStartup = HomeStartup()
-                chat.attach(owner.session)
+                chat.attach(owner.session, combine(noticeFocus, memberFeatures, state) { focus, features, login ->
+                    focus.foreground && features.chat && login.phase == LoginPhase.Ready &&
+                        login.ownerNamespace == owner.namespace && login.registeredAccount == null
+                }.distinctUntilChanged())
                 chatFiles.attach(owner.session, noticePreferences)
-                social.attach(owner.session, mutableState.value.userId)
+                social.attach(owner.session, mutableState.value.userId, owner.namespace)
                 ai.attach(mutableState.value.userId)
                 val wake = ForegroundMatrixWake()
                 var roleLookup: Job? = null
                 var roleRefreshPending = false
-                owner.ready(awaitMatrix = {
+                owner.ready(announcements = { authority ->
+                    AnnouncementReminders.refresh(getApplication(), owner.session, owner.namespace, checkNotNull(owner.identity), authority)
+                }, awaitMatrix = {
                     withContext(Dispatchers.Main.immediate) {
                         val calls = mutableCalls.value
-                        if (calls == null || readyOwner(owner.namespace) !== owner) false
+                        if (calls == null || notificationOwner() !== owner) false
                         else {
                             // A site role change can wake a live owner without a Matrix timeline event.
                             roleRefreshPending = true
                             if (roleLookup?.isActive != true) roleLookup = viewModelScope.launch {
-                                while (roleRefreshPending && readyOwner(owner.namespace) === owner) {
+                                while (roleRefreshPending && notificationOwner() === owner) {
                                     roleRefreshPending = false
                                     restrictions.refresh(owner)
                                     owner.session.tryRefreshAdminUpdates()
@@ -2448,14 +2829,15 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }) { authority ->
                     withContext(Dispatchers.Main.immediate) {
-                        if (readyOwner(owner.namespace) !== owner) false
+                        if (notificationOwner() !== owner) false
                         else social.refreshActivityForWake(owner.session, authority)
                     }
                 }
                 // Publish a fresh delivery state before the next account's UI can observe the
                 // preceding account's FCM badge or its missing-provider warning.
                 owner.ifReadyForPush(checkNotNull(owner.identity)) {
-                    BackgroundDelivery.route.value = DeliveryRoute.CHECKING
+                    mutableDeliveryMode.value = savedMode
+                    BackgroundDelivery.schedule.reset()
                 }
                 mutableState.value = mutableState.value.copy(
                     phase = LoginPhase.Ready,
@@ -2488,9 +2870,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (status == CurrentDeviceTrust.RECOVERY_REQUIRED && previous.needsRecoveryRead &&
                         current() && deviceTrustOperation?.isActive != true) {
-                        val checked = readBackupState(::current, { status }, owner.session::backupUsesPhrase)
-                        if (checked != null && current() && deviceTrustOperation?.isActive != true)
-                            mutableDeviceTrust.compareAndSet(previous, checked)
+                        refreshDeviceTrust(owner, BackupReadOrigin.RECOVERY_REQUIRED)
                     }
                     if (mutableDeviceTrust.value.status == CurrentDeviceTrust.VERIFIED) CurrentDeviceTrust.VERIFIED else status
                 }, ::current)
@@ -2513,8 +2893,10 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             owner.session.awaitSessionInvalidation()
             operation?.join()
             if (activeOwner !== owner || cleared) return@launch
-            val previous = mutableState.value
-            mutableState.value = previous.copy(reauthenticating = true)
+            // An expired original session can interrupt another account's device
+            // approval or registration. Stop that work before retirement can suspend.
+            clearLoginCredentials()
+            mutableState.update { it.withoutLoginChallenge().copy(reauthenticating = true, signupEmail = SignupEmailForm()) }
             launchOperation(LoginPhase.CheckingStorage) {
                 retireOwner(owner, userSignedOut = false)
             }
@@ -2586,27 +2968,45 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         val owner = activeOwner ?: return
         val current = mutableState.value
         if (running || cleared || current.phase != LoginPhase.Ready || current.ownerNamespace != owner.namespace) return
-        owner.beginRetirement()
         mutableState.value = current.copy(signOutFailed = false)
         AutoReplySession.stop(getApplication<Application>())
         launchOperation(LoginPhase.SigningOut) {
-            pushEnrollment.beforeExplicitSignOut(owner)
-            withContext(Dispatchers.Main.immediate) { social.releasePresence(owner.session) }
+            requireSavedDrafts()
+            owner.beginRetirement()
             try {
-                owner.session.signOutCurrentDevice()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                if ((failure as? MatrixSessionFailure)?.reason != SessionFailureReason.SESSION_INVALIDATED) {
-                    owner.cancelRetirement()
+                pushEnrollment.beforeExplicitSignOut(owner)
+                withContext(Dispatchers.Main.immediate) { social.releasePresence(owner.session) }
+                if (!logoutCompleted(owner)) {
                     withContext(Dispatchers.Main.immediate) {
+                        check(!cleared && activeOwner === owner && owner.identity?.userId == current.userId)
+                        owner.cancelRetirement()
                         social.attachPresence(owner.session, current.userId)
                         mutableState.update { it.copy(phase = LoginPhase.Ready, signOutFailed = true) }
+                        // The same owner can span both state emissions. Explicitly recheck the
+                        // current choices and obtain a fresh receipt even if the flow conflated them.
+                        check(notificationOwner() === owner)
+                        RinloFirebaseTransport.signalTokenChanged()
                     }
                     return@launchOperation
                 }
+            } catch (interrupted: Throwable) {
+                // Cancellation or a lost owner must not leave a service authorized to take over.
+                pushEnrollment.clearLocal(owner)
+                throw interrupted
             }
             retireOwner(owner, userSignedOut = true)
+        }
+    }
+
+    private suspend fun logoutCompleted(owner: LoginSessionOwner): Boolean = try {
+        owner.session.signOutCurrentDevice()
+        true
+    } catch (failure: MatrixSessionFailure) {
+        when (failure.reason) {
+            SessionFailureReason.SESSION_INVALIDATED -> true
+            SessionFailureReason.OPERATION_FAILED, SessionFailureReason.DEVICE_TIMEOUT,
+            SessionFailureReason.RATE_LIMITED -> false
+            else -> throw failure
         }
     }
 
@@ -2618,6 +3018,9 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         owner.identity?.userId?.let(administration::clearBadge)
         refreshSavedAccounts()
         if (!closeOwner()) throw LoginHostFailure(HostFailureReason.STORAGE_PRESERVED)
+        if (userSignedOut) owner.identity?.let {
+            MomentDraftGrants(getApplication<Application>(), owner.namespace, it.userId).update(retire = true)
+        }
         showReauthentication(
             account = owner.identity?.userId.takeUnless { userSignedOut },
             expired = !userSignedOut,
@@ -2627,6 +3030,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     private fun showReauthentication(account: String? = null, expired: Boolean = true) {
         accountAddition = null
         clearTrustedLogin()
+        clearChallengePassword()
         val knownAccount = account?.takeIf(String::isNotBlank)
         mutableState.value = LoginUiState(
             phase = LoginPhase.SignIn,
@@ -2681,6 +3085,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             },
             enqueue = sender::enqueue,
             isCurrent = ::active,
+            copyForEditing = { if (active()) source.bytes.copyOf() else null },
             release = sender::release,
         )
     }
@@ -2780,7 +3185,29 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         }.also { operation -> operation.invokeOnCompletion { jpeg?.fill(0) } }
     }
 
-    private fun readyOwner(namespace: String): LoginSessionOwner? {
+    /** Delivery only. A failed draft flush must not clear the current account's notices.
+     * During sign-in the entered UID belongs to the candidate, so validate against the
+     * saved original. Retirement and close revoke the delivery lease independently. */
+    private fun notificationOwner(): LoginSessionOwner? {
+        val login = mutableState.value
+        val namespace = login.ownerNamespace ?: return null
+        val expected = when (login.phase) {
+            LoginPhase.SwitchingAccount, LoginPhase.SigningOut -> login.userId
+            LoginPhase.SignIn, LoginPhase.SigningIn, LoginPhase.Registering -> {
+                if (!login.addingAccount) return null
+                val original = accountAddition?.original ?: return null
+                if (original.phase != LoginPhase.Ready || original.ownerNamespace != namespace) return null
+                original.userId
+            }
+            else -> return readyOwner(namespace)
+        }
+        val owner = activeOwner ?: return null
+        val identity = owner.identity ?: return null
+        if (cleared || owner.namespace != namespace || identity.userId != expected) return null
+        return owner.takeIf { owner.ifReadyForPush(identity) {} }
+    }
+
+    internal fun readyOwner(namespace: String): LoginSessionOwner? {
         val current = mutableState.value
         return activeOwner?.takeIf {
             !cleared && current.phase == LoginPhase.Ready && it.namespace == namespace && current.ownerNamespace == namespace
@@ -2802,8 +3229,10 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
     internal fun contactDiscovery(namespace: String) = readyOwner(namespace)?.session?.contactDiscovery
 
-    internal fun contactUpdates(namespace: String) =
-        readyOwner(namespace)?.session?.observeContactUpdates()?.catch { failure ->
+    internal fun contactUpdates(namespace: String) = contactUpdates(readyOwner(namespace))
+
+    private fun contactUpdates(owner: LoginSessionOwner?) =
+        owner?.session?.observeContactUpdates()?.catch { failure ->
             if (failure is CancellationException) throw failure
             emit(emptyList())
         } ?: flowOf(emptyList())
@@ -2826,9 +3255,9 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
     internal fun groupDirectory(namespace: String) = readyOwner(namespace)?.session?.groupDirectory
 
-    internal suspend fun settingsBackup(namespace: String, encoded: String? = null): String? {
+    internal suspend fun settingsBackup(namespace: String, encoded: String? = null, layout: Boolean = false): String? {
         val owner = checkNotNull(readyOwner(namespace))
-        return owner.session.settingsBackup(encoded).also { check(readyOwner(namespace) === owner) }
+        return owner.session.settingsBackup(encoded, layout).also { check(readyOwner(namespace) === owner) }
     }
 
     internal fun chatStorage(
@@ -2942,6 +3371,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         val current = mutableDevices.value
         if (!canManageDevices()) return
         if (current.loading || current.revokingId != null) return
+        if (manual) historyGuide.retryRead()
         refreshDeviceTrust(owner)
         mutableDevices.value = current.copy(loading = true, loadFailed = false, loadTimedOut = false, refreshing = manual)
         devicesOperation = viewModelScope.launch {
@@ -2976,18 +3406,19 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     internal fun inspectHistoryRecovery(namespace: String) {
         val owner = readyOwner(namespace) ?: return
         if (mutableDeviceTrust.value.needsRecoveryRead && verifier.value?.state?.value == null) {
+            historyGuide.retryRead()
             refreshDeviceTrust(owner)
         }
     }
 
-    private fun refreshDeviceTrust(owner: LoginSessionOwner) {
+    private fun refreshDeviceTrust(owner: LoginSessionOwner, origin: BackupReadOrigin = BackupReadOrigin.INSPECTION) {
         if (deviceTrustOperation?.isActive == true) return
         if (mutableDeviceTrust.value.status == CurrentDeviceTrust.UNAVAILABLE) {
             mutableDeviceTrust.value = DeviceTrustState()
         }
         deviceTrustOperation = viewModelScope.launch {
-            readBackupState({ readyOwner(owner.namespace) === owner }, owner.session::currentDeviceTrust,
-                owner.session::backupUsesPhrase)?.let(::recordTrust)
+            historyGuide.readDeviceState(origin, { readyOwner(owner.namespace) === owner },
+                owner.session::currentDeviceTrust, owner.session::backupUsesPhrase, ::recordTrust)
         }
     }
 
@@ -3161,10 +3592,19 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         operation = viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { action() }
+            } catch (pending: DraftPending) {
+                // The original SDK is still live. Generic failure handling can close it.
+                resumeAfterDraftFailure(pending)
             } catch (cancelled: CancellationException) {
                 challengePassword.clear()
-                withContext(NonCancellable + Dispatchers.IO) { closeOwner() }
-                if (!cleared) mutableState.value = mutableState.value.copy(phase = LoginPhase.RestoreFailed, issue = LoginHostIssue.RestoreFailed)
+                // ViewModel teardown cancels this scope before onCleared. Let its cleanup
+                // join this operation and decide whether the saved account can keep receiving.
+                if (!cleared && viewModelScope.coroutineContext[Job]?.isActive == true) {
+                    withContext(NonCancellable + Dispatchers.IO) { closeOwner() }
+                    if (!cleared) mutableState.value = mutableState.value.copy(
+                        phase = LoginPhase.RestoreFailed, issue = LoginHostIssue.RestoreFailed,
+                    )
+                }
                 throw cancelled
             } catch (failure: Exception) {
                 handleFailure(phase, failure)
@@ -3372,50 +3812,67 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun closeOwner(): Boolean {
+    private fun canRetainNoticesOnExit(owner: LoginSessionOwner): Boolean {
+        val login = mutableState.value
+        when (login.phase) {
+            LoginPhase.Ready, LoginPhase.Restoring, LoginPhase.StartingSync -> Unit
+            LoginPhase.SignIn, LoginPhase.SigningIn, LoginPhase.Registering -> if (!login.addingAccount) return false
+            else -> return false
+        }
+        val account = runCatching { BackgroundDelivery.selected(getApplication<Application>())?.account }
+            .getOrNull() ?: return false
+        return account.namespace == owner.namespace && account.identity == owner.identity
+    }
+
+    private suspend fun closeOwner(releasingUi: Boolean = false): Boolean {
         val owner = activeOwner ?: return true
-        return try {
-            owner.beginClose()
+        return LoginCleanup().closeSession(
+            close = owner::close,
+            onClosed = { if (activeOwner === owner) activeOwner = null },
+        ) {
+            step { owner.beginClose() }
+            // Finishing an Activity doesn't mark messages read. Check the persisted delivery
+            // binding on IO while this SDK still excludes a replacement owner or a cold wake.
+            val keepNotices = releasingUi && canRetainNoticesOnExit(owner)
             withContext(Dispatchers.Main.immediate) {
                 noticeFocus.update { NoticeFocus(foreground = it.foreground) }
-                deliveryCheckJob?.cancel()
+                step { deliveryCheckJob?.cancel() }
                 deliveryCheckJob = null
                 mutableDeliveryCheck.value = null
-                closeCalls()
-                administration.setOwner(null)
-                updates.follow(null, foreground = false, viewing = false)
-                AutoReplySession.stop(getApplication<Application>())
-                invalidationWatcher?.cancel()
-                historyGuide.clear()
+                mutableDeliveryMode.value = null
+                unconfirmedProvider.value = false
+                step { closeCalls() }
+                step { administration.setOwner(null) }
+                step { updates.follow(null, foreground = false, viewing = false) }
+                step { AutoReplySession.stop(getApplication<Application>()) }
+                step { invalidationWatcher?.cancel() }
+                step { historyGuide.clear() }
                 verifier.value = null
-                nicknameOperation?.cancelAndJoin()
-                avatarCrop.clear()
+                step { nicknameOperation?.cancelAndJoin() }
+                step { avatarCrop.clear() }
                 pendingPhotoCrop.value = null
                 chatPhotoPick = null
-                chatCamera.close()
-                chatVoice.close()
-                chatLocation.close()
-                avatarOperation?.cancelAndJoin()
-                devicesOperation?.cancelAndJoin()
-                deviceTrustOperation?.cancelAndJoin()
+                step { chatCamera.close() }
+                step { chatVoice.close() }
+                step { chatLocation.close() }
+                step { avatarOperation?.cancelAndJoin() }
+                step { devicesOperation?.cancelAndJoin() }
+                step { deviceTrustOperation?.cancelAndJoin() }
                 mutableDevices.value = DeviceManagementState()
                 mutableDeviceTrust.value = DeviceTrustState()
-                announcements.setForegroundOwner(null)
-                social.releasePresence(owner.session)
-                policyJob?.cancel()
+                step { banners.setForegroundOwner(null) }
+                step { announcements.clearAccount() }
+                step { social.releasePresence(owner.session) }
+                step { policyJob?.cancel() }
                 policyJob = null
-                restrictions.unbind()
-                social.detach()
-                ai.detach()
-                systemNotices.clear()
-                chatFiles.detach()
-                chat.detach()
+                step { restrictions.unbind() }
+                step { social.detach() }
+                step { ai.detach() }
+                if (!keepNotices) step { systemNotices.clear() }
+                step { chatFiles.detach() }
+                step { chat.detach() }
             }
-            owner.close()
-            if (activeOwner === owner) activeOwner = null
-            true
-        } catch (_: Exception) { false }
-        catch (_: LinkageError) { false }
+        }
     }
 
     suspend fun authenticatorStatus(): Boolean = withAuthenticator { it.totpEnabled() }
@@ -3461,27 +3918,28 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        diagnosticRuns.current.stop()
-        activeOwner?.beginClose()
-        closeCalls()
         cleared = true
-        chatTextDrafts.retain(emptyList())
-        chatCamera.close()
-        chatVoice.dispose()
-        chatLocation.close()
+        val cleanup = LoginCleanup()
+        cleanup.step { activeOwner?.beginClose() }
+        cleanup.step { diagnosticRuns.current.stop() }
+        cleanup.step { closeCalls() }
+        cleanup.step { chatTextDrafts.retain(emptyList()) }
+        cleanup.step { chatCamera.close() }
+        cleanup.step { chatVoice.dispose() }
+        cleanup.step { chatLocation.close() }
         submittedPassword?.fill('\u0000')
         submittedPassword = null
         submittedInviteCode?.fill('\u0000')
         submittedInviteCode = null
         submittedVerificationCode?.fill('\u0000')
         submittedVerificationCode = null
-        clearSignupEmail()
+        cleanup.step { clearSignupEmail() }
         submittedRegistrationTicket?.fill('\u0000')
         submittedRegistrationTicket = null
         submittedEmailCode?.fill('\u0000')
         submittedEmailCode = null
-        clearChallengePassword()
-        clearTrustedLogin()
+        cleanup.step { clearChallengePassword() }
+        cleanup.step { clearTrustedLogin() }
         submittedDevicePassword?.fill('\u0000')
         submittedDevicePassword = null
         submittedTrustSecrets?.let { (key, password) ->
@@ -3489,23 +3947,14 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             password?.fill('\u0000')
         }
         submittedTrustSecrets = null
-        val finishing = operation
-        val finishingNickname = nicknameOperation
-        val finishingDevices = devicesOperation
-        val finishingTrust = deviceTrustOperation
-        finishing?.cancel()
-        finishingNickname?.cancel()
-        finishingDevices?.cancel()
-        finishingTrust?.cancel()
+        val finishing = listOfNotNull(operation, nicknameOperation, devicesOperation, deviceTrustOperation)
+        finishing.forEach { job -> cleanup.step { job.cancel() } }
         // Do not launch cleanup on the cancelled viewModelScope. Joining first also covers an
         // owner assigned inside an IO action while cancellation is being delivered to its caller.
         cleanupScope.launch {
             try {
-                finishing?.join()
-                finishingNickname?.join()
-                finishingDevices?.join()
-                finishingTrust?.join()
-                closeOwner()
+                finishing.forEach { job -> cleanup.step { job.join() } }
+                closeOwner(releasingUi = true)
             } finally { cleanupScope.cancel() }
         }
         super.onCleared()
@@ -3568,7 +4017,7 @@ internal class NoticeVisibility(
 private data class ContactNoticeSet(
     val count: Int = 0,
     val previews: List<RinloNoticePreview> = emptyList(),
-    val invitations: List<DirectRoom> = emptyList(),
+    val handoffs: Set<String> = emptySet(),
 )
 
 internal data class SystemNoticeInput(
@@ -3577,6 +4026,7 @@ internal data class SystemNoticeInput(
     val focus: NoticeFocus,
     val rooms: List<DirectRoom>,
     val unread: Map<String, Int>,
+    val chatsReady: Boolean,
 ) {
     val activeRoomId: String? get() = focus.roomId.takeIf { focus.foreground }
     val viewingActivity: Boolean get() = focus.foreground && focus.activity
@@ -3595,6 +4045,8 @@ internal fun projectSystemNotices(
     options: RinloNoticePreferences,
     focus: NoticeFocus,
     chats: List<DirectRoom>,
+    directory: RoomDirectory = RoomDirectory.READY,
+    indexLoaded: Boolean = true,
 ): SystemNoticeInput {
     val activeRoom = focus.roomId.takeIf { focus.foreground }
     val rooms = mutableListOf<DirectRoom>()
@@ -3617,5 +4069,6 @@ internal fun projectSystemNotices(
     }
     // Only interaction counts go to update(interactionsOnly = true). The Matrix publisher
     // uses the per-room counts and contact decisions directly, never the Dock totals.
-    return SystemNoticeInput(counts?.copy(chat = 0, contacts = 0), options, focus, rooms, noticeCounts)
+    return SystemNoticeInput(counts?.copy(chat = 0, contacts = 0), options, focus, rooms, noticeCounts,
+        chatsReady = directory == RoomDirectory.READY && indexLoaded)
 }

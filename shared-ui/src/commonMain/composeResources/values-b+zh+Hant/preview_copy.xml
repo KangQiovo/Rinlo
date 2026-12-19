@@ -1,0 +1,8 @@
+<resources>
+    <string name="preview_edit_copy">編輯後另存</string>
+    <string name="preview_save_copy">另存到相簿</string>
+    <string name="preview_save_gallery">儲存到相簿</string>
+    <string name="preview_gallery_saved">已儲存到系統相簿，清除 Rinlo 快取不會刪除這份副本。</string>
+    <string name="preview_gallery_failed">無法儲存到相簿，請檢查存取權限和剩餘空間。</string>
+    <string name="preview_edit_unavailable">無法開啟編輯器，請檢查原始檔案和存取權限。</string>
+</resources>

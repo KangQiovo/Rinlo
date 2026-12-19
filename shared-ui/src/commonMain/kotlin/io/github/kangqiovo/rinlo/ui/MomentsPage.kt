@@ -150,7 +150,10 @@ fun MomentsPage(
             listState.animateScrollToItem(2, -topInsetPixels)
         }
     }
-    CompositionLocalProvider(LocalMotionLoader provides loadBanner) {
+    CompositionLocalProvider(
+        LocalMotionLoader provides loadBanner,
+        LocalMomentsMediaRefresh provides state.mediaRefreshId,
+    ) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val profile = (state.route as? MomentsRoute.Profile)?.let { route ->
             state.profile?.takeIf { it.user.userId == route.userId }
@@ -211,7 +214,7 @@ fun MomentsPage(
                         MomentsPostLayer(
                             modifier = body,
                             bottomPadding = bottomPadding,
-                            active = postingActive && state.profileDraft == null,
+                            active = postingActive && state.profileDraft == null && !state.busy,
                             search = searchableProfile != null,
                             onClick = {
                                 val destination = searchableProfile?.let { MomentsRoute.Search(it.userId) }
@@ -360,7 +363,10 @@ private fun LazyListScope.momentsPosts(
     onSharePost: MomentsPostShare?,
     inset: Dp = 0.dp,
 ) {
-    if (page.items.isEmpty() && !page.loading && state.issue == null) item(key = "empty-posts") {
+    // A tab can appear one frame before the controller receives its first refresh.
+    // Only a successful server response establishes an empty feed.
+    val firstRead = state.route == MomentsRoute.Feed && !state.feedInitialized
+    if (page.items.isEmpty() && !page.loading && state.issue == null && !firstRead) item(key = "empty-posts") {
         Box(rowMotion(state.route == MomentsRoute.Feed).padding(horizontal = inset)) {
             EmptyCollection(Res.string.moments_empty_feed)
         }
@@ -493,8 +499,9 @@ private fun MomentsProfileEditor(
         scrollContent = true, translucentGlass = true,
     ) {
         if (profile.bannerImageId == null) {
-            SettingsRow(stringResource(Res.string.moments_banner_choose), SettingsIcon.MOMENTS,
-                enabled = !busy, onClick = { onAction(MomentsAction.PickImages(MomentsPickerTarget.BANNER, 1)) })
+            RinloDialogAction(stringResource(Res.string.moments_banner_choose),
+                onClick = { onAction(MomentsAction.PickImages(MomentsPickerTarget.BANNER, 1)) },
+                modifier = Modifier.fillMaxWidth(), enabled = !busy)
         }
         AppField(
             value = edit.bio,
@@ -511,8 +518,8 @@ private fun MomentsProfileEditor(
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
         if (edit.bio.isNotBlank() && bioValid) {
-            AppButton(stringResource(if (previewBio) Res.string.moments_markdown_hide else Res.string.moments_markdown_preview),
-                { previewBio = !previewBio }, enabled = !busy, primary = false, compact = true)
+            RinloDialogAction(stringResource(if (previewBio) Res.string.moments_markdown_hide else Res.string.moments_markdown_preview),
+                { previewBio = !previewBio }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
             if (previewBio) MomentsMentionText(edit.bio, emptyMap()) {}
         }
         AppSectionTitle(stringResource(Res.string.moments_profile_gender))
@@ -556,7 +563,9 @@ private fun LazyListScope.momentsActivity(
     canPublish: Boolean,
 ) {
     if (canPublish) publicationRow(state, onAction)
-    if (state.activity.items.isEmpty() && !state.activity.loading && state.issue == null && (!canPublish || state.publication == null)) item(key = "empty-activity") {
+    if (canPublish) savedRepostRows(state, onAction)
+    if (state.activity.items.isEmpty() && !state.activity.loading && state.issue == null &&
+        (!canPublish || (state.publication == null && state.savedReposts.isEmpty()))) item(key = "empty-activity") {
         Box(rowMotion()) { EmptyCollection(Res.string.moments_empty_activity) }
     }
     items(state.activity.items, key = { "activity:${it.id}" }) { interaction ->
@@ -619,7 +628,6 @@ private fun MomentsPhotoPage(
     val scope = rememberCoroutineScope()
     val externalShare = onExternalShare.takeIf { route.mayRequestExternalShare }
     val canSendToChat = route.shareable && LocalMemberFeatures.current.chat
-    val hasActions = canSendToChat || externalShare != null
     var showActions by remember(route) { mutableStateOf(false) }
     var sharing by remember(route) { mutableStateOf(false) }
     var shareFailed by remember(route) { mutableStateOf(false) }
@@ -629,9 +637,19 @@ private fun MomentsPhotoPage(
     // The route owns the active image. The navigation key covers the whole gallery
     // so a saved pager position would otherwise override a later tap on another row.
     val pager = if (grouped) remember(gallery) { PagerState(current, pageCount = { gallery.size }) } else null
+    val settled = pager == null || (!pager.isScrollInProgress && pager.settledPage == current && pager.currentPage == current)
+    val copies = if (route.mayRequestExternalShare && settled) key(route) {
+        LocalPreviewCopies.current?.invoke(PreviewSource.Moment(route))
+    } else null
+    // The editor owns its own window and decoder. Keep the pager state, not the player.
+    if (copies?.editing == true) return
+    val hasActions = canSendToChat || externalShare != null || copies != null
+    val working = sharing || copies.working
+    val menuVisible = hasActions && showActions && !working && settled
+    val select = rememberPreviewSelection(menuVisible) { showActions = false }
     val longPress = {
         if (pager == null || (!pager.isScrollInProgress && pager.settledPage == current)) showActions = true
-    }.takeIf { hasActions && !sharing }
+    }.takeIf { hasActions && !working }
     if (pager != null) {
         LaunchedEffect(pager.settledPage, route.imageId) {
             val selected = gallery[pager.settledPage]
@@ -661,7 +679,7 @@ private fun MomentsPhotoPage(
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 HorizontalPager(
                     pager, Modifier.weight(1f).fillMaxWidth(), key = { gallery[it].id },
-                    userScrollEnabled = !sharing && !showActions && !shareFailed,
+                    userScrollEnabled = !working && !showActions && !shareFailed,
                 ) { index ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         // A pager may precompose an adjacent item. Only the authorized, settled
@@ -684,22 +702,23 @@ private fun MomentsPhotoPage(
         }
         RinloDialog(
             placement = DialogPlacement.Bottom,
-            show = hasActions && showActions, onDismiss = { showActions = false },
+            show = menuVisible, onDismiss = { select {} }, scrollContent = true,
             title = stringResource(Res.string.media_preview_actions)) {
+            if (copies != null) PreviewCopyMenu(copies, select)
             if (canSendToChat) RinloDialogAction(stringResource(Res.string.moments_share_photo), {
-                showActions = false
-                onAction(MomentsAction.Open(MomentsRoute.Share(route.imageId, route.media)))
+                select { onAction(MomentsAction.Open(MomentsRoute.Share(route.imageId, route.media))) }
             }, primary = true, modifier = Modifier.fillMaxWidth())
             if (externalShare != null) RinloDialogAction(stringResource(Res.string.media_preview_system_share), {
-                showActions = false
-                sharing = true
-                scope.launch {
-                    try { shareFailed = !externalShare(route) } finally { sharing = false }
+                select {
+                    sharing = true
+                    scope.launch {
+                        try { shareFailed = !externalShare(route) } finally { sharing = false }
+                    }
                 }
             }, primary = !canSendToChat, modifier = Modifier.fillMaxWidth())
-            RinloDialogAction(stringResource(Res.string.nickname_cancel), { showActions = false }, modifier = Modifier.fillMaxWidth())
+            RinloDialogAction(stringResource(Res.string.nickname_cancel), { select {} }, modifier = Modifier.fillMaxWidth())
         }
-        if (sharing) AppProgress(Modifier.size(32.dp))
+        if (working) AppProgress(Modifier.size(32.dp))
         RinloDialog(
             placement = DialogPlacement.Bottom,
             show = shareFailed, onDismiss = { shareFailed = false },

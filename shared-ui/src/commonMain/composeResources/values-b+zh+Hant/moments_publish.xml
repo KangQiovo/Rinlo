@@ -1,4 +1,8 @@
 <resources>
+    <string name="mp_damaged">這份本機草稿可能已損壞。可以重試，或捨棄後重新編輯。若先前已點過發佈，請先到個人主頁確認是否已發出。</string>
+    <string name="mp_saved_repost">轉發草稿 · 原動態 #%1$s</string>
+    <string name="mp_discard_question">放棄這則草稿？</string>
+    <string name="mp_discard_local">只刪除本機的這則草稿。已經發出的動態仍會保留。</string>
     <string name="mp_preparing">正在準備素材</string>
     <string name="mp_uploading">正在上傳</string>
     <string name="mp_processing">正在最佳化影片</string>
@@ -8,9 +12,18 @@
     <string name="mp_edit">返回草稿</string>
     <string name="mp_stop">取消發佈</string>
     <string name="mp_keep_question">保留這則動態的草稿？</string>
-    <string name="mp_transfer_paused">上傳已暫停。保留後可在本次登入期間繼續編輯。按返回鍵可繼續發佈。</string>
-    <string name="mp_exit_editor">保留後可在本次登入期間繼續編輯。按返回鍵可回到編輯頁面。</string>
+    <string name="mp_transfer_paused">上傳已暫停。可將草稿儲存在這台裝置上，或按返回鍵繼續發佈。</string>
+    <string name="mp_exit_editor">草稿將儲存在這台裝置上。按返回鍵可繼續編輯。</string>
+    <string name="mp_interrupted">上次發佈結果未確認</string>
+    <string name="mp_retry_warning">上次發佈時連線中斷。請先核對結果，已發佈的動態不會重複傳送。</string>
+    <string name="mp_check_feed">請先查看動態，確認上次是否發佈成功。修改草稿後再次發佈會建立新動態。</string>
+    <string name="mp_missing_media">部分素材已無法讀取，請移除下列項目後重新選擇。</string>
+    <string name="mp_storage_error">無法讀寫本機加密草稿，請保留目前頁面並檢查儲存空間。</string>
     <string name="mp_keep">保留草稿</string>
     <string name="mp_discard">放棄草稿</string>
     <string name="mp_hide">關閉</string>
+    <string name="mp_review">核對發佈結果</string>
+    <string name="mp_confirm_checked">已核對動態，繼續編輯</string>
+    <string name="mp_grant_limit">草稿附件的唯讀授權最多保留 7 天。授權到期後，草稿文字仍會保留。</string>
+    <string name="mp_temporary">部分附件只允許暫時讀取，重新啟動後可能需要重新選擇。草稿文字仍會保留。</string>
 </resources>

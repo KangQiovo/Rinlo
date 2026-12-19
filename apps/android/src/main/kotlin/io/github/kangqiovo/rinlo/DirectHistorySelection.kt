@@ -5,16 +5,24 @@ import io.github.kangqiovo.rinlo.chat.DirectHistoryAction
 import io.github.kangqiovo.rinlo.chat.DirectTimeline
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Main-thread UI intents for one opening of one room. The SDK owns the cursor and the events. */
 internal class DirectHistorySelection(val roomId: String) {
     val actions = Channel<DirectHistoryAction>(Channel.CONFLATED)
     val followsLatest = MutableStateFlow(true)
-    private var pendingLocate = 0L
+    private var pendingLocate: DirectHistoryAction.Locate? = null
+    // A membership/cutoff refresh can replace the SDK cursor before it acknowledges
+    // a cancelled lookup. Never keep a replacement cursor waiting for that old ID.
+    private val pendingRequest get() = pendingLocate?.takeUnless { it.cancelled?.value == true }?.requestId ?: 0L
     private var requestedLatest = false
     private var observedJump = 0L
     private var displayedJump = 0L
-    private var online: Boolean? = null
+    // A new visit allows the existing bounded retry until an outage is reported.
+    // Each visit owns its signal, even when reopening the same room.
+    private val connectedNow = MutableStateFlow<Boolean?>(true)
+    val visibleConnection = connectedNow.asStateFlow()
+    private val online get() = connectedNow.value
     private var page: Page? = null
 
     private class Page(
@@ -42,10 +50,11 @@ internal class DirectHistorySelection(val roomId: String) {
     fun move(current: DirectTimeline, action: DirectHistoryAction, joined: Boolean): DirectTimeline {
         when (action) {
             is DirectHistoryAction.Locate -> {
+                if (action.cancelled?.value == true) return current
                 page = null
                 requestedLatest = false
                 val allowed = joined && action.requestId != 0L
-                pendingLocate = if (allowed) action.requestId else 0L
+                pendingLocate = action.takeIf { allowed }
                 if (allowed) {
                     // Don't follow a sync head between the click and the next Compose frame.
                     followsLatest.value = false
@@ -56,12 +65,12 @@ internal class DirectHistorySelection(val roomId: String) {
             }
             DirectHistoryAction.LATEST -> {
                 // An explicit jump supersedes even an in-flight prefetch or search.
-                pendingLocate = 0L
+                pendingLocate = null
                 page = null
                 requestedLatest = joined
             }
             DirectHistoryAction.OLDER, DirectHistoryAction.NEWER -> {
-                if (current.loadingHistory || pendingLocate != 0L || !current.canLoad(action)) return current
+                if (current.loadingHistory || pendingRequest != 0L || !current.canLoad(action)) return current
                 val edge = current.edge(action)
                 val previous = page
                 // The SDK can consume a request before Compose sees its loading snapshot.
@@ -85,7 +94,7 @@ internal class DirectHistorySelection(val roomId: String) {
     /** Null means this room is no longer visible. A healthy first observation is not a reconnection. */
     fun connection(connected: Boolean?, current: DirectTimeline): Boolean {
         val reconnected = online == false && connected == true
-        online = connected
+        connectedNow.value = connected
         when (connected) {
             null -> page = null
             false -> page?.takeUnless { it.failed }?.interrupted = true
@@ -105,10 +114,11 @@ internal class DirectHistorySelection(val roomId: String) {
     }
 
     fun snapshot(incoming: DirectTimeline, joined: Boolean): DirectTimeline {
-        val pending = pendingLocate
+        val pending = pendingRequest
+        if (pending == 0L) pendingLocate = null
         if (!joined || incoming.archivedThrough != null) {
             page = null
-            pendingLocate = 0L
+            pendingLocate = null
             requestedLatest = false
             observedJump = incoming.latestJump
             displayedJump = incoming.latestJump
@@ -128,7 +138,7 @@ internal class DirectHistorySelection(val roomId: String) {
             if (next.locateRequest != pending) {
                 return next.copy(loadingHistory = true, historyLoadFailed = false, locateRequest = 0L)
             }
-            if (!next.loadingHistory) pendingLocate = 0L
+            if (!next.loadingHistory) pendingLocate = null
         }
         page?.let { request ->
             when {
@@ -147,8 +157,8 @@ internal class DirectHistorySelection(val roomId: String) {
     fun stopped(current: DirectTimeline): DirectTimeline {
         page = null
         actions.tryReceive() // Discard a buffered action against the dead cursor.
-        val pending = pendingLocate
-        pendingLocate = 0L
+        val pending = pendingRequest
+        pendingLocate = null
         requestedLatest = false
         observedJump = 0L
         // Keep the last authorised rows visible. A new cursor starts at the live edge, so

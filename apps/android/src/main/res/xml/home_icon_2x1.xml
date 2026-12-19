@@ -1,0 +1,9 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:targetCellWidth="2" android:targetCellHeight="1"
+    android:minWidth="110dp" android:minHeight="40dp"
+    android:minResizeWidth="40dp" android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:initialLayout="@layout/rinlo_home_icon"
+    android:previewLayout="@layout/rinlo_home_icon"
+    android:updatePeriodMillis="0" />

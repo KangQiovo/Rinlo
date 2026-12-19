@@ -29,14 +29,15 @@ internal fun rememberArchiveSearch(actions: ChatStorageActions?, foreground: Boo
         // Avoid startup work. Backgrounding or switching accounts cancels the current sweep.
         delay(15_000L)
         while (true) {
-            try {
-                withTimeoutOrNull(45_000L) { archive.checkIfDue() }
+            val next = try {
+                withTimeoutOrNull(45_000L) { archive.checkIfDue() } ?: 60_000L
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // Keep the ciphertext and retry later.
+                3_600_000L
             }
-            delay(3_600_000L)
+            delay(next)
         }
     }
     return window?.range != null

@@ -55,6 +55,7 @@ private val rcVersion = Regex("""-rc(?=\d|[.+-]|$)""", RegexOption.IGNORE_CASE)
 private val betaVersion = Regex("""-beta(?=\d|[.+-]|$)""", RegexOption.IGNORE_CASE)
 
 private enum class AboutLink(val uri: String) {
+    Markdown("https://github.com/JetBrains/markdown"),
     Miuix("https://github.com/compose-miuix-ui/miuix/releases/tag/v0.9.5-rc06"),
     Compose("https://github.com/JetBrains/compose-multiplatform/releases/tag/v1.13.0"),
     Kotlin("https://kotlinlang.org/"),
@@ -207,6 +208,10 @@ internal fun AboutPage(
                 val apache = "Apache-2.0"
                 item {
                     AboutGroup(stringResource(Res.string.about_open_source)) {
+                        AppListItem(
+                            "JetBrains Markdown 0.7.3", apache,
+                            onClick = { confirm(AboutLink.Markdown) },
+                        )
                         AppListItem(
                             "miuix 0.9.5-rc06", "${stringResource(Res.string.about_miuix)} | $apache",
                             onClick = { confirm(AboutLink.Miuix) },

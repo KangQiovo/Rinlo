@@ -33,7 +33,11 @@ internal object RinloFirebaseTransport {
 
     fun isConfigured(context: Context): Boolean = config(context) != null
 
-    fun allowsProvider(context: Context): Boolean {
+    fun allowsProvider(context: Context): Boolean =
+        available(context) && BackgroundDelivery.providerSelected(context)
+
+    /** A capability probe must not create a Firebase app, fetch a token or enroll. */
+    fun available(context: Context): Boolean {
         if (DebugServices.blocked || !isConfigured(context) || context.getSystemService(UserManager::class.java)?.isUserUnlocked != true) return false
         return try {
             GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
@@ -179,16 +183,17 @@ class RinloFirebaseWakeService : FirebaseMessagingService() {
         if (RinloFirebaseTransport.allowsProvider(this)) {
             val account = RinloPushEnrollment.tokenRotated(applicationContext) ?: return
             RinloFirebaseTransport.signalTokenChanged()
-            BackgroundDelivery.recover(applicationContext, account)
+            BackgroundDelivery.recoverProviderCallback(applicationContext, account)
         }
     }
 
     override fun onDeletedMessages() {
+        if (!RinloFirebaseTransport.allowsProvider(applicationContext)) return
         val provider = RinloWakeBindings(applicationContext).read() ?: return
         val active = BackgroundDelivery.selected(applicationContext) ?: return
         if (provider.expiresAtMillis > System.currentTimeMillis() &&
             provider.account.copy(generation = active.account.generation) == active.account &&
             WakeKind.entries.any { provider.allows(it) && active.allows(it) }
-        ) BackgroundDelivery.recover(applicationContext, active.account)
+        ) BackgroundDelivery.recoverProviderCallback(applicationContext, active.account)
     }
 }

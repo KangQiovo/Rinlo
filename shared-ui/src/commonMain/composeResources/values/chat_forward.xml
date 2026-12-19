@@ -16,7 +16,7 @@
     <string name="chat_forward_merge">Forward together</string>
     <string name="chat_forward_merged_summary">Forward %1$d messages as a chat record. Large records are split automatically.</string>
     <string name="chat_forward_entry_limit">This record has too many messages. Choose fewer or send them individually.</string>
-    <string name="chat_forward_byte_limit">This record is too large. Choose fewer or send the messages individually.</string>
+    <string name="chat_forward_byte_limit">This record is too large. Choose fewer messages or send them separately. Files can be up to 300 MiB each, with up to 600 MiB of attachments per record.</string>
     <plurals name="chat_forward_record_count">
         <item quantity="one">%1$d message</item>
         <item quantity="other">%1$d messages</item>

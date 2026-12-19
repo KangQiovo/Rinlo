@@ -1,0 +1,8 @@
+<resources>
+    <string name="home_icons">桌面圖示</string>
+    <string name="home_icons_add">選擇尺寸，加入 Rinlo 桌面小工具。輕點圖示即可開啟應用程式。</string>
+    <string name="home_icons_manual">請長按桌面空白處，開啟「小工具」，找到 Rinlo 後選擇尺寸。</string>
+    <string name="home_icons_square">方形  2 × 2</string>
+    <string name="home_icons_wide">橫向  2 × 1</string>
+    <string name="home_icons_tall">直向  1 × 2</string>
+</resources>

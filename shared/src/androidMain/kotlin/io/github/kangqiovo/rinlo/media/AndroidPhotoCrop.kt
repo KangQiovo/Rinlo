@@ -49,6 +49,25 @@ class AndroidPhotoCropDocument internal constructor(val bitmap: Bitmap) : AutoCl
         }
     }
 
+    /** Render an edited still from the displayed bitmap, retaining any authenticated motion track. */
+    suspend fun encodePhotoCopy(original: ByteArray, region: PhotoCropRegion, maximumBytes: Int): ByteArray? {
+        var pending: ByteArray? = null
+        try {
+            return withContext(Dispatchers.IO) {
+                val clip = motionPhoto(original)
+                val cover = encode(region, PhotoCropDecodeSide, maximumBytes) ?: return@withContext null
+                pending = if (clip == null) cover else try {
+                    attachMotion(cover, original, clip, maximumBytes)
+                } finally {
+                    cover.fill(0)
+                }
+                pending
+            }.also { pending = null }
+        } finally {
+            pending?.fill(0)
+        }
+    }
+
     override fun close() {
         synchronized(lock) { if (!bitmap.isRecycled) bitmap.recycle() }
     }
@@ -80,9 +99,23 @@ suspend fun readPhotoCropSelection(context: Context, image: Uri): AndroidPhotoCr
 
 private class OriginalPhotoMedia : RuntimeException()
 
-private fun decodePhotoCrop(source: ImageDecoder.Source) =
+/** GIF editing uses the first frame for the controls and the full animation for export. */
+suspend fun readPreviewCropDocument(original: ByteArray, editGif: Boolean): AndroidPhotoCropDocument {
+    var pending: AndroidPhotoCropDocument? = null
+    try {
+        return withContext(Dispatchers.IO) {
+            val source = ImageDecoder.createSource(ByteBuffer.wrap(original))
+            AndroidPhotoCropDocument(decodePhotoCrop(source, editGif)).also { pending = it }
+        }.also { pending = null }
+    } finally {
+        pending?.close()
+    }
+}
+
+private fun decodePhotoCrop(source: ImageDecoder.Source, editGif: Boolean = false) =
     ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-        if (info.isAnimated || info.mimeType.equals("image/gif", true)) throw OriginalPhotoMedia()
+        val gif = info.mimeType.equals("image/gif", true)
+        if (gif != editGif || info.isAnimated && !gif) throw OriginalPhotoMedia()
         val width = info.size.width
         val height = info.size.height
         require(width > 0 && height > 0 && width.toLong() * height <= PhotoCropMaximumSourcePixels)

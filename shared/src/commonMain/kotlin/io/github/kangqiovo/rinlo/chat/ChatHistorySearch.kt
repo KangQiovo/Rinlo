@@ -1,5 +1,7 @@
 package io.github.kangqiovo.rinlo.chat
 
+import kotlinx.coroutines.flow.Flow
+
 enum class ChatHistoryFilter { ALL, IMAGE, VIDEO, FILE, VOICE, LINK }
 
 /** Used for both the local index scan and a user-requested walk of the joined room.
@@ -53,11 +55,21 @@ fun DirectMessage.historyMediaFilter(): ChatHistoryFilter? {
     }
 }
 
+/** Reopen a transcript page under the current membership. Never embed its full rows in a search result. */
+fun interface HistoryPageSource {
+    fun open(): Flow<GroupHistoryState>
+}
+
 data class ChatHistorySearchPage(
     val matches: List<DirectMessage>,
     val nextCursor: String? = null,
     val examined: Int = 0,
     val complete: Boolean = false,
+    /** A verified batch can be kept even when the remainder of this flow fails. */
+    val committedBatch: Boolean = false,
+    /** Some original events were unavailable, even if this particular request finished. */
+    val partial: Boolean = false,
+    val source: HistoryPageSource? = null,
 ) {
     override fun toString(): String = "ChatHistorySearchPage(examined=$examined, complete=$complete)"
 }

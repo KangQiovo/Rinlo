@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -131,7 +133,7 @@ internal actual fun ChatLocationMap(
         }
     }
 
-    AppCard(modifier) {
+    ComposerPanel(modifier) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (route != null) {
                 AppSwitchItem(
@@ -195,43 +197,42 @@ internal actual fun ChatLocationMap(
                     AppText(stringResource(Res.string.chat_location_map_loading), Modifier.align(Alignment.Center),
                         style = RinloType.caption, color = colors.muted)
                 }
-                AppSurface(
+                ComposerPanel(
                     Modifier.align(Alignment.BottomEnd).padding(4.dp)
-                        .clip(RoundedCornerShape(8.dp)).clickable {
+                        .heightIn(min = ComposerButtonSize)
+                        .clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) {
                             openMapLink("https://www.openstreetmap.org/copyright")
                         },
-                    shape = RoundedCornerShape(8.dp),
+                    tint = colors.panel.copy(alpha = 0.92f),
                 ) {
-                    AppText("© OpenStreetMap contributors", Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    AppText("© OpenStreetMap contributors", Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         style = RinloType.caption, color = colors.content)
                 }
             }
             if (failed) {
                 AppText(stringResource(Res.string.chat_location_map_unavailable), style = RinloType.caption,
                     color = colors.error)
-                AppButton(stringResource(Res.string.chat_location_map_retry), {
+                ComposerAction(stringResource(Res.string.chat_location_map_retry), {
                     photos = photos.filterValues { it != null }
                     retry++
-                }, enabled = enabled, primary = false, compact = true)
+                }, modifier = Modifier.fillMaxWidth(), enabled = enabled)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                AppButton("−", { camera = camera.transform(0f, 0f, 0.5f, 0f, 0f, tileBase) },
+                ComposerAction("−", { camera = camera.transform(0f, 0f, 0.5f, 0f, 0f, tileBase) },
                     modifier = Modifier.semantics { contentDescription = zoomOut },
-                    enabled = enabled && camera.canZoomOut, primary = false, compact = true)
-                AppButton("+", { camera = camera.transform(0f, 0f, 2f, 0f, 0f, tileBase) },
+                    enabled = enabled && camera.canZoomOut)
+                ComposerAction("+", { camera = camera.transform(0f, 0f, 2f, 0f, 0f, tileBase) },
                     modifier = Modifier.semantics { contentDescription = zoomIn },
-                    enabled = enabled && camera.canZoomIn, primary = false, compact = true)
-                AppButton(stringResource(Res.string.chat_location_map_pick), { onChoose(camera.point()) },
-                    modifier = Modifier.weight(1f), enabled = enabled && canChoose, compact = true)
+                    enabled = enabled && camera.canZoomIn)
+                ComposerAction(stringResource(Res.string.chat_location_map_pick), { onChoose(camera.point()) },
+                    modifier = Modifier.weight(1f), enabled = enabled && canChoose, primary = true)
             }
             if (canChoose) {
                 AppText(camera.point().coordinates, style = RinloType.caption, color = colors.muted)
-                AppText(stringResource(Res.string.chat_location_map_report),
-                    modifier = Modifier.clickable {
-                        openMapLink("https://www.openstreetmap.org/fixthemap")
-                    }.padding(vertical = 4.dp),
-                    style = RinloType.caption, color = colors.muted)
+                ComposerAction(stringResource(Res.string.chat_location_map_report), {
+                    openMapLink("https://www.openstreetmap.org/fixthemap")
+                }, modifier = Modifier.fillMaxWidth())
             }
         }
     }

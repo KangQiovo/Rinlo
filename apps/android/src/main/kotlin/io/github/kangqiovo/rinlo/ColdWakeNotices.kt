@@ -79,6 +79,7 @@ internal suspend fun reconcileMatrixWake(
 internal suspend fun completeColdWakeNotice(
     context: Context, session: AndroidMatrixSession, request: WakeRequest, authorization: WakeAuthorization,
     refreshRoles: Boolean = true, policy: WakeMemberAccess = WakeMemberAccess(),
+    previews: ContinuityPreviewRetry? = null,
 ): Boolean {
     val notices = RinloSystemNotices(context)
     val access = policy.refresh(context, request.account, authorization, notices, session::memberFeatures) ?: return false
@@ -101,8 +102,9 @@ internal suspend fun completeColdWakeNotice(
             }
         }, messages = {
             val options = notices.read().forMember(access)
+            val chat = options.systemAllowed && RinloNoticeKind.CHAT in options.enabled
             val snapshot = session.backgroundNotices(
-                options.systemAllowed && RinloNoticeKind.CHAT in options.enabled,
+                chat,
                 options.systemAllowed && RinloNoticeKind.CONTACT in options.enabled,
             )
             var published = false
@@ -115,9 +117,18 @@ internal suspend fun completeColdWakeNotice(
                     session.observeContactUpdates().first().also { directory = it }
                 } else emptyList()
                 published = notices.updateMatrix(request.account.namespace, snapshot.rooms, snapshot.counts, decisions,
-                    decisions.size, options, authorization, ownId = request.account.identity.userId, updates = updates)
+                    decisions.size, options, authorization, ownId = request.account.identity.userId, updates = updates,
+                    chatsReady = snapshot.chatsReady)
             } finally {
                 confirmed = snapshot.finishPublication(published)
+            }
+            // A count-only post is a successful delivery. A late local key merits one
+            // continuity refresh, never a failed acknowledgement or a new worker.
+            if (previews != null && confirmed && authorization.runIfCurrent {}) {
+                val missing = if (chat) snapshot.unprojectedUnread else emptySet()
+                previews.observe(snapshot.rooms, snapshot.counts, missing) { room ->
+                    chat && !context.hideChatDetails(request.account.namespace, request.account.identity.userId, room)
+                }
             }
             confirmed && !snapshot.retryPendingChats && !snapshot.retryPendingDecisions
         }, missed = {
@@ -134,6 +145,7 @@ internal suspend fun completeColdWakeNotice(
         // only after the encrypted call and message publication decisions have finished.
         if (refreshRoles && directory != null && authorization.runIfCurrent {}) {
             session.refreshAppealNotice(context, request.account.namespace, request.account.identity, authorization, directory)
+            GroupReviewNotices.checkOnce(context, session, request.account.namespace, authorization)
         }
         return delivered
     }

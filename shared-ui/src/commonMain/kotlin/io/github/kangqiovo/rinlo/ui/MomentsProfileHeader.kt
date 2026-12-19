@@ -203,8 +203,7 @@ internal fun MomentsProfileHeader(
                             onMore = { expanded = true },
                         ) { onAction(MomentsAction.Open(MomentsRoute.Profile(it))) }
                         if (expanded) {
-                            AppButton(stringResource(Res.string.moments_bio_collapse), { expanded = false },
-                                primary = false, compact = true)
+                            RinloDialogAction(stringResource(Res.string.moments_bio_collapse), { expanded = false })
                         }
                     }
                 }
@@ -227,10 +226,10 @@ internal fun MomentsProfileHeader(
                         style = RinloType.detail, color = colors.muted)
                 }
                 if (editable) {
-                    AppButton(
+                    RinloDialogAction(
                         stringResource(Res.string.moments_profile_edit),
                         onClick = { onAction(MomentsAction.EditProfile(MomentsProfileDraft(profile.bio.orEmpty(), profile.gender))) },
-                        modifier = Modifier.fillMaxWidth(), enabled = !busy, primary = false,
+                        modifier = Modifier.fillMaxWidth(), enabled = !busy,
                     )
                 }
             }
@@ -242,6 +241,7 @@ internal fun MomentsProfileHeader(
         RinloDialog(
             show = confirmContact,
             onDismiss = { confirmContact = false },
+            translucentGlass = true, scrollContent = true,
             title = stringResource(Res.string.moments_contact_confirm),
             summary = stringResource(Res.string.moments_contact_target, accountDisplayName(author.nickname, author.userId), account),
         ) {

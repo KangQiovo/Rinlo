@@ -2,6 +2,7 @@
 kotlin = "2.5.0"
 agp = "9.5.3"
 androidMinSdk = "33"
+markdown = "0.7.3"
 compose = "1.13.0"
 miuix = "0.9.5-rc06"
 trixnity = "5.10.1"
@@ -27,6 +28,7 @@ zxing = "3.5.4"
 media3 = "1.11.1"
 
 [libraries]
+markdown = { module = "org.jetbrains:markdown", version.ref = "markdown" }
 apksig = { module = "com.android.tools.build:apksig", version.ref = "agp" }
 webrtc = { module = "io.github.webrtc-sdk:android", version = "150.7871.10" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose" }

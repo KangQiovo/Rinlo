@@ -13,9 +13,10 @@
   <kbd>Android 13+</kbd> &nbsp; <kbd>Miuix</kbd> &nbsp; <kbd>Matrix</kbd> &nbsp; <kbd>WebRTC</kbd>
 </p>
 
-**Rinlo is an Android chat client built with [Miuix](https://github.com/compose-miuix-ui/miuix).** It brings encrypted conversations, calls and a shared feed called Moments together for friends and families. This Android source snapshot follows **0.3.0 RC7v2**.
+**Rinlo is an Android chat client built with [Miuix](https://github.com/compose-miuix-ui/miuix).** It brings encrypted conversations, calls and a shared feed called Moments together for friends and families. This snapshot tracks **0.3.0 Debug, build 37**.
 
 <p align="center">
+  <a href="https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-debug"><strong>Android Debug · 37</strong></a> &nbsp; | &nbsp;
   <a href="https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7"><strong>Get RC7v2 for Android</strong></a> &nbsp; | &nbsp;
   <a href="BUILDING.md">Build from source</a> &nbsp; | &nbsp;
   <a href="#credits">Credits</a>
@@ -31,9 +32,11 @@
 </p>
 <p align="center"><sub>Sign in &nbsp; · &nbsp; Chat tools &nbsp; · &nbsp; Group settings &nbsp; · &nbsp; Chat settings</sub></p>
 
-Tap any screenshot to see it at full size. These are app windows from a **0.3.0 development build** on Android 17 (dark) and Android 16 (light) emulators. The accounts and conversations are fictional. The public source tracks RC7v2 with refreshed icons, so the APKs linked below can look different.
+Tap any screenshot to see it at full size. These are app windows from a **0.3.0 development build** on Android 17 (dark) and Android 16 (light) emulators. The accounts and conversations are fictional. The downloadable RC7v2 predates the current interface.
 
 ## Choose a build
+
+**[0.3.0 Debug · build 37](https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-debug)** is a separate, debuggable app for testing on Android 13 or later. It connects to the live service. Use a test account on a trusted device. This build adds scheduled inbox banners, activity pages and live content updates over the direct connection. When you select direct delivery, automatic recovery on reopening and after reboot starts enabled. Both switches can be changed independently. Long messages now collapse without truncating copied text.
 
 **RC7v2 is a prerelease for Android 13 or later.** The [RC7 release page](https://github.com/KangQiovo/Rinlo/releases/tag/android-v0.3.0-rc7) lists both builds. Look for **build 26** and check the eight-character revision in each filename. The older build 25 is still available on the same page. Both official variants use the live Rinlo service and require an account.
 

@@ -48,7 +48,7 @@ internal fun ChatCameraStatus(
         ChatCameraIssue.PHOTO_TOO_LARGE -> Res.string.chat_camera_photo_too_large
         ChatCameraIssue.SEND_FAILED -> Res.string.chat_camera_send_failed
     }
-    AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    ComposerPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             state.preview?.let { image ->
                 Image(image, stringResource(Res.string.chat_camera_preview),
@@ -59,11 +59,11 @@ internal fun ChatCameraStatus(
             AppText(stringResource(message), color = colors.error)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (issue == ChatCameraIssue.SEND_FAILED) {
-                    AppButton(stringResource(Res.string.chat_camera_send), onClick = onSend, compact = true)
+                    ComposerAction(stringResource(Res.string.chat_camera_send), onClick = onSend, primary = true)
                 }
-                AppButton(stringResource(if (state.preview == null) Res.string.chat_camera_capture else Res.string.chat_camera_retake),
-                    onClick = onCapture, primary = issue != ChatCameraIssue.SEND_FAILED, compact = true)
-                AppButton(stringResource(Res.string.nickname_cancel), onClick = onDismiss, primary = false, compact = true)
+                ComposerAction(stringResource(if (state.preview == null) Res.string.chat_camera_capture else Res.string.chat_camera_retake),
+                    onClick = onCapture, primary = issue != ChatCameraIssue.SEND_FAILED)
+                ComposerAction(stringResource(Res.string.nickname_cancel), onClick = onDismiss, primary = false)
             }
         }
     }

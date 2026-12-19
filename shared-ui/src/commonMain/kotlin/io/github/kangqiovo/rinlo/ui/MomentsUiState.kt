@@ -163,6 +163,8 @@ data class MomentsPageItems<T>(
 data class MomentsLocalMedia(
     val id: String, val kind: MomentsMediaKind, val uri: String, val crop: PhotoCropRegion? = null,
     val motion: Boolean = false, val pairedVideoUri: String? = null,
+    val unavailable: Boolean = false,
+    val readUntil: Long? = null,
 ) {
     override fun toString() = "MomentsLocalMedia(redacted)"
 }
@@ -171,12 +173,18 @@ enum class MomentPublishStage { PREPARING, UPLOADING, PROCESSING, PUBLISHING, FA
 
 /** Identity ties a decision to one prompt even when the next post uses the same draft key. */
 class MomentDraftExit(val uploading: Boolean)
+/** A local edit only. Never cache an original author's identity or the original post here. */
+class SavedRepost(val sourceId: String, val note: String, val interrupted: Boolean)
+
+/** Identity of this recovery prompt. The unreadable payload stays out of UI state. */
+class DamagedDraft
 enum class MomentDraftDecision { KEEP, DISCARD, RESUME }
 
 data class MomentPublishProgress(
     val stage: MomentPublishStage, val index: Int, val count: Int,
     val sent: Long = 0, val size: Long = 0, val issue: MomentsIssue? = null,
     val processedPercent: Int? = null,
+    val interrupted: Boolean = false,
 ) {
     val fraction: Float get() = when (stage) {
         MomentPublishStage.COMPLETE -> 1f
@@ -271,7 +279,17 @@ data class MomentsUiState(
     val shareProgress: MomentsShareProgress? = null,
     val publishOrigin: MomentsPublishOrigin? = null,
     val publication: MomentPublishProgress? = null,
+    val savedReposts: List<SavedRepost> = emptyList(),
     val draftExit: MomentDraftExit? = null,
+    val feedInitialized: Boolean = true,
+    val interruptedDraft: Boolean = false,
+    val manualReview: Boolean = false,
+    val draftStorageFailed: Boolean = false,
+    val draftBlocked: Boolean = false,
+    val damagedDraft: DamagedDraft? = null,
+    val temporaryDraftMedia: Boolean = false,
+    /** Advances only on an accepted refresh, even when the rows are unchanged. */
+    val mediaRefreshId: Long = 0L,
 )
 
 /** A draft can outlive a contact, or the directory may still be syncing.
@@ -332,6 +350,10 @@ sealed interface MomentsAction {
     data class ReorderMedia(val target: MomentsPickerTarget, val ids: List<String>) : MomentsAction
     data class EditMedia(val target: MomentsPickerTarget, val id: String, val crop: PhotoCropRegion?) : MomentsAction
     data object ReopenPublication : MomentsAction
+    class ResumeRepost(val entry: SavedRepost) : MomentsAction
+    class DiscardRepost(val entry: SavedRepost) : MomentsAction
+    class DiscardDamagedDraft(val entry: DamagedDraft) : MomentsAction
+    class ReviewDraft(val owner: String, val route: MomentsRoute.Compose, val manual: Boolean = false) : MomentsAction
     data object CancelPublication : MomentsAction
     data class ResolveDraftExit(val request: MomentDraftExit, val decision: MomentDraftDecision) : MomentsAction
     data class RemoveImage(val target: MomentsPickerTarget, val imageId: String) : MomentsAction

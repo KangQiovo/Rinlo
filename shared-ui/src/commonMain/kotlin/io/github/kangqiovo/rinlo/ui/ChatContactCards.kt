@@ -200,7 +200,7 @@ internal fun ChatContactCardPicker(
             directory == null -> AppProgress(Modifier.fillMaxWidth())
             directory.isNullOrEmpty() -> AppText(stringResource(Res.string.chat_card_empty), style = RinloType.detail)
             else -> {
-                AppSearchField(query, { query = it }, stringResource(Res.string.chat_card_search), Modifier.fillMaxWidth())
+                ComposerSearchField(query, { query = it }, stringResource(Res.string.chat_card_search), Modifier.fillMaxWidth())
                 val groups = remember(directory, query) {
                     val term = query.trim()
                     directory.orEmpty().asSequence().filter {

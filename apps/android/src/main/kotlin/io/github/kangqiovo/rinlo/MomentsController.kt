@@ -11,8 +11,12 @@ import io.github.kangqiovo.rinlo.chat.DirectRoom
 import io.github.kangqiovo.rinlo.chat.MomentsMediaLink
 import io.github.kangqiovo.rinlo.chat.MomentsPostLink
 import io.github.kangqiovo.rinlo.session.AndroidMatrixSession
+import io.github.kangqiovo.rinlo.session.ChatNoticeSnapshot
+import io.github.kangqiovo.rinlo.session.MatrixSessionFailure
 import io.github.kangqiovo.rinlo.session.MomentUploadControl
+import io.github.kangqiovo.rinlo.session.SessionFailureReason
 import io.github.kangqiovo.rinlo.ui.*
+import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +31,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -35,6 +44,50 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+
+/** Home retains the SDK lease. Reopen the same owner's count stream after a transient
+ * read failure without waiting for another login or starting a second sync. */
+internal suspend fun collectChatNoticeSnapshots(
+    current: () -> Boolean,
+    subscribe: suspend () -> Flow<ChatNoticeSnapshot>,
+    waitForRetry: suspend (Long) -> Unit = { delay(it) },
+    publish: (ChatNoticeSnapshot) -> Unit,
+) {
+    var previous = emptyMap<String, Int>()
+    var recovering = false
+    flow<ChatNoticeSnapshot> {
+        currentCoroutineContext().ensureActive()
+        if (current()) emitAll(subscribe())
+    }.retryWhen { cause, attempt ->
+        // AndroidX SQLite uses android.database.SQLException on Android.
+        val transient = when (cause) {
+            is IOException, is android.database.SQLException -> true
+            is MatrixSessionFailure -> cause.reason == SessionFailureReason.OPERATION_FAILED ||
+                cause.reason == SessionFailureReason.RATE_LIMITED
+            else -> false
+        }
+        if (!transient || !current()) return@retryWhen false
+        recovering = true
+        waitForRetry(1_000L shl attempt.coerceAtMost(5).toInt())
+        current()
+    }.catch { failure ->
+        // retryWhen rethrows the original failure if the owner changed during
+        // backoff. That expired subscription has no session left to notify.
+        if (!current() && (failure is IOException || failure is android.database.SQLException)) return@catch
+        // Lifecycle errors belong to the session owner. Never retry collector failures,
+        // cancellation or programming errors.
+        if (failure !is MatrixSessionFailure) throw failure
+    }.takeWhile { current() }.collect { snapshot ->
+        // The SDK replays server deltas before its local index. An omitted room in
+        // this window is inconclusive, but an explicit zero takes effect immediately.
+        if (snapshot.indexLoaded) recovering = false
+        val next = if (recovering && previous.isNotEmpty()) {
+            snapshot.copy(counts = previous + snapshot.counts)
+        } else snapshot
+        previous = next.counts
+        publish(next)
+    }
+}
 
 internal class MomentsController(
     private val scope: CoroutineScope,
@@ -52,7 +105,7 @@ internal class MomentsController(
     val activityNoticeCounts = confirmedActivityCounts.asStateFlow()
     // Notifications need explicit server zeros to retire provisional receipts. The UI
     // continues to receive only positive counts for joined, non-self conversations.
-    private val roomNotifications = MutableStateFlow<Map<String, Int>>(emptyMap())
+    private val roomNotifications = MutableStateFlow(ChatNoticeSnapshot(emptyMap(), indexLoaded = false))
     val chatNoticeCounts = roomNotifications.asStateFlow()
     private val mutableUnreadChatRooms = MutableStateFlow<Map<String, Int>>(emptyMap())
     val unreadChatRooms = mutableUnreadChatRooms.asStateFlow()
@@ -63,6 +116,7 @@ internal class MomentsController(
     val activityNoticePreviews = noticePreviews.state
     private var noticePreviewPreferences = RinloNoticePreferences(enabled = emptySet())
     private var session: AndroidMatrixSession? = null
+    private var accountNamespace: String? = null
     private var query: Job? = null
     private var queryVersion = 0L
     private var mutation: Job? = null
@@ -85,8 +139,16 @@ internal class MomentsController(
     private val foregroundState = MutableStateFlow(false)
     private val foreground get() = foregroundState.value
     private val postDrafts = MomentsDrafts()
+    private var draftJournal: MomentDraftJournal? = null
+    private var draftGrants: MomentDraftGrants? = null
+    private val blockedDrafts = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private var damagedDrafts = emptyMap<String, String>()
+    private val temporaryDrafts = mutableSetOf<String>()
+    // Includes recovered rows, even if their first read failed. Editing restored
+    // text must not acquire a new persistent permission for old attachments.
+    private val savedDraftMedia =
+        java.util.concurrent.ConcurrentHashMap<String, List<io.github.kangqiovo.rinlo.ui.MomentsLocalMedia>>()
     private val commentDrafts = MomentsDrafts()
-    private var notificationWatcher: Job? = null
     private var mediaDraftGeneration = 0L
     private var mediaPicker: MomentsPickerSnapshot? = null
     @Volatile private var publicationJob: Job? = null
@@ -94,8 +156,6 @@ internal class MomentsController(
     private var publicationControl: MomentUploadControl? = null
     private var publicationNotice: MomentPublicationNotice? = null
     private var successTimer: Job? = null
-    private val postUploads = DraftMediaUploads()
-    private val replyUploads = DraftMediaUploads()
     private val videoCovers = MomentVideoCovers()
     private var mediaMutation: Job? = null
     private val chatState = chats
@@ -110,10 +170,64 @@ internal class MomentsController(
         pageThumbs = momentThumbnails()
     }
 
-    fun attach(owner: AndroidMatrixSession, userId: String) {
+    private suspend fun restoreDrafts(owner: AndroidMatrixSession, userId: String) {
+        val grants = draftGrants ?: return
+        // Restore before exposing the editor. An unreadable account record must never
+        // be overwritten by a newly created empty draft.
+        val restored = try {
+            withContext(Dispatchers.IO) {
+                grants.update()
+                val rows = owner.readMomentDrafts(userId)
+                val decoded = decodeMomentDrafts(rows) { uri ->
+                    try {
+                        application.checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    } catch (_: SecurityException) { false }
+                }
+                decoded to rows.filter { (key, body) -> decoded[key] == null && damagedMomentDraft(body) }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { null }
+        if (session !== owner) return
+        damagedDrafts = restored?.second.orEmpty()
+        val decoded = restored?.first ?: return
+        blockedDrafts.retainAll(decoded.keys)
+        decoded.forEach { (key, value) ->
+            if (value == null) blockedDrafts.add(key)
+            else if (draftJournal == null || blockedDrafts.remove(key)) {
+                savedDraftMedia[key] = value.draft.localMedia
+                postDrafts.restore(key, value)
+            }
+        }
+        if (draftJournal == null) {
+            draftJournal = MomentDraftJournal(scope, onResult = { saved ->
+                if (session === owner) mutableState.update { it.copy(draftStorageFailed = !saved) }
+            }, stored = { key, record ->
+                val previous = savedDraftMedia[key].orEmpty()
+                val next = record?.draft?.localMedia.orEmpty()
+                if (previous != next) {
+                    val selected = next.filter { item -> previous.none { it.id == item.id } && !item.unavailable }
+                    val retained = grants.update(key, next.draftUris(), selected.draftUris())
+                    if (next.isEmpty()) savedDraftMedia.remove(key) else savedDraftMedia[key] = next
+                    withContext(Dispatchers.Main.immediate) {
+                        if (session === owner) {
+                            if (retained || next.isEmpty()) temporaryDrafts.remove(key) else temporaryDrafts.add(key)
+                            if ((state.value.route as? MomentsRoute.Compose)?.postDraftKey == key) {
+                                mutableState.update { it.copy(temporaryDraftMedia = key in temporaryDrafts) }
+                            }
+                        }
+                    }
+                }
+            }) { key, body -> key !in blockedDrafts && owner.writeMomentDraft(userId, key, body) }
+        }
+    }
+
+    suspend fun attach(owner: AndroidMatrixSession, userId: String, namespace: String) {
         if (session === owner) return
         detach()
         session = owner
+        accountNamespace = namespace
         val readers = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
         activityReaders = readers
         val activityApi = MomentsApi(owner)
@@ -127,8 +241,17 @@ internal class MomentsController(
                 }
             }
         }
+        draftGrants = MomentDraftGrants(application, namespace, userId)
+        restoreDrafts(owner, userId)
+        if (session !== owner || activityReaders !== readers) return
+        val original = MomentsRoute.Compose()
+        val interrupted = postDrafts.snapshot(original.postDraftKey)?.takeIf { it.transaction != null }
+        if (interrupted != null) publicationRoute = original
         var previousRooms = chatState.value.rooms
-        mutableState.value = MomentsUiState(ownUserId = userId).withChatDirectory(previousRooms)
+        mutableState.value = MomentsUiState(ownUserId = userId, feedInitialized = false,
+            publication = interrupted?.let {
+                MomentPublishProgress(MomentPublishStage.FAILED, 1, it.draft.attachmentCount.coerceAtLeast(1), interrupted = true)
+            }).withChatDirectory(previousRooms)
         readers.launch {
             chatState.collect { snapshot ->
                 if (session !== owner || activityReaders !== readers) return@collect
@@ -143,18 +266,13 @@ internal class MomentsController(
             }
         }
         attachPresence(owner, userId)
-        notificationWatcher = scope.launch {
-            try {
-                owner.chatNotificationCounts().collect { rooms ->
-                    if (session === owner && activityReaders === readers) {
-                        roomNotifications.value = rooms
-                        updateChatCount(chatState.value)
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // The Matrix SDK reports readiness and errors through the existing chat session.
+        readers.launch {
+            collectChatNoticeSnapshots(
+                current = { session === owner && activityReaders === readers },
+                subscribe = owner::chatNotificationSnapshots,
+            ) { snapshot ->
+                roomNotifications.value = snapshot
+                updateChatCount(chatState.value)
             }
         }
         startPolling(owner)
@@ -182,12 +300,21 @@ internal class MomentsController(
         previous.publisher.close()
     }
 
-    fun detach() {
+    /** Voluntary account changes must not tear down the only copy of a pending edit.
+     * Forced invalidation still detaches immediately and drains the journal. */
+    suspend fun flushDraftsBeforeSwitch(): Boolean = withContext(Dispatchers.Main.immediate) {
+        val owner = session
+        val journal = draftJournal
+        fun idle() = !state.value.busy && publicationJob?.isActive != true && state.value.draftExit == null
+        idle() && journal?.flush() != false && session === owner && draftJournal === journal && idle()
+    }
+
+    suspend fun detach() {
         leaveMediaDraft()
         stopPublication()
         policy = io.github.kangqiovo.rinlo.chat.MemberFeatures("")
-        postUploads.clear()
-        replyUploads.clear()
+        postDrafts.uploads.clear()
+        commentDrafts.uploads.clear()
         forgetPreview()
         videoCovers.clear()
         query?.cancel()
@@ -203,13 +330,13 @@ internal class MomentsController(
         failedReadBoundary = null
         livePresence?.visible?.clearObservations()
         livePresence?.scope?.cancel()
-        notificationWatcher?.cancel()
         shareReceipt?.cancel()
         shareReceipt = null
         shareRequestId = null
         shareWorker = null
         stopShareRequested = false
         session = null
+        accountNamespace = null
         livePresence = null
         activityReaders = null
         activityReadsInFlight.clear()
@@ -218,7 +345,15 @@ internal class MomentsController(
         recentFeed.clear()
         mediaPostOrigins.clear()
         cursors.clear()
-        roomNotifications.value = emptyMap()
+        roomNotifications.value = ChatNoticeSnapshot(emptyMap(), indexLoaded = false)
+        val pendingDrafts = draftJournal
+        draftJournal = null
+        draftGrants = null
+        pendingDrafts?.drain()
+        blockedDrafts.clear()
+        damagedDrafts = emptyMap()
+        savedDraftMedia.clear()
+        temporaryDrafts.clear()
         postDrafts.clear()
         commentDrafts.clear()
         mutableState.value = MomentsUiState()
@@ -245,7 +380,7 @@ internal class MomentsController(
             recentFeed.clear()
             forgetPreview()
             videoCovers.clear()
-            mutableState.update { it.copy(feed = MomentsPageItems(), profilePosts = MomentsPageItems(),
+            mutableState.update { it.copy(feed = MomentsPageItems(), feedInitialized = false, profilePosts = MomentsPageItems(),
                 unreadCount = 0, activity = MomentsPageItems(), post = null, comment = null, comments = MomentsPageItems()) }
         }
         if (!next.chat || !next.moments) if (shareRequestId != null) mutation?.cancel()
@@ -260,7 +395,22 @@ internal class MomentsController(
     fun setForeground(value: Boolean) {
         if (value == foreground) return
         foregroundState.value = value
+        if (value) {
+            // Pausing clears the decoder cache and invalidates in-flight covers.
+            // Only failed visible tiles observe this signal, including on search.
+            if (session != null) mutableState.update { it.copy(mediaRefreshId = it.mediaRefreshId + 1) }
+            draftGrants?.let { grants -> scope.launch { grants.update() } }
+            (state.value.route as? MomentsRoute.Compose)?.let { editor ->
+                postDrafts.expireMedia(editor.postDraftKey, System.currentTimeMillis())?.let { draft ->
+                    mutableState.update { it.copy(postDraft = draft) }
+                }
+            }
+        }
         if (!value) {
+            val editor = state.value.route as? MomentsRoute.Compose
+            if (editor != null && !state.value.busy && !state.value.draftBlocked) {
+                draftJournal?.save(editor.postDraftKey, postDrafts.snapshot(editor.postDraftKey), immediate = true)
+            }
             recentFeed.clear()
             forgetPreview()
             videoCovers.clear()
@@ -492,7 +642,7 @@ internal class MomentsController(
     private fun updateChatCount(snapshot: DirectChatUiState) {
         val joined = snapshot.rooms.filter { it.membership == DirectMembership.JOINED && !it.isSelf }
             .mapTo(mutableSetOf()) { it.id }
-        val countsByRoom = roomNotifications.value.filter { (id, count) -> count > 0 && id in joined }
+        val countsByRoom = roomNotifications.value.counts.filter { (id, count) -> count > 0 && id in joined }
         mutableUnreadChatRooms.value = countsByRoom
         val total = chatBadgeTotal(snapshot.rooms, countsByRoom)
         mutableCounts.update { it.copy(chat = total) }
@@ -669,10 +819,30 @@ internal class MomentsController(
             is MomentsAction.ReorderMedia -> editDraft(action.target) { it.reordered(action.ids) }
             is MomentsAction.EditMedia -> editDraft(action.target) { it.edited(action.id, action.crop) }
             MomentsAction.CancelPublication -> requestPublicationExit()
+            is MomentsAction.ReviewDraft -> {
+                val current = state.value
+                if (current.route !== action.route || current.ownUserId != action.owner || current.busy) return
+                if (current.draftBlocked) {
+                    mutableState.update { it.copy(busy = true) }
+                    scope.launch {
+                        restoreDrafts(owner, current.ownUserId)
+                        if (session !== owner) return@launch
+                        mutableState.update { it.copy(busy = false) }
+                        if (state.value.route === action.route) setRoute(action.route)
+                    }
+                } else if (current.interruptedDraft) {
+                    if (action.manual && current.manualReview) {
+                        mutableState.update { it.copy(interruptedDraft = false, manualReview = false) }
+                    } else if (!action.manual) reviewDraft(owner, current, action.route)
+                }
+            }
             is MomentsAction.ResolveDraftExit -> resolveDraftExit(action.request, action.decision)
+            is MomentsAction.ResumeRepost -> manageSavedRepost(owner, action.entry, discard = false)
+            is MomentsAction.DiscardRepost -> manageSavedRepost(owner, action.entry, discard = true)
+            is MomentsAction.DiscardDamagedDraft -> discardDamagedDraft(owner, action.entry)
             MomentsAction.ReopenPublication -> {
                 val destination = publicationRoute ?: return
-                if (state.value.publication?.stage != MomentPublishStage.FAILED) return
+                if (state.value.busy || state.value.publication?.stage != MomentPublishStage.FAILED) return
                 val issue = state.value.publication?.issue
                 publicationRoute = null
                 mutableState.update { it.copy(publication = null) }
@@ -781,10 +951,10 @@ internal class MomentsController(
         if (publicationRoute?.repost?.id in removed) {
             stopPublication()
         }
-        for (id in removed) {
-            postDrafts.discard(repostDraftKey(id))
-            commentDrafts.discard(id)
-        }
+        // The draft contains only the writer's own edits. A deleted source no longer
+        // authorizes a preview, but it must not silently erase those edits or a pending receipt.
+        for (id in removed) commentDrafts.discard(id)
+        refreshSavedReposts()
         query?.cancel()
         queryVersion++
         routeStack.removeAll(::unavailable)
@@ -903,6 +1073,8 @@ internal class MomentsController(
         if (route is MomentsRoute.Search && (previous != MomentsRoute.Profile(route.userId) ||
                 current.profile?.user?.userId != route.userId || !policy.moments || route.query.isNotEmpty())) return
         if (route is MomentsRoute.Compose) {
+            // A pending discard must finish before this editor can read the draft again.
+            if (current.busy) return
             if (publicationJob?.isActive == true) {
                 if (previous != MomentsRoute.Activity) open(MomentsRoute.Activity, null, false)
                 return
@@ -981,12 +1153,21 @@ internal class MomentsController(
         // Do not retain a search phrase after leaving its in-memory navigation entry.
         cursors.keys.removeAll { it is MomentsRoute.Search }
         this.viewedActivityId = viewedActivityId
+        if (route is MomentsRoute.Compose) postDrafts.expireMedia(route.postDraftKey, System.currentTimeMillis())
+        val saved = if (route == MomentsRoute.Activity) postDrafts.savedReposts(publicationRoute?.postDraftKey)
+            else emptyList()
         mutableState.update {
             it.copy(
+                savedReposts = saved,
                 route = route, issue = null, sharedPostId = null, shareResult = null,
                 draftExit = it.draftExit?.takeIf { prompt -> prompt.uploading || route === it.route },
                 refreshing = false, navigationDepth = routeStack.size,
                 postDraft = postDrafts.get((route as? MomentsRoute.Compose)?.postDraftKey),
+                interruptedDraft = route is MomentsRoute.Compose && postDrafts.snapshot(route.postDraftKey)?.transaction != null,
+                manualReview = false,
+                draftBlocked = route is MomentsRoute.Compose && (draftJournal == null || route.postDraftKey in blockedDrafts),
+                damagedDraft = if (route is MomentsRoute.Compose && route.postDraftKey in damagedDrafts) DamagedDraft() else null,
+                temporaryDraftMedia = route is MomentsRoute.Compose && route.postDraftKey in temporaryDrafts,
                 commentDraft = commentDrafts.get(route.postIdOrNull()),
                 profile = it.profile?.takeIf { profile ->
                     profile.user.userId == (route as? MomentsRoute.Profile)?.userId ||
@@ -1026,11 +1207,34 @@ internal class MomentsController(
         }
         currentCoroutineContext().ensureActive()
         if (version != queryVersion || !eligible() || !result.values.reusablePublicPage()) return
-        applyPage(owner, MomentsRoute.Feed, result) { copy(feed = feed.merge(result, false, MomentsPost::id)) }
+        applyPage(owner, MomentsRoute.Feed, result) { copy(feed = feed.merge(result, false, MomentsPost::id), feedInitialized = true) }
         recentFeed.accept(state.value.ownUserId, state.value.feed.items, append = false)
     }
 
-    private enum class PageLoad { ENTRY, NOTICE, STANDARD, APPEND, PULL_TO_REFRESH }
+    /** Join an existing entry/refresh without cancelling it if the gesture is abandoned. */
+    suspend fun loadFeedEnd(owner: AndroidMatrixSession): Int? {
+        fun current() = foreground && session === owner && policy.moments && state.value.route == MomentsRoute.Feed
+        if (!current()) return null
+        val initial = queryVersion
+        val pending = query?.takeIf { it.isActive }
+        pending?.join()
+        if (!current() || queryVersion != initial || state.value.busy || (pending != null && state.value.issue != null)) return null
+        if (state.value.feed.hasMore) {
+            load(PageLoad.FEED_END)
+            val job = query ?: return null
+            val version = queryVersion
+            try {
+                job.join()
+            } finally {
+                if (job.isActive) job.cancel()
+            }
+            if (job.isCancelled || version != queryVersion || !current()) return null
+        }
+        val finalState = state.value
+        return finalState.feed.items.size.takeIf { finalState.issue == null && !finalState.feed.loading && !finalState.feed.hasMore }
+    }
+
+    private enum class PageLoad { ENTRY, NOTICE, STANDARD, APPEND, FEED_END, PULL_TO_REFRESH }
 
     private fun load(request: PageLoad = PageLoad.STANDARD) {
         if (!policy.permits(state.value.route)) return
@@ -1039,7 +1243,7 @@ internal class MomentsController(
         val route = current.route
         if (route is MomentsRoute.Compose || route is MomentsRoute.Photo || route is MomentsRoute.Share) return
         if (route is MomentsRoute.Search && route.query.isBlank()) return
-        val append = request == PageLoad.APPEND
+        val append = request == PageLoad.APPEND || request == PageLoad.FEED_END
         val refreshing = request == PageLoad.PULL_TO_REFRESH
         val feedVisit = request == PageLoad.ENTRY && route == MomentsRoute.Feed
         if (feedVisit && current.issue == null && !current.busy && !current.feed.loading &&
@@ -1109,8 +1313,19 @@ internal class MomentsController(
             try {
                 when (route) {
                     MomentsRoute.Feed -> {
-                        val result = api.feed(cursor = cursor)
-                        applyPage(owner, route, result) { copy(feed = feed.merge(result, append, MomentsPost::id)) }
+                        val tail = if (request == PageLoad.FEED_END) withContext(Dispatchers.Default) {
+                            readFeedTail(checkNotNull(cursor)) { api.feed(cursor = it) }
+                        } else null
+                        val result = tail?.page ?: api.feed(cursor = cursor)
+                        // Earlier responses in a long batch may already be older than the
+                        // cover lease. Let visible tiles revalidate instead of renewing it.
+                        applyPage(owner, route, result, renewCovers = tail == null) {
+                            copy(feed = feed.merge(result, append, MomentsPost::id), feedInitialized = true)
+                        }
+                        tail?.failure?.let {
+                            recentFeed.clear()
+                            throw it
+                        }
                         if (foreground && session === owner && queryVersion == version && state.value.route == route) {
                             recentFeed.accept(state.value.ownUserId, state.value.feed.items, append)
                         }
@@ -1203,6 +1418,7 @@ internal class MomentsController(
         owner: AndroidMatrixSession,
         route: MomentsRoute,
         result: MomentsResults<T>,
+        renewCovers: Boolean = true,
         apply: MomentsUiState.() -> MomentsUiState,
     ) {
         currentCoroutineContext().ensureActive()
@@ -1211,7 +1427,7 @@ internal class MomentsController(
         if (cursor == null) cursors.remove(route) else cursors[route] = cursor
         // Renew only the rows in this authorized response. A merge or a page switch
         // must never refresh access to previously loaded attachments on other pages.
-        for (item in result.values) {
+        if (renewCovers) for (item in result.values) {
             val media = when (item) {
                 is MomentsPost -> if (item.deletionOnly) continue else item.media
                 is MomentsComment -> item.media
@@ -1221,19 +1437,29 @@ internal class MomentsController(
                 videoCovers.authorized(attachment)
             }
         }
-        mutableState.update(apply)
+        mutableState.update { previous ->
+            val page = apply(previous)
+            // An identical response still permits a retry of failed visible tiles.
+            if (previous.refreshing) page.copy(mediaRefreshId = previous.mediaRefreshId + 1) else page
+        }
     }
 
     private fun editDraft(target: MomentsPickerTarget, change: (MomentsDraft) -> MomentsDraft) {
         if (state.value.busy) return
+        if (target == MomentsPickerTarget.POST && (state.value.draftBlocked || state.value.interruptedDraft)) return
         when (target) {
             MomentsPickerTarget.POST -> {
                 val changed = when (val route = state.value.route) {
-                    is MomentsRoute.Compose -> postDrafts.change(route.postDraftKey, change)
+                    is MomentsRoute.Compose -> postDrafts.change(route.postDraftKey, change).also {
+                        draftJournal?.save(route.postDraftKey, postDrafts.snapshot(route.postDraftKey),
+                            immediate = it.localMedia != state.value.postDraft.localMedia)
+                    }
                     is MomentsRoute.Audience -> change(state.value.postDraft)
                     else -> return
                 }
-                mutableState.update { it.copy(postDraft = changed, issue = null) }
+                mutableState.update {
+                    it.copy(postDraft = changed, issue = null, interruptedDraft = it.interruptedDraft && it.postDraft == changed)
+                }
             }
             MomentsPickerTarget.COMMENT -> {
                 val postId = state.value.route.postIdOrNull() ?: return
@@ -1253,9 +1479,11 @@ internal class MomentsController(
     private fun requestBack() {
         val current = state.value
         current.draftExit?.let { return resolveDraftExit(it, MomentDraftDecision.RESUME) }
-        if (current.route !is MomentsRoute.Compose) return back()
+        val editor = current.route as? MomentsRoute.Compose ?: return back()
         if (current.busy) return // A text-only publish has already been submitted.
-        if (current.postDraft == MomentsDraft()) return back()
+        if (current.interruptedDraft || current.draftBlocked ||
+            (current.postDraft == MomentsDraft() && postDrafts.snapshot(editor.postDraftKey)?.transaction == null)
+        ) return back()
         mutableState.update { it.copy(draftExit = MomentDraftExit(uploading = false)) }
     }
 
@@ -1282,14 +1510,38 @@ internal class MomentsController(
             }
             return
         }
-        val route = if (request.uploading) publicationRoute else state.value.route as? MomentsRoute.Compose
+        val route = (if (request.uploading) publicationRoute else state.value.route as? MomentsRoute.Compose) ?: return
+        val progress = state.value.publication
         if (request.uploading) stopPublication()
-        if (decision == MomentDraftDecision.DISCARD && route != null) {
-            val key = route.postDraftKey
-            postUploads.discard(postDrafts.get(key))
-            postDrafts.discard(key)
+        val key = route.postDraftKey
+        val owner = session ?: return
+        val discard = decision == MomentDraftDecision.DISCARD
+        val checkpoint = draftJournal?.save(key, if (discard) null else postDrafts.snapshot(key), immediate = true)
+        mutableState.update { it.copy(busy = true) }
+        scope.launch {
+            try {
+                // A failed restore leaves the encrypted record untouched. The user
+                // can still explicitly discard the unsaved in-memory edit and leave.
+                if (checkpoint == null && !discard) return@launch
+                val saved = checkpoint?.await()
+                if (session !== owner) return@launch
+                if (saved == false) {
+                    if (request.uploading && progress != null && policy.canPublish) {
+                        publicationRoute = route
+                        mutableState.update {
+                            it.copy(publication = progress.copy(stage = MomentPublishStage.FAILED, issue = MomentsIssue.UNAVAILABLE))
+                        }
+                    }
+                    return@launch
+                }
+                if (discard) {
+                    postDrafts.discard(key)
+                }
+                if (!request.uploading && state.value.route === route) back()
+            } finally {
+                if (session === owner) mutableState.update { it.copy(busy = false) }
+            }
         }
-        if (!request.uploading) back()
     }
 
     private fun stopPublication() {
@@ -1307,24 +1559,138 @@ internal class MomentsController(
     }
 
     private fun published(count: Int) {
+        // A receipt for a different post must not overwrite a failed upload's only shortcut.
+        if (publicationRoute != null) return
         successTimer?.cancel()
         successTimer = scope.showMomentPublicationSuccess(mutableState, count)
+    }
+
+    private fun discardDamagedDraft(owner: AndroidMatrixSession, entry: DamagedDraft) {
+        val before = state.value
+        val editor = before.route as? MomentsRoute.Compose ?: return
+        val key = editor.postDraftKey
+        val expected = damagedDrafts[key] ?: return
+        if (before.busy || before.damagedDraft !== entry || !policy.canPublish || key !in blockedDrafts ||
+            publicationJob?.isActive == true || draftJournal == null) return
+        mutate {
+            if (session !== owner || state.value.damagedDraft !== entry) return@mutate
+            if (!owner.discardDamagedMomentDraft(before.ownUserId, key, expected)) {
+                throw MomentsRequestFailure(MomentsIssue.UNAVAILABLE)
+            }
+            if (session !== owner) return@mutate
+            damagedDrafts = damagedDrafts - key
+            blockedDrafts.remove(key)
+            postDrafts.discard(key)
+            savedDraftMedia.remove(key)
+            temporaryDrafts.remove(key)
+            if (state.value.route === editor) setRoute(editor)
+            draftGrants?.update(key)
+        }
+    }
+
+    private fun refreshSavedReposts() {
+        if (state.value.route == MomentsRoute.Activity) {
+            val saved = postDrafts.savedReposts(publicationRoute?.postDraftKey)
+            mutableState.update { it.copy(savedReposts = saved) }
+        }
+    }
+
+    private fun manageSavedRepost(owner: AndroidMatrixSession, entry: SavedRepost, discard: Boolean) {
+        val before = state.value
+        val journal = draftJournal ?: return
+        fun current() = session === owner && draftJournal === journal && policy.canPublish &&
+            state.value.route == MomentsRoute.Activity && state.value.savedReposts.any { it === entry }
+        if (before.busy || publicationJob?.isActive == true || !current()) return
+        val key = repostDraftKey(entry.sourceId)
+        val record = postDrafts.snapshot(key) ?: return
+        if (key in blockedDrafts || key == publicationRoute?.postDraftKey) return
+        mutate { api ->
+            try {
+                if (discard) {
+                    if (!journal.save(key, null, immediate = true).await()) {
+                        throw MomentsRequestFailure(MomentsIssue.UNAVAILABLE)
+                    }
+                    if (session === owner && draftJournal === journal) postDrafts.discard(key)
+                    return@mutate
+                }
+                // Check the receipt by ID first. A success must not depend on the source
+                // still being readable, and a local draft never contains its author's data.
+                val result = if (record.transaction == null) DraftReview.EDITABLE else {
+                    postDrafts.review(key, record.draft, journal, ::current) {
+                        api.reviewPublication(it, before.ownUserId, entry.sourceId)
+                    } ?: return@mutate
+                }
+                if (!current()) return@mutate
+                if (result == DraftReview.PUBLISHED) {
+                    published(record.draft.attachmentCount.coerceAtLeast(1))
+                    return@mutate
+                }
+                val source = api.post(entry.sourceId)
+                if (!current()) return@mutate
+                routeStack.add(MomentsRoute.Activity)
+                setRoute(MomentsRoute.Compose(MomentsReference(source.id, source.author)))
+                if (result == DraftReview.LEGACY) mutableState.update { it.copy(manualReview = true) }
+            } finally {
+                if (session === owner) refreshSavedReposts()
+            }
+        }
+    }
+
+    private fun reviewDraft(owner: AndroidMatrixSession, before: MomentsUiState, route: MomentsRoute.Compose) {
+        val key = route.postDraftKey
+        val journal = draftJournal ?: return
+        // Reconcile before checking the current audience or touching potentially expired media.
+        fun current() = session === owner && state.value.route === route && draftJournal === journal &&
+            policy.canPublish && state.value.ownUserId == before.ownUserId && state.value.interruptedDraft
+        mutate { api ->
+            val result = postDrafts.review(key, before.postDraft, journal, ::current) { txn ->
+                api.reviewPublication(txn, before.ownUserId, route.repost?.id)
+            }
+            if (!current()) return@mutate
+            when (result) {
+                DraftReview.PUBLISHED -> {
+                    published(before.postDraft.localMedia.size.coerceAtLeast(1))
+                    back()
+                }
+                DraftReview.EDITABLE -> mutableState.update { it.copy(interruptedDraft = false, manualReview = false) }
+                DraftReview.LEGACY -> mutableState.update { it.copy(manualReview = true) }
+                null -> Unit
+            }
+        }
     }
 
     private fun publish() {
         if (mediaPicker != null || state.value.inspectingMedia || state.value.busy || state.value.draftExit != null ||
             publicationJob?.isActive == true || !state.value.canSubmitAudience()) return
         val owner = session ?: return
+        val namespace = accountNamespace ?: return
         val route = state.value.route as? MomentsRoute.Compose ?: return
         val draft = state.value.postDraft
+        postDrafts.expireMedia(route.postDraftKey, System.currentTimeMillis())?.let { expired ->
+            mutableState.update { it.copy(postDraft = expired) }
+            return
+        }
+        if (state.value.draftBlocked || state.value.interruptedDraft || draft.localMedia.any { it.unavailable }) return
+        val journal = draftJournal ?: return
         if (draft.text.isBlank() && draft.attachmentCount == 0 && draft.location == null && route.repost == null) return
         val key = route.postDraftKey
-        val id = postDrafts.transaction(key, draft)
+        val author = state.value.ownUserId
         if (draft.localMedia.isEmpty()) {
             mutate { api ->
-                api.publish(draft, route.repost, id)
-                if (session !== owner || !postDrafts.complete(key, id)) return@mutate
-                if (publicationRoute == null) published(1)
+                val accepted = try {
+                    postDrafts.submitPost(key, draft, journal, current = { session === owner },
+                        confirmed = { api.publicationConfirmed(it, author, route.repost?.id) }) { wire, id ->
+                        api.publish(wire, route.repost, id, author)
+                    }
+                } catch (failure: Exception) {
+                    // Keep the on-screen editor subject to the same review as a reopened draft.
+                    if (session === owner && postDrafts.snapshot(key)?.transaction != null) {
+                        mutableState.update { it.reviewUnconfirmedPost(key, draft) }
+                    }
+                    throw failure
+                }
+                if (!accepted) return@mutate
+                published(1)
                 val current = state.value.route
                 if (current === route) back()
                 else if (current == MomentsRoute.Feed) load()
@@ -1347,24 +1713,38 @@ internal class MomentsController(
             val api = MomentsApi(owner)
             val identity = currentCoroutineContext()[Job]
             fun current() = session === owner && publicationJob === identity
-            val notice = MomentPublicationNotice.start(application, initial)
+            val notice = MomentPublicationNotice.start(application, namespace, initial)
             publicationNotice = notice
             try {
-                val wire = postUploads.prepare(draft, application, api) { progress ->
-                    mutableState.update {
-                        if (current() && control.running && it.draftExit == null) it.copy(publication = progress) else it
+                val accepted = postDrafts.submitPost(key, draft, journal, ::current, confirmed = { txn ->
+                    val published = api.publicationConfirmed(txn, author, route.repost?.id)
+                    control.checkpoint()
+                    published
+                }, prepare = {
+                    val wire = postDrafts.uploads.prepare(draft, application, api) { progress ->
+                        mutableState.update {
+                            if (current() && control.running && it.draftExit == null) it.copy(publication = progress) else it
+                        }
+                        if (current() && control.running) notice.progress(progress)
                     }
-                    if (current() && control.running) notice.progress(progress)
+                    // Stop accepting cancellation on Main before persisting the final transaction.
+                    control.checkpoint()
+                    if (current()) {
+                        val submitting = MomentPublishProgress(MomentPublishStage.PUBLISHING, count, count, 1, 1)
+                        mutableState.update { it.copy(publication = submitting) }
+                        notice.progress(submitting)
+                    }
+                    wire
+                }) { wire, id ->
+                    api.publish(wire, route.repost, id, author)
                 }
-                // This checkpoint and the transition to PUBLISHING are serialized with Cancel on Main.
-                control.checkpoint()
-                if (!current() || !postDrafts.pending(key, id)) return@launch
-                val submitting = MomentPublishProgress(MomentPublishStage.PUBLISHING, count, count, 1, 1)
-                mutableState.update { it.copy(publication = submitting) }
-                notice.progress(submitting)
-                api.publish(wire, route.repost, id)
-                if (!current() || !postDrafts.complete(key, id)) return@launch
-                postUploads.discard(draft)
+                if (!accepted) {
+                    if (current()) {
+                        publicationRoute = null
+                        mutableState.update { it.copy(publication = null) }
+                    }
+                    return@launch
+                }
                 recentFeed.clear()
                 publicationRoute = null
                 published(count)
@@ -1373,7 +1753,8 @@ internal class MomentsController(
                 control.checkpoint()
                 if (current()) mutableState.update {
                     it.copy(publication = it.publication?.copy(stage = MomentPublishStage.FAILED,
-                        issue = (failure as? MomentsRequestFailure)?.issue ?: MomentsIssue.UNAVAILABLE))
+                        issue = (failure as? MomentsRequestFailure)?.issue ?: MomentsIssue.UNAVAILABLE,
+                        interrupted = postDrafts.snapshot(key)?.transaction != null))
                 }
             } finally {
                 control.stop()
@@ -1401,11 +1782,10 @@ internal class MomentsController(
         if (draft.text.isBlank() && draft.attachmentCount == 0) return
         val id = commentDrafts.transaction(postId, draft)
         mutate { api ->
-            val wire = replyUploads.prepare(draft, application, api) {}
+            val wire = commentDrafts.uploads.prepare(draft, application, api) {}
             if (session !== publishingOwner || !commentDrafts.pending(postId, id)) return@mutate
             api.reply(postId, wire, id)
             if (session !== publishingOwner || !commentDrafts.complete(postId, id)) return@mutate
-            replyUploads.discard(draft)
             if (state.value.route.postIdOrNull() == postId) {
                 leaveMediaDraft()
                 mutableState.update { it.copy(commentDraft = MomentsDraft()) }
@@ -1471,7 +1851,9 @@ internal class MomentsController(
                 if (items.size > minOf(pick.launch.limit, slotsFor(target))) {
                     mutableState.update { it.copy(issue = MomentsIssue.ATTACHMENT_LIMIT) }
                 } else editDraft(target) {
-                    it.copy(localMedia = it.localMedia + items)
+                    val until = System.currentTimeMillis() + DraftGrantLifetime
+                    it.copy(localMedia = it.localMedia + if (target == MomentsPickerTarget.POST)
+                        items.map { item -> item.copy(readUntil = until) } else items)
                 }
             } catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
@@ -1586,7 +1968,7 @@ internal class MomentsController(
             val media = current.visibleVideo(id) ?: return null
             val api = MomentsApi(owner)
             return videoCovers.get(media, visible = {
-                session === owner && policy.moments && state.value.visibleVideo(id) == media
+                foreground && session === owner && policy.moments && state.value.visibleVideo(id) == media
             }) { offset, length -> api.readVideoRange(media, offset, length, cover = true) }
         }
         val thumbnails = if (!preview && foreground && current.route == MomentsRoute.Feed && current.issue == null)
@@ -2062,6 +2444,10 @@ private fun MomentsUiState.updateContactPost(postId: String, verified: MomentsPo
 }
 
 private fun DirectChatUiState.directPeers() = rooms.filter { it.group == null && !it.isSelf && it.peerId.isNotBlank() }
+
+internal fun MomentsUiState.reviewUnconfirmedPost(key: String, draft: MomentsDraft): MomentsUiState =
+    if ((route as? MomentsRoute.Compose)?.postDraftKey == key && postDraft == draft) copy(interruptedDraft = true)
+    else this
 
 private fun MomentsUiState.loading(route: MomentsRoute, loading: Boolean) = when (route) {
     MomentsRoute.Feed -> copy(feed = feed.copy(loading = loading))

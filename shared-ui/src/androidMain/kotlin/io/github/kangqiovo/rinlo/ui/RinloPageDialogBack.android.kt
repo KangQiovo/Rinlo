@@ -13,6 +13,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import kotlin.math.abs
@@ -32,16 +34,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
-internal actual fun ImmersivePageDialog(
+internal actual fun PageDialogWindow(
     onDismissRequest: () -> Unit,
-    canDismiss: Boolean,
-    content: @Composable (close: () -> Unit) -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    RinloPageDialog(onDismissRequest, canDismiss,
+    // Dialog owns a separate window and does not inherit Activity.enableEdgeToEdge().
+    Dialog(
+        onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) { close ->
+    ) {
         DialogSystemBars()
-        content(close)
+        // A banner in the underlying activity consumes only that window's insets.
+        CompositionLocalProvider(LocalBannerConsumesStatusBar provides false, content = content)
     }
 }
 

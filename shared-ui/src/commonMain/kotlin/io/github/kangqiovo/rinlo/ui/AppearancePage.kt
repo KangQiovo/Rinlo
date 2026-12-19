@@ -1,6 +1,7 @@
 package io.github.kangqiovo.rinlo.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +43,9 @@ internal fun AppearancePage(
     topPadding: Dp,
 ) {
     var resetRequested by rememberSaveable { mutableStateOf(false) }
+    val pin = LocalHomeIconPin.current
+    var chooseIcon by rememberSaveable { mutableStateOf(false) }
+    var manualPin by rememberSaveable { mutableStateOf(false) }
     val defaults = RinloAppearance(chat = appearance.chat, privacy = appearance.privacy)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -69,6 +75,13 @@ internal fun AppearancePage(
                         RinloThemeMode.DARK -> Res.string.appearance_dark
                     }
                 }) { onChange(appearance.copy(theme = it)) }
+                if (pin != null) {
+                    SettingsRow(
+                        title = stringResource(Res.string.home_icons),
+                        leading = { RinloAppIcon(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))) },
+                        onClick = { manualPin = false; chooseIcon = true },
+                    )
+                }
                 val accents = RinloAccent.entries.filter { wallpaperAvailable || it != RinloAccent.WALLPAPER }
                 val visibleAccent = appearance.accent.takeIf { it in accents } ?: RinloAccent.BRAND
                 AppearanceChoice(Res.string.appearance_accent, SettingsIcon.COLOR, accents, visibleAccent, { value ->
@@ -178,6 +191,38 @@ internal fun AppearancePage(
                     showArrow = false,
                     onClick = { resetRequested = true },
                 )
+            }
+        }
+    }
+    if (pin != null) {
+        RinloDialog(
+            show = chooseIcon, onDismiss = { chooseIcon = false },
+            title = stringResource(Res.string.home_icons),
+            summary = stringResource(if (manualPin) Res.string.home_icons_manual else Res.string.home_icons_add),
+            scrollContent = true, translucentGlass = true, placement = DialogPlacement.Bottom,
+        ) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (shape in HomeIconShape.entries) {
+                    val (width, height, label) = when (shape) {
+                        HomeIconShape.SQUARE -> Triple(38, 38, Res.string.home_icons_square)
+                        HomeIconShape.WIDE -> Triple(52, 24, Res.string.home_icons_wide)
+                        HomeIconShape.TALL -> Triple(24, 52, Res.string.home_icons_tall)
+                    }
+                    SettingsRow(
+                        title = stringResource(label),
+                        leading = {
+                            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                                RinloAppIcon(Modifier.size(width.dp, height.dp).clip(RoundedCornerShape(25)))
+                            }
+                        },
+                        showArrow = !manualPin,
+                        onClick = if (manualPin) null else ({
+                            if (pin(shape)) chooseIcon = false else manualPin = true
+                        }),
+                    )
+                }
+                RinloDialogAction(stringResource(Res.string.nickname_cancel), { chooseIcon = false },
+                    modifier = Modifier.fillMaxWidth())
             }
         }
     }

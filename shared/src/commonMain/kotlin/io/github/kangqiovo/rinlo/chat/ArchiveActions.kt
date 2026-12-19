@@ -12,5 +12,6 @@ interface ArchiveActions {
     val lastRun: StateFlow<ChatStorageResult?>
     suspend fun load()
     suspend fun select(window: ArchiveWindow)
-    suspend fun checkIfDue()
+    /** Milliseconds until another foreground check is useful. */
+    suspend fun checkIfDue(): Long
 }

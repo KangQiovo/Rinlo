@@ -74,9 +74,10 @@ actual fun AnimatedCoverImage(
     load: suspend () -> ByteArray?,
     modifier: Modifier,
     fit: Boolean,
+    onPreviewTap: (() -> Unit)?,
     fallback: @Composable () -> Unit,
 ) {
-    InlineVisualContent(identity, false, description, false, load, modifier, true, fallback, fit)
+    InlineVisualContent(identity, false, description, false, load, modifier, true, fallback, fit, onPreviewTap)
 }
 
 @Composable
@@ -90,6 +91,7 @@ private fun InlineVisualContent(
     cover: Boolean,
     fallback: @Composable () -> Unit,
     fit: Boolean = false,
+    onPreviewTap: (() -> Unit)? = null,
 ) {
     key(identity, video, compact, cover, fit) {
         val poster = if (video && !compact && !cover)
@@ -159,7 +161,7 @@ private fun InlineVisualContent(
                         .clip(if (compact) RoundedCornerShape(12.dp) else PanelShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AndroidView(
+                    val display: @Composable () -> Unit = { AndroidView(
                         factory = { InlineImageView(it).apply {
                             if (cover) {
                                 scaleType = if (fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
@@ -172,7 +174,9 @@ private fun InlineVisualContent(
                             (it.drawable as? AnimatedImageDrawable)?.stop()
                             it.setImageDrawable(null)
                         },
-                    )
+                    ) }
+                    if (onPreviewTap == null) display()
+                    else ZoomableMedia(identity, ratio, onTap = onPreviewTap, content = display)
                     if (video) Box(
                         Modifier.size(if (compact) 26.dp else 42.dp).background(Color.Black.copy(alpha = .5f), CircleShape),
                         contentAlignment = Alignment.Center,

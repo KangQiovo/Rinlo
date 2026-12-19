@@ -3,8 +3,6 @@ package io.github.kangqiovo.rinlo.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,12 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -26,15 +24,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.kangqiovo.rinlo.chat.ChatFileDetails
 import io.github.kangqiovo.rinlo.ui.resources.*
@@ -131,11 +125,17 @@ fun RinloFilePreview(
     }.semantics { onLongClick(menuTitle) { showActions(); true } }
     val currentPage = page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
     RinloPageDialog(onDismissRequest = onBack) { close ->
+        // Keep the editor in this window's composition and release the original video decoder.
+        val copies = if (visualMedia && media != null && !busy && !failed) {
+            LocalPreviewCopies.current?.invoke(PreviewSource.FileAttachment)
+        } else null
+        if (copies?.editing == true) return@RinloPageDialog
         RinloFrame(title = name, onBack = close) { top ->
             if (media != null && !busy && !failed) {
                 PreviewWithSource(sourceInfo, Modifier.fillMaxSize().padding(top = top)) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        media(showActions)
+                        media(showActions.takeUnless { copies.working || (copies != null && progress != null) })
+                        if (copies?.busy == true) AppProgress(Modifier.size(32.dp))
                         progress?.let {
                             ChatFileProgress(it, Modifier.align(Alignment.BottomCenter).background(colors.panel))
                         }
@@ -156,8 +156,8 @@ fun RinloFilePreview(
                         AppButton(stringResource(Res.string.file_preview_retry), onRetry, primary = false)
                     }
                     pageCount > 0 -> {
-                        Box(Modifier.fillMaxWidth().weight(1f).then(hold), contentAlignment = Alignment.Center) {
-                            FilePreviewPage(name, currentPage, renderPage)
+                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            FilePreviewPage(name, currentPage, renderPage, showActions, hold)
                         }
                         if (pageCount > 1) Row(
                             Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -172,23 +172,13 @@ fun RinloFilePreview(
                     }
                     text != null -> {
                         if (shortened) AppText(stringResource(Res.string.file_preview_excerpt), color = colors.muted, style = RinloType.detail)
-                        val pieces = remember(text, markdown) {
-                            if (markdown) markdownPreview(text) else text.chunked(2048).map { PreviewLine(it) }
-                        }
-                        LazyColumn(Modifier.fillMaxWidth().weight(1f).then(hold)) {
-                            items(pieces) { piece ->
-                                val style = when {
-                                    piece.heading -> RinloType.section
-                                    piece.code -> RinloType.detail.copy(fontFamily = FontFamily.Monospace)
-                                    else -> RinloType.body
-                                }
-                                if (markdown && !piece.code) {
-                                    AppText(
-                                        remember(piece.text) { renderInlineMarkdown(piece.text) },
-                                        style = style,
-                                        modifier = if (piece.heading) Modifier.padding(top = 8.dp, bottom = 4.dp) else Modifier,
-                                    )
-                                } else AppText(piece.text, style = style)
+                        val viewport = Modifier.fillMaxWidth().weight(1f).then(hold)
+                        if (markdown) {
+                            MarkdownDocument(text, viewport, lazy = true)
+                        } else {
+                            val pieces = remember(text) { text.chunked(2048) }
+                            LazyColumn(viewport) {
+                                items(pieces) { AppText(it) }
                             }
                         }
                     }
@@ -206,6 +196,7 @@ fun RinloFilePreview(
                 onExternal = onExternal,
                 title = menuTitle,
                 visualMedia = visualMedia,
+                copies = copies,
             )
         }
     }
@@ -221,35 +212,33 @@ internal fun ChatMediaPreviewActions(
     onExternal: (() -> Unit)? = null,
     title: String = stringResource(Res.string.media_preview_actions),
     visualMedia: Boolean = true,
+    copies: PreviewCopyActions? = null,
 ) {
+    val show = visible && !copies.working
+    val select = rememberPreviewSelection(show, onDismiss)
     RinloDialog(
         placement = DialogPlacement.Bottom,
-        show = visible,
-        onDismiss = onDismiss,
+        show = show,
+        onDismiss = { select {} },
         title = title,
         scrollContent = true,
         // The preview has its own Android window. Use the scaffold in that window.
         renderInRootScaffold = false,
     ) {
-        if (onSaveOriginal != null) RinloDialogAction(stringResource(
+        if (copies != null) PreviewCopyMenu(copies, select)
+        else if (onSaveOriginal != null) RinloDialogAction(stringResource(
             if (visualMedia) Res.string.media_preview_save_original else Res.string.file_preview_save,
-        ), {
-            onDismiss()
-            onSaveOriginal()
-        }, modifier = Modifier.fillMaxWidth())
+        ), { select(onSaveOriginal) }, modifier = Modifier.fillMaxWidth())
         if (onForward != null) RinloDialogAction(stringResource(Res.string.media_preview_forward), {
-            onDismiss()
-            onForward()
+            select(onForward)
         }, modifier = Modifier.fillMaxWidth())
         if (onSystemShare != null) RinloDialogAction(stringResource(Res.string.media_preview_system_share), {
-            onDismiss()
-            onSystemShare()
+            select(onSystemShare)
         }, modifier = Modifier.fillMaxWidth())
         if (onExternal != null) RinloDialogAction(stringResource(Res.string.file_preview_external), {
-            onDismiss()
-            onExternal()
+            select(onExternal)
         }, modifier = Modifier.fillMaxWidth())
-        RinloDialogAction(stringResource(Res.string.nickname_cancel), onDismiss, modifier = Modifier.fillMaxWidth())
+        RinloDialogAction(stringResource(Res.string.nickname_cancel), { select {} }, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -289,7 +278,9 @@ internal fun markdownPreview(source: String): List<PreviewLine> = buildList {
 }
 
 @Composable
-private fun FilePreviewPage(name: String, page: Int, render: suspend (Int) -> ImageBitmap?) {
+private fun FilePreviewPage(
+    name: String, page: Int, render: suspend (Int) -> ImageBitmap?, onHold: () -> Unit, placeholderActions: Modifier,
+) {
     data class PreviewImage(val loading: Boolean, val bitmap: ImageBitmap? = null)
     val rendered by produceState(PreviewImage(true), name, page) {
         value = PreviewImage(true)
@@ -297,26 +288,11 @@ private fun FilePreviewPage(name: String, page: Int, render: suspend (Int) -> Im
     }
     val bitmap = rendered.bitmap
     if (bitmap != null) {
-        var zoom by remember(name, page) { mutableFloatStateOf(1f) }
-        var offset by remember(name, page) { mutableStateOf(Offset.Zero) }
-        val transform = rememberTransformableState { scale, pan, _ ->
-            zoom = (zoom * scale).coerceIn(1f, 5f)
-            offset = if (zoom == 1f) Offset.Zero else offset + pan
+        ZoomableMedia(bitmap, bitmap.width.toFloat() / bitmap.height, onLongPress = onHold) {
+            Image(bitmap, contentDescription = name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
-        Box(Modifier.fillMaxSize().clipToBounds().transformable(transform)) {
-            Image(
-                bitmap, contentDescription = name,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = zoom
-                    scaleY = zoom
-                    val maxX = size.width * (zoom - 1f) / 2
-                    val maxY = size.height * (zoom - 1f) / 2
-                    translationX = offset.x.coerceIn(-maxX, maxX)
-                    translationY = offset.y.coerceIn(-maxY, maxY)
-                },
-                contentScale = ContentScale.Fit,
-            )
-        }
-    } else if (rendered.loading) AppProgress(Modifier.fillMaxWidth())
-    else AppText(stringResource(Res.string.file_preview_use_viewer), color = LocalRinloColors.current.muted)
+    } else Box(Modifier.fillMaxSize().then(placeholderActions), contentAlignment = Alignment.Center) {
+        if (rendered.loading) AppProgress(Modifier.fillMaxWidth())
+        else AppText(stringResource(Res.string.file_preview_use_viewer), color = LocalRinloColors.current.muted)
+    }
 }

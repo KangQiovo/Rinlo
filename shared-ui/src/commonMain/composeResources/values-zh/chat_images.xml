@@ -12,6 +12,8 @@
     <string name="chat_image_attachment_ready">图片已添加</string>
     <string name="chat_image_remove">移除</string>
     <string name="chat_message_actions">消息操作</string>
+    <string name="chat_expand_text">展开全文</string>
+    <string name="chat_collapse_text">收起全文</string>
     <string name="chat_quote_reply">引用回复</string>
     <string name="chat_quote_open">查看原消息</string>
     <string name="chat_quote_unavailable">原消息暂不可见</string>

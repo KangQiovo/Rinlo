@@ -11,9 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.kangqiovo.rinlo.session.MAX_RINLO_ACCOUNTS_PER_DEVICE
@@ -51,7 +48,14 @@ fun AccountSwitchPage(
     val count = otherAccounts.size + (if (current == null) 0 else 1)
     val atLimit = count >= MAX_RINLO_ACCOUNTS_PER_DEVICE
     val list = rememberLazyListState()
-    if (switchFailed && !busy) OperationIssueDialog(stringResource(Res.string.account_switch_retry), secure = true)
+    if (switchFailed && !busy) {
+        // A failed switch leaves the original session active. Keep it visible when the
+        // dialog closes, even when the selected account was at the end of a short pane.
+        LaunchedEffect(activeUserId) {
+            if (current != null) list.scrollToItem(0)
+        }
+        OperationIssueDialog(stringResource(Res.string.account_switch_retry), secure = true)
+    }
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize(),

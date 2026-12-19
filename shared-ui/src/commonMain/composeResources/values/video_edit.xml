@@ -1,0 +1,12 @@
+<resources>
+    <string name="video_edit_title">Edit video</string>
+    <string name="video_edit_trim">Trim</string>
+    <string name="video_edit_mute">Mute</string>
+    <string name="video_edit_unmute">Restore audio</string>
+    <string name="video_edit_save">Save copy to gallery</string>
+    <string name="video_edit_exporting">Exporting video…</string>
+    <string name="video_edit_cancel">Cancel export</string>
+    <string name="video_edit_saving">Saving to gallery…</string>
+    <string name="video_edit_failed">Couldn’t save a copy. Check available storage or try a shorter clip.</string>
+    <string name="video_edit_unavailable">This video can’t be edited on this device.</string>
+</resources>

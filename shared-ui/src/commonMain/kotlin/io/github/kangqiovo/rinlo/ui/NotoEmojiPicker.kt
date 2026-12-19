@@ -121,7 +121,7 @@ internal fun NotoEmojiPicker(
         Modifier.fillMaxWidth().height(height).padding(top = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        AppSearchField(query, { query = it.take(80) },
+        ComposerSearchField(query, { query = it.take(80) },
             stringResource(when {
                 animated -> Res.string.emoji_search_animated
                 asText -> Res.string.emoji_search_text
@@ -130,10 +130,11 @@ internal fun NotoEmojiPicker(
             Modifier.fillMaxWidth())
         LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(groups.size) { index ->
-                AppButton(stringResource(groups[index]), { selected = index }, compact = true, primary = selected == index)
+                ComposerAction(stringResource(groups[index]), { selected = index },
+                    enabled = enabled, primary = selected == index)
             }
         }
-        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+        ComposerPanel(Modifier.fillMaxWidth().weight(1f)) {
             val visible = entries
             when {
                 visible == null -> AppProgress()

@@ -46,6 +46,9 @@ import org.jetbrains.compose.resources.stringResource
 class ChatHistoryLookup(
     val search: (roomId: String, query: ChatHistoryQuery, after: String?) -> Flow<ChatHistorySearchPage>,
     val cachedThumbnail: suspend (roomId: String, message: DirectMessage) -> ByteArray?,
+    val inbox: ((String, ChatHistoryQuery, String?) -> Flow<ChatHistorySearchPage>)? = null,
+    val groupHistory: GroupHistoryAccess? = null,
+    val recalls: (() -> Flow<Pair<String, String>>)? = null,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -70,6 +73,9 @@ internal fun ChatHistorySearchPageContent(
     }
     val query = initial.copy(text = input.trim(), filter = filter, includeOlder = includeOlder)
     var pageStarts by remember(query, redactionRevision) { mutableStateOf<List<String?>>(listOf(null)) }
+    // Gaps in an earlier page still affect this query after skipping empty pages
+    // or navigating to a different page of valid matches.
+    var partialHistory by remember(query, redactionRevision) { mutableStateOf(false) }
     val pageStart = pageStarts.last()
     var attempt by remember { mutableStateOf(0) }
     // Invalidate old rows before the next search starts. A tap during debounce must
@@ -101,6 +107,7 @@ internal fun ChatHistorySearchPageContent(
                     contents = update.copy(examined = skipped + update.examined, complete = false)
                     update.complete
                 }
+                if (page.partial) partialHistory = true
                 val next = page.nextCursor
                 // A damaged or invalidated cursor can loop through several cached pages.
                 // Detect cycles without limiting the number of legitimate matches.
@@ -130,6 +137,7 @@ internal fun ChatHistorySearchPageContent(
             if (includeOlder) Res.string.history_filter_scanning else Res.string.history_search_scanning,
             contents.examined.toString(),
         )
+        partialHistory -> stringResource(Res.string.before_join_partial)
         contents.matches.isEmpty() -> stringResource(
             if (includeOlder) Res.string.history_filter_empty else Res.string.history_search_empty,
         )

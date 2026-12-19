@@ -3,6 +3,7 @@ package io.github.kangqiovo.rinlo.session
 import android.net.InetAddresses
 import de.connect2x.trixnity.clientserverapi.client.MatrixClientServerApiBaseClient
 import de.connect2x.trixnity.core.AuthRequired
+import de.connect2x.trixnity.core.ErrorResponse
 import de.connect2x.trixnity.core.MatrixServerException
 import io.ktor.client.plugins.retry
 import io.ktor.client.plugins.timeout
@@ -23,6 +24,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** A short-lived server observation, only valid for the account and device that requested it. */
@@ -139,11 +141,22 @@ internal suspend fun MatrixClientServerApiBaseClient.disconnectDiagnosticRoute(i
 }
 
 internal suspend fun MatrixClientServerApiBaseClient.reportDeviceFeedback(text: String) {
-    diagnosticsExchange(buildJsonObject {
-        put("kind", "feedback")
-        put("message", text.trim().validFeedback())
-    })
+    try {
+        diagnosticsExchange(buildJsonObject {
+            put("kind", "feedback")
+            put("message", text.trim().validFeedback())
+        })
+    } catch (failure: MatrixServerException) {
+        // The Matrix HTTP validator may consume the response before execute().
+        if (failure.statusCode != HttpStatusCode.TooManyRequests) throw failure
+        throw diagnosticLimit((failure.errorResponse as? ErrorResponse.LimitExceeded)?.retryAfterMillis?.toLong())
+    }
 }
+
+private fun diagnosticLimit(retry: Long?) = MatrixSessionFailure(
+    SessionStage.DEVICE_MANAGEMENT, SessionFailureReason.RATE_LIMITED,
+    retryAfterMillis = retry?.takeIf { it > 0 }?.coerceAtMost(86_400_000L),
+)
 
 private fun String.validFeedback(): String {
     require(isNotBlank() && codePointCount(0, length) <= 500)
@@ -165,7 +178,18 @@ private suspend fun MatrixClientServerApiBaseClient.diagnosticsExchange(payload:
     }.execute { response ->
         if (response.status == HttpStatusCode.Conflict) throw NetworkInspectionExpiredException()
         if (response.status == HttpStatusCode.TooManyRequests) {
-            throw MatrixSessionFailure(SessionStage.DEVICE_MANAGEMENT, SessionFailureReason.RATE_LIMITED)
+            val body = response.bodyAsChannel().readRemaining(8193L).readByteArray()
+            val retry = try {
+                if (body.size > 8192) null else {
+                    val value = Json.parseToJsonElement(body.decodeToString()).jsonObject["retry_after_ms"]
+                    (value as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+                }
+            } catch (_: IllegalArgumentException) {
+                null
+            } finally {
+                body.fill(0)
+            }
+            throw diagnosticLimit(retry)
         }
         response.requireGatewayJson()
         val bytes = response.bodyAsChannel().readRemaining(8193L).readByteArray()

@@ -65,8 +65,9 @@ fun ChatMediaReviewScreen(
     RinloFrame(
         title = stringResource(Res.string.chat_media_index, selectedIndex + 1, count),
         onBack = onBack,
-        actionLabel = stringResource(Res.string.chat_remove_file).takeIf { count > 1 },
-        onAction = { if (stable) onRemove(selectedIndex) },
+        trailingContent = if (count > 1) {
+            { ComposerAction(stringResource(Res.string.chat_remove_file), { onRemove(selectedIndex) }, enabled = stable) }
+        } else null,
     ) { top ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(top = top)) {
             val compact = maxHeight < 360.dp
@@ -90,15 +91,17 @@ fun ChatMediaReviewScreen(
                     items(count) { index ->
                         val active = index == selectedIndex
                         val shape = RoundedCornerShape(14.dp)
+                        val error = failed(index)
+                        val label = if (error) stringResource(Res.string.chat_media_unavailable, index + 1)
+                            else stringResource(Res.string.chat_media_index, index + 1, count)
                         Box(
                             Modifier.size(tile).clip(shape).background(colors.panel)
                                 .border(if (active) 2.dp else 1.dp, if (active) colors.primary else colors.divider, shape)
-                                .clickable(role = Role.Button) { scope.launch { pager.scrollToPage(index) } }
+                                .clickable(role = Role.Button, onClickLabel = label) { scope.launch { pager.scrollToPage(index) } }
                                 .semantics { selected = active }.testTag("chat-media-item-$index")
                                 .padding(3.dp).clip(RoundedCornerShape(11.dp)),
                         ) {
                             if (ready(index)) thumbnail(index)
-                            val error = failed(index)
                             AppText(if (error) "!" else (index + 1).toString(), Modifier.align(Alignment.TopEnd)
                                 .background(when { error -> colors.errorContainer; active -> colors.primary; else -> colors.panel },
                                     RoundedCornerShape(8.dp))
@@ -115,15 +118,15 @@ fun ChatMediaReviewScreen(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (editable(selectedIndex)) AppButton(
+                    if (editable(selectedIndex)) ComposerAction(
                         stringResource(Res.string.photo_preview_edit), { onEdit(selectedIndex) },
-                        Modifier.weight(1f).testTag("chat-media-edit"), enabled = stable, primary = false, compact = compact,
+                        Modifier.weight(1f).testTag("chat-media-edit"), enabled = stable,
                     )
                     if (invalid != null && invalid != selectedIndex) {
-                        AppButton(stringResource(Res.string.chat_media_check, invalid + 1),
-                            { scope.launch { pager.scrollToPage(invalid) } }, Modifier.weight(1.5f), compact = compact)
-                    } else AppButton(stringResource(Res.string.chat_media_confirm, count), onConfirm,
-                        Modifier.weight(1.5f).testTag("chat-media-confirm"), enabled = complete && stable, compact = compact)
+                        ComposerAction(stringResource(Res.string.chat_media_check, invalid + 1),
+                            { scope.launch { pager.scrollToPage(invalid) } }, Modifier.weight(1.5f), primary = true)
+                    } else ComposerAction(stringResource(Res.string.chat_media_confirm, count), onConfirm,
+                        Modifier.weight(1.5f).testTag("chat-media-confirm"), enabled = complete && stable, primary = true)
                 }
             }
         }

@@ -89,6 +89,7 @@ internal class ConversationSettings(
     val hasLocalHistory: Boolean,
     val changeLocalHistory: (suspend (restore: Boolean) -> Boolean)? = null,
     val removeContact: (() -> Unit)? = null,
+    val onBeforeJoin: (() -> Unit)? = null,
 )
 
 @Composable
@@ -229,6 +230,9 @@ private fun LazyListScope.conversationOptions(
                 icon = SettingsIcon.SEARCH,
                 summary = if (historyFiltersAvailable) stringResource(Res.string.history_filter_summary) else null,
                 onClick = { onSearch(ChatHistoryQuery("")) },
+            )
+            if (onBeforeJoin != null) SettingsRow(
+                title = stringResource(Res.string.before_join_title), icon = SettingsIcon.SEARCH, onClick = onBeforeJoin,
             )
         }
     }

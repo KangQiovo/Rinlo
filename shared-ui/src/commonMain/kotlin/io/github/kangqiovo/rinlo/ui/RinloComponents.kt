@@ -55,8 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
 @Composable
 internal expect fun AppText(
@@ -336,10 +334,9 @@ private fun Modifier.suppressPageInput(): Modifier = clearAndSetSemantics { hide
 
 /** This dialog owns a new window. Draw behind system bars and let the inner app bar handle its inset. */
 @Composable
-internal expect fun ImmersivePageDialog(
+internal expect fun PageDialogWindow(
     onDismissRequest: () -> Unit,
-    canDismiss: Boolean = true,
-    content: @Composable (close: () -> Unit) -> Unit,
+    content: @Composable () -> Unit,
 )
 
 /** Same motion setting for full-page dialogs, which own their system back dispatch. */
@@ -347,7 +344,6 @@ internal expect fun ImmersivePageDialog(
 fun RinloPageDialog(
     onDismissRequest: () -> Unit,
     canDismiss: Boolean = true,
-    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     content: @Composable (close: () -> Unit) -> Unit,
 ) {
     val seamless = LocalRinloAppearance.current.pageMotion == RinloPageMotion.SEAMLESS
@@ -376,7 +372,7 @@ fun RinloPageDialog(
         } else progress.snapTo(1f)
         if (closing.value) finish()
     }
-    Dialog(onDismissRequest = close, properties = properties) {
+    PageDialogWindow(onDismissRequest = close) {
         val predictivePreview = rememberPageDialogBack(predictive = !seamless && motionAllowed,
             canDismiss = canDismiss && !closing.value && !dismissed.value, onBack = close)
         // Keep the exposed strip stationary while the preview follows the gesture.

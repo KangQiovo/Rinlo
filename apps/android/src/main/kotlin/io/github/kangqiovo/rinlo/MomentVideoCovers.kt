@@ -10,6 +10,7 @@ import io.github.kangqiovo.rinlo.ui.MomentsMediaReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -20,11 +21,7 @@ private typealias CoverReader = suspend (Long, Int) -> ByteArray
 
 private suspend fun decodeVideoCover(size: Long, read: CoverReader): ImageBitmap? =
     withContext(Dispatchers.IO) {
-        val job = currentCoroutineContext()
-        MomentMovieDataSource(size) { offset, count ->
-            job.ensureActive()
-            read(offset, count)
-        }.use { stream ->
+        MomentMovieDataSource(size, coroutineContext.job, read).use { stream ->
             MediaMetadataRetriever().use { decoder ->
                 decoder.setDataSource(stream)
                 decoder.getScaledFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512)
@@ -91,6 +88,8 @@ internal class MomentVideoCovers(
                     if (current()) decode(size, read) else null
                 }
             } catch (_: Exception) {
+                // The retriever can translate a cancelled read into a decoder failure.
+                // Propagate tile cancellation while allowing an individual failed cover to fall back.
                 currentCoroutineContext().ensureActive()
                 null
             } ?: return@withLock null

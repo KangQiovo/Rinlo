@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.annotation.MainThread
+import io.github.kangqiovo.rinlo.ui.HomeNotificationDestination
 import io.github.kangqiovo.rinlo.ui.MomentPublishProgress
 import io.github.kangqiovo.rinlo.ui.MomentPublishStage
 import java.util.UUID
@@ -27,7 +28,7 @@ private const val CHANNEL = "rinlo.moments.publication"
 
 /** No draft, file, account or session information is sent to Android. */
 internal class MomentPublicationNotice private constructor(
-    private val app: Context, initial: MomentPublishProgress,
+    private val app: Context, private val namespace: String, initial: MomentPublishProgress,
 ) : AutoCloseable {
     private data class Snapshot(val stage: MomentPublishStage, val item: Int, val count: Int,
         val percent: Int?, val paused: Boolean = false)
@@ -46,8 +47,8 @@ internal class MomentPublicationNotice private constructor(
     private val manager = checkNotNull(app.getSystemService(NotificationManager::class.java))
     private val id = UUID.randomUUID().toString()
     private val intent = Intent(app, MomentPublicationService::class.java).setIdentifier(id)
-    private val open by lazy {
-        val target = Intent(app, MainActivity::class.java).setAction(OPEN_MOMENT_NOTICES)
+    private val open = lazy {
+        val target = Intent(app, MainActivity::class.java).setAction(OPEN_PUBLICATION_NOTICE).setIdentifier(id)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         PendingIntent.getActivity(app, MOMENT_PUBLICATION_NOTICE_ID, target, PendingIntent.FLAG_IMMUTABLE)
     }
@@ -72,7 +73,7 @@ internal class MomentPublicationNotice private constructor(
             step.percent?.let { append("  $it%") }
         }
         return downloadProgressNotification(app, CHANNEL, app.getString(R.string.moment_upload_channel),
-            open, step.percent, detail)
+            open.value, step.percent, detail)
     }
 
     private fun observe(service: MomentPublicationService?) {
@@ -106,6 +107,7 @@ internal class MomentPublicationNotice private constructor(
         if (active !== this) return
         active = null
         scope.cancel()
+        if (open.isInitialized()) runCatching { open.value.cancel() }
         try { app.stopService(intent) } catch (_: RuntimeException) { /* The system may have stopped the service. */ }
         try { manager.cancel(MOMENT_PUBLICATION_NOTICE_ID) } catch (_: RuntimeException) { /* Permission revoked. */ }
     }
@@ -114,9 +116,10 @@ internal class MomentPublicationNotice private constructor(
         private var active: MomentPublicationNotice? = null
 
         @MainThread
-        fun start(context: Context, initial: MomentPublishProgress): MomentPublicationNotice {
+        fun start(context: Context, namespace: String, initial: MomentPublishProgress): MomentPublicationNotice {
+            require(namespace.isNotBlank())
             active?.close()
-            val notice = MomentPublicationNotice(context.applicationContext, initial)
+            val notice = MomentPublicationNotice(context.applicationContext, namespace, initial)
             active = notice
             // Start from the visible composer, like the updater. A queued start after an instant
             // cancellation must not impose a startForeground deadline on a finished operation.
@@ -124,6 +127,19 @@ internal class MomentPublicationNotice private constructor(
             if (started == null) notice.observe(null)
             return notice
         }
+
+        // A tap can be in transit when close() cancels its PendingIntent. Only the live
+        // publication may resolve this opaque id to an account. Never persist that mapping.
+        @MainThread
+        fun destination(id: String?): NoticeDestination? {
+            val current = active?.takeIf { it.id == id } ?: return null
+            return NoticeDestination(HomeNotificationDestination.MOMENTS, current.namespace, null,
+                publicationId = current.id)
+        }
+
+        @MainThread
+        fun isCurrent(namespace: String, id: String): Boolean =
+            active?.let { it.namespace == namespace && it.id == id } == true
 
         fun attach(service: MomentPublicationService, intent: Intent?): Boolean {
             val owner = active ?: return false

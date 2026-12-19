@@ -1,7 +1,12 @@
 package io.github.kangqiovo.rinlo.ui
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 
 enum class RinloThemeMode {
     SYSTEM, LIGHT, DARK,
@@ -116,3 +121,21 @@ internal val RinloAccent.isSeedColor: Boolean
 internal val RinloPaletteStyle.supportsModernGeneration: Boolean
     get() = this == RinloPaletteStyle.SOFT || this == RinloPaletteStyle.NEUTRAL ||
         this == RinloPaletteStyle.VIVID || this == RinloPaletteStyle.EXPRESSIVE
+
+/**
+ * Two rows can fire before the parent recomposes. Apply edits to the last submitted
+ * value until a new value arrives from the owner. A recycled row must also use the
+ * current callback, rather than a copy of the entire settings page from an earlier frame.
+ */
+@Composable
+internal fun <T> rememberSettingsEditor(value: T, onChange: (T) -> Unit): (T.() -> T) -> Unit {
+    val pending = remember(value) { mutableStateOf(value) }
+    val applyEdit by rememberUpdatedState<(T.() -> T) -> Unit> { edit ->
+        val next = pending.value.edit()
+        if (next != pending.value) {
+            pending.value = next
+            onChange(next)
+        }
+    }
+    return remember { { edit -> applyEdit(edit) } }
+}

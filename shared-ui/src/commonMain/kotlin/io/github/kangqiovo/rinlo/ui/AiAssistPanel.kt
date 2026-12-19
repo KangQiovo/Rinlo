@@ -234,8 +234,8 @@ fun AiAssistPanel(
                                     AppText(stringResource(Res.string.ai_auto_limits), style = RinloType.detail, color = colors.muted)
                                     if (state.autoStarting) AppProgress(Modifier.fillMaxWidth())
                                     if (!running && autoEligible) {
-                                        AppButton(
-                                            stringResource(Res.string.ai_auto_start),
+                                        ComposerAction(
+                                            stringResource(Res.string.ai_auto_start), primary = true,
                                             onClick = {
                                                 approval = AutomaticApproval(state.endpoint, state.providerRevision, state.modelId, state.strength)
                                             },
@@ -267,6 +267,7 @@ fun AiAssistPanel(
                                         fieldModifier = Modifier.onFocusChanged { insideEditor = it.hasFocus },
                                         onValueChange = { prompt = it },
                                         label = stringResource(Res.string.ai_prompt),
+                                        cornerRadius = 22.dp,
                                         helper = stringResource(if (prompt.length > AI_PROMPT_LIMIT)
                                             Res.string.ai_invalid_prompt else Res.string.ai_conversation_note),
                                         invalid = prompt.length > AI_PROMPT_LIMIT,
@@ -275,8 +276,8 @@ fun AiAssistPanel(
                                         maxLines = 5,
                                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                                     )
-                                    AppButton(
-                                        stringResource(Res.string.ai_review),
+                                    ComposerAction(
+                                        stringResource(Res.string.ai_review), primary = true,
                                         onClick = {
                                             keyboard?.hide()
                                             pending = AiAssistAction.Submit(
@@ -434,7 +435,7 @@ private fun AiAssistAnswer(
         SelectionContainer {
             AppText(result.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
-        AppButton(
+        ComposerAction(
             stringResource(Res.string.ai_insert_draft),
             onClick = { onInsertDraft(result.text) },
             modifier = Modifier.fillMaxWidth(),
@@ -458,7 +459,7 @@ private fun AiAssistAnswer(
             )
         }
         if (sourceLimit < sources.size) {
-            AppButton(
+            ComposerAction(
                 stringResource(Res.string.ai_more_sources),
                 onClick = { sourceLimit += SourcePageSize },
                 modifier = Modifier.fillMaxWidth(),

@@ -13,7 +13,6 @@ import io.github.kangqiovo.rinlo.chat.DirectRoom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -22,7 +21,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.update
 
 class MatrixWakeSnapshot internal constructor(
     val rooms: List<DirectRoom>,
@@ -30,6 +28,8 @@ class MatrixWakeSnapshot internal constructor(
     val decisions: List<ContactInvitationDecision>,
     val retryPendingChats: Boolean = false,
     val retryPendingDecisions: Boolean = false,
+    val chatsReady: Boolean = true,
+    val unprojectedUnread: Set<String> = emptySet(),
     private val finish: (Boolean) -> Boolean = { it },
 ) {
     /** The SDK cursor can be committed earlier than the Android notification. */
@@ -39,11 +39,35 @@ class MatrixWakeSnapshot internal constructor(
     override fun toString() = "MatrixWakeSnapshot(redacted)"
 }
 
+/** A sync can have real counts for some rooms before the local notification index is available. */
+data class ChatNoticeSnapshot(val counts: Map<String, Int>, val indexLoaded: Boolean) {
+    override fun toString() = "ChatNoticeSnapshot(redacted)"
+}
+
+internal fun chatNoticeSnapshots(
+    reported: Flow<ChatNoticeSnapshot?>,
+    cached: Flow<Map<String, Int>?>,
+): Flow<ChatNoticeSnapshot> = combine(reported, cached.onStart { emit(null) }) { server, sdk ->
+    // Keep the early sync delta (including explicit zeros). A real empty index must still
+    // reach the foreground after a provisional empty map, even if no counts changed.
+    ChatNoticeSnapshot(server?.let { mergeChatUnreadCounts(it.counts, sdk.orEmpty()) }.orEmpty(),
+        indexLoaded = server?.indexLoaded == true && sdk != null)
+}.distinctUntilChanged()
+
+/** The SDK notification index can settle after the cursor, even with no further
+ * network events. Treat a local change only as a signal to recheck the account. */
+internal fun noticeBatchSignals(commits: Flow<Unit>, index: Flow<Map<String, Int>>): Flow<Unit> =
+    combine(commits, index.onStart { emit(emptyMap()) }.distinctUntilChanged()) { _, _ -> Unit }
+
 /** Tracks count metadata on the current SDK sync without retaining events or fetching history. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class ChatUnreadCounts(client: MatrixClient, private val calls: MatrixCallSessions) {
-    private val reported = MutableStateFlow<Map<String, Int>?>(emptyMap())
+internal class ChatUnreadCounts(
+    client: MatrixClient, private val calls: MatrixCallSessions, cache: ChatUnreadCache,
+) {
+    private val history = ChatUnreadHistory(cache::read, cache::write)
     private val cachedCounts = client.observeSdkChatUnreadCounts()
+    fun notificationBatches(commits: Flow<Unit>) = noticeBatchSignals(commits, cachedCounts)
+
     private val unsubscribe = client.api.sync.subscribe(Priority.AFTER_DEFAULT) { sync ->
         val rooms = sync.syncResponse.room ?: return@subscribe
         val joined = buildMap {
@@ -52,31 +76,25 @@ internal class ChatUnreadCounts(client: MatrixClient, private val calls: MatrixC
             }
         }
         val left = rooms.leave.orEmpty().keys.mapTo(mutableSetOf()) { it.full }
-        if (joined.isNotEmpty() || left.isNotEmpty()) {
-            reported.update { it?.applyChatUnreadDelta(joined, left) }
-        }
+        if (joined.isNotEmpty() || left.isNotEmpty()) history.update(joined, left)
     }
 
-    val counts: Flow<Map<String, Int>> = combine(
-        reported,
-        cachedCounts.onStart { emit(emptyMap()) },
-    ) { server, sdk ->
-        server?.let { mergeChatUnreadCounts(it, sdk) }.orEmpty()
-    }.distinctUntilChanged()
+    val snapshots: Flow<ChatNoticeSnapshot> = chatNoticeSnapshots(history.snapshots, cachedCounts)
         .combine(calls.decoded) { counts, _ -> counts }
         .combine(calls.limits) { counts, _ -> counts }
-        .mapLatest { visibleNoticeCounts(it, calls::visibleUnread) }
+        .mapLatest { it.copy(counts = visibleNoticeCounts(it.counts, calls::visibleUnread)) }
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
 
-    suspend fun snapshot(): Map<String, Int> {
+    suspend fun snapshot(): ChatNoticeSnapshot {
         val local = cachedCounts.first()
-        return visibleNoticeCounts(mergeChatUnreadCounts(checkNotNull(reported.value), local), calls::visibleUnread)
+        val server = history.current()
+        return server.copy(counts = visibleNoticeCounts(mergeChatUnreadCounts(server.counts, local), calls::visibleUnread))
     }
 
     fun close() {
-        reported.value = null
         unsubscribe()
+        history.close()
     }
 }
 

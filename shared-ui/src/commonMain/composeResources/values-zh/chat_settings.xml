@@ -2,7 +2,8 @@
     <string name="chat_settings_title">聊天设置</string>
     <string name="chat_settings_input">输入与发送</string>
     <string name="chat_settings_enter_to_send">回车发送消息</string>
-    <string name="chat_settings_enter_to_send_summary">隐藏发送按钮，按回车发送消息或附件。按 Shift + Enter 换行。</string>
+    <string name="chat_settings_enter_to_send_summary">隐藏发送按钮，用输入法的发送键发送消息或附件。</string>
+    <string name="chat_settings_enter_to_send_hardware_summary">隐藏发送按钮，按回车发送消息或附件。按 Shift + Enter 换行。</string>
     <string name="chat_settings_ctrl_enter_to_send">Ctrl + Enter 发送</string>
     <string name="chat_settings_ctrl_enter_to_send_summary">使用实体键盘时，可单独开启此快捷键。</string>
     <string name="chat_settings_share_typing">分享输入状态</string>

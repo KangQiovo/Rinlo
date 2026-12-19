@@ -1,0 +1,8 @@
+<resources>
+    <string name="home_icons">Home screen icons</string>
+    <string name="home_icons_add">Choose a size to add a Rinlo widget. Tap it to open the app.</string>
+    <string name="home_icons_manual">Touch and hold an empty area of the home screen. Open Widgets and select Rinlo.</string>
+    <string name="home_icons_square">Square  2 × 2</string>
+    <string name="home_icons_wide">Horizontal  2 × 1</string>
+    <string name="home_icons_tall">Vertical  1 × 2</string>
+</resources>

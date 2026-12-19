@@ -50,12 +50,23 @@ internal sealed class ForwardBundleContent {
 }
 
 internal const val MatrixForwardBundleItemLimit = io.github.kangqiovo.rinlo.chat.MergedForwardEntryLimit
-internal const val MatrixForwardBundleMediaLimit = 64L * 1024 * 1024
+internal const val MatrixForwardBundleMediaLimit = 2 * ChatFileLimit
 private const val MatrixForwardBundleJsonLimit = 24_576
-private const val MatrixForwardBundleType = "io.github.kangqiovo.rinlo.forward.v1"
-internal const val ContactBundleFormat = "io.github.kangqiovo.rinlo.forward.v2"
-internal const val EmojiBundleFormat = "io.github.kangqiovo.rinlo.forward.v3"
-internal val Text.isForwardBundle: Boolean get() = format == ContactBundleFormat || format == EmojiBundleFormat
+private const val BundleFormatPrefix = "io.github.kangqiovo.rinlo.forward."
+private const val MatrixForwardBundleType = BundleFormatPrefix + "v1"
+internal const val ContactBundleFormat = BundleFormatPrefix + "v2"
+internal const val EmojiBundleFormat = BundleFormatPrefix + "v3"
+internal const val AuthoredBundleFormat = BundleFormatPrefix + "v4"
+internal const val LargeMediaBundleFormat = BundleFormatPrefix + "v5"
+private const val UpdateBundleFallback = "[转发消息]\n请更新 Rinlo 查看完整记录"
+
+/** Never send a compatibility notice to an automatic reply provider, even for future versions. */
+internal val Text.hasForwardBundleFormat: Boolean get() = format?.startsWith(BundleFormatPrefix) == true
+
+/** Decode only known versions. Unknown versions still display their ordinary text fallback. */
+internal val Text.isForwardBundle: Boolean
+    get() = format == ContactBundleFormat || format == EmojiBundleFormat ||
+        format == AuthoredBundleFormat || format == LargeMediaBundleFormat
 private const val ForwardedMessagesFallback = "Forwarded messages"
 private const val ForwardBundleLastTimestamp = 253_402_300_799_999L // End of year 9999 UTC.
 private val BundleRootFields = setOf("body", "msgtype", "records")
@@ -67,11 +78,11 @@ private val BundleMediaKinds = ForwardMediaKind.entries.associateBy { it.name.lo
 /** Handles only the bounded format carried inside an authorized, decrypted room event. */
 internal object MatrixForwardBundleCodec {
     // Legacy readers reject an entire v1 transcript for one unknown row. Keep v1
-    // unchanged for ordinary bundles. Card and emoji bundles travel in an encrypted m.text
+    // unchanged for ordinary bundles. Newer bundles travel in an encrypted m.text
     // with a readable fallback. Only the explicit format can carry structured rows.
     fun encode(entries: List<ForwardBundleEntry>, serverName: String): RoomMessageEventContent? {
         if (!entries.isValidForwardBundle(serverName)) return null
-        val summary = entries.fallback()
+        val summary = entries.fallback(explicitAuthorship = true)
         val raw = buildJsonObject {
             if (summary == null) {
                 put("msgtype", MatrixForwardBundleType)
@@ -108,13 +119,31 @@ internal object MatrixForwardBundleCodec {
         if (!raw.hasBoundedShape()) return null
         val records = raw["records"] as? JsonArray ?: return null
         if (records.size !in 1..MatrixForwardBundleItemLimit) return null
-        val entries = records.map { (it as? JsonObject)?.readEntry(serverName) ?: return null }
+        // Historical v1–v3 bundles may already contain ai.text and ai.media. Validate
+        // their original envelope even though re-forwarding them now uses v4.
+        val explicitAuthorship = content is Text &&
+            (content.format == AuthoredBundleFormat || content.format == LargeMediaBundleFormat)
+        val entries = records.map { (it as? JsonObject)?.readEntry(serverName, explicitAuthorship) ?: return null }
         if (!entries.isValidForwardBundle(serverName)) return null
-        if (entries.fallback() != (content as? Text)?.let { it.format to it.body }) return null
+        if (entries.fallback(explicitAuthorship) != (content as? Text)?.let { it.format to it.body }) return null
         return entries
     }
 
-    private fun List<ForwardBundleEntry>.fallback(): Pair<String, String>? {
+    private fun List<ForwardBundleEntry>.fallback(explicitAuthorship: Boolean): Pair<String, String>? {
+        // Older readers discard the entire record above 32 MiB per file or 64 MiB total.
+        // Keep their existing formats for records they can still open.
+        var mediaBytes = 0L
+        for (entry in this) {
+            val media = entry.content as? ForwardBundleContent.Media ?: continue
+            val size = checkNotNull(media.details.size)
+            mediaBytes += size + (media.poster?.size ?: 0L)
+            if (size > LegacyChatFileLimit || mediaBytes > 2 * LegacyChatFileLimit)
+                return LargeMediaBundleFormat to UpdateBundleFallback
+        }
+        if (explicitAuthorship && any { it.content.needsExplicitAuthorship }) {
+            // No excerpts or names in the fallback, including mixed contact and media records.
+            return AuthoredBundleFormat to UpdateBundleFallback
+        }
         // A v2 client would discard a new row type in a known format. Use a
         // distinct format so it can still display the ordinary text fallback.
         if (any { (it.content as? ForwardBundleContent.Media)?.details?.isEmojiMessage == true })
@@ -123,6 +152,13 @@ internal object MatrixForwardBundleCodec {
         return ContactBundleFormat to "[转发消息] 联系人名片「${first.nickname}」\n请更新 Rinlo 查看完整记录"
     }
 }
+
+private val ForwardBundleContent.needsExplicitAuthorship: Boolean
+    get() = when (this) {
+        is ForwardBundleContent.Text -> aiGenerated || (contactCard == null && body.hasLegacyAiPrefix())
+        is ForwardBundleContent.Media -> aiGenerated
+        is ForwardBundleContent.Position -> false
+    }
 
 /** Caller uses a verified display label or an appropriately localized fallback. */
 internal fun forwardBundleLabel(raw: String?): String? {
@@ -202,7 +238,11 @@ private fun ForwardBundleContent.wireContent() = buildJsonObject {
             if (message.contactCard != null) {
                 put("type", "contact")
                 put("card", message.contactCard.metadata())
-            } else put("type", if (message.aiGenerated) "ai.text" else "text")
+            } else put("type", when {
+                message.aiGenerated -> "ai.text"
+                message.body.hasLegacyAiPrefix() -> "literal.text"
+                else -> "text"
+            })
             put("body", message.body)
         }
         is ForwardBundleContent.Position -> {
@@ -235,24 +275,32 @@ private fun ForwardBundleContent.wireContent() = buildJsonObject {
     }
 }
 
-private fun JsonObject.readEntry(serverName: String): ForwardBundleEntry? {
+private fun JsonObject.readEntry(serverName: String, explicitAuthorship: Boolean): ForwardBundleEntry? {
     if (keys != BundleEntryFields) return null
     val author = string("author") ?: return null
     val conversation = string("conversation") ?: return null
     val time = number("sentAt") ?: return null
-    val payload = (this["content"] as? JsonObject)?.readContent(serverName) ?: return null
+    val payload = (this["content"] as? JsonObject)?.readContent(serverName, explicitAuthorship) ?: return null
     return ForwardBundleEntry(author, conversation, time, payload)
 }
 
-private fun JsonObject.readContent(serverName: String): ForwardBundleContent? = when (string("type")) {
+private fun JsonObject.readContent(
+    serverName: String, explicitAuthorship: Boolean,
+): ForwardBundleContent? = when (val type = string("type")) {
     "contact" -> if (keys == setOf("type", "body", "card")) string("body")?.let { body ->
         (get("card") as? JsonObject)?.readContactCard(body, serverName)?.let { card ->
             ForwardBundleContent.Text(body, contactCard = card)
         }
     } else null
-    "text", "ai.text" -> if (keys == setOf("type", "body")) string("body")?.let { body ->
-        val legacy = body.hasLegacyAiPrefix()
-        ForwardBundleContent.Text(if (legacy) body.removePrefix(AutoReplyPrefix) else body, legacy || string("type") == "ai.text")
+    "text", "ai.text", "literal.text" -> if (keys == setOf("type", "body")) string("body")?.let { body ->
+        when {
+            type == "ai.text" -> ForwardBundleContent.Text(body, aiGenerated = true)
+            type == "literal.text" ->
+                if (explicitAuthorship && body.hasLegacyAiPrefix()) ForwardBundleContent.Text(body) else null
+            !body.hasLegacyAiPrefix() -> ForwardBundleContent.Text(body)
+            explicitAuthorship -> null // v4 requires an unambiguous type for a leading legacy marker.
+            else -> ForwardBundleContent.Text(body.removePrefix(AutoReplyPrefix), aiGenerated = true)
+        }
     } else null
     "location" -> if (keys == setOf("type", "label", "geoUri")) {
         val label = string("label")

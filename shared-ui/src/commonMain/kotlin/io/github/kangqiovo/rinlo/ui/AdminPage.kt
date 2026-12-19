@@ -21,17 +21,22 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -42,9 +47,18 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.kangqiovo.rinlo.admin.*
+import io.github.kangqiovo.rinlo.session.DefaultFireworkText
+import io.github.kangqiovo.rinlo.session.fireworkCaption
+import io.github.kangqiovo.rinlo.session.validBannerSubtitle
+import io.github.kangqiovo.rinlo.session.validBannerTitle
+import io.github.kangqiovo.rinlo.session.validFireworkText
+import io.github.kangqiovo.rinlo.session.ManagedAnnouncement
+import io.github.kangqiovo.rinlo.session.MaxAnnouncementBytes
 import io.github.kangqiovo.rinlo.chat.MemberFeatures
 import io.github.kangqiovo.rinlo.ui.resources.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -78,6 +92,7 @@ data class RinloAdminActions(
     val resolveAppeal: (AdminAppeal, AppealStatus) -> Unit = { _, _ -> },
     val appealEvidence: suspend (AdminAppeal) -> ByteArray? = { null },
     val loadMemberFeatures: suspend (AdminUser) -> MemberFeatures? = { null },
+    val announcementRecipients: suspend (Int, String) -> AdminPage<AdminUser>? = { _, _ -> null },
     val setMemberFeatures: (AdminUser, MemberFeatures, String) -> Unit = { _, _, _ -> },
 )
 
@@ -148,7 +163,16 @@ private fun AdminModerationShortcuts(state: AdminState, actions: RinloAdminActio
 }
 
 @Composable
+private fun CheckingAdminAccess(topPadding: Dp) {
+    val label = stringResource(Res.string.auth_checking_account)
+    Box(Modifier.fillMaxSize().padding(top = topPadding), contentAlignment = Alignment.Center) {
+        AppProgress(Modifier.semantics { contentDescription = label })
+    }
+}
+
+@Composable
 internal fun AdminMenu(topPadding: Dp, state: AdminState, onSelect: (AdminSection) -> Unit) {
+    if (state.checking) return CheckingAdminAccess(topPadding)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 720.dp).fillMaxSize(),
@@ -179,25 +203,26 @@ private val AdminSection.category: StringResource
     }
 
 private sealed interface AdminPrompt {
+    sealed interface Confirmation : AdminPrompt
     data class Diagnostic(val item: AdminDiagnostic) : AdminPrompt
-    data class Report(val report: AdminReport, val decision: AdminReportStatus) : AdminPrompt
+    data class Report(val report: AdminReport, val decision: AdminReportStatus) : Confirmation
     data class Appeal(val item: AdminAppeal, val decision: AppealStatus?) : AdminPrompt
     data class Backup(val job: AdminBackupJob, val mode: AdminApprovalMode, val approverId: String?) : AdminPrompt
     data class DebugPolicy(val previous: AdminDebugPolicy, val disabled: Boolean) : AdminPrompt
     data class Review(val request: AdminApprovalRequest) : AdminPrompt
     data class ChangeRole(val user: AdminUser) : AdminPrompt
     data class Features(val user: AdminUser) : AdminPrompt
-    data class SendResetEmail(val user: AdminUser) : AdminPrompt
-    data class Lock(val user: AdminUser) : AdminPrompt
-    data class Deactivate(val user: AdminUser) : AdminPrompt
-    data class ResetNickname(val user: AdminUser, val replacement: String) : AdminPrompt
-    data class MarkTest(val user: AdminUser, val test: Boolean) : AdminPrompt
-    data class Revoke(val invite: AdminInvite) : AdminPrompt
-    data class Withdraw(val announcement: AdminAnnouncement) : AdminPrompt
-    data object NewInvite : AdminPrompt
+    data class SendResetEmail(val user: AdminUser) : Confirmation
+    data class Lock(val user: AdminUser) : Confirmation
+    data class Deactivate(val user: AdminUser) : Confirmation
+    data class ResetNickname(val user: AdminUser, val replacement: String) : Confirmation
+    data class MarkTest(val user: AdminUser, val test: Boolean) : Confirmation
+    data class Revoke(val invite: AdminInvite) : Confirmation
+    data class Withdraw(val announcement: AdminAnnouncement) : Confirmation
+    data object NewInvite : Confirmation
     data class Room(val id: String) : AdminPrompt
-    data class Announcement(val existing: AdminAnnouncement?) : AdminPrompt
-    data class DeleteMoment(val post: AdminMoment) : AdminPrompt
+    data class Announcement(val existing: AdminAnnouncement?, val banner: Boolean = existing?.draft?.isBanner == true) : AdminPrompt
+    data class DeleteMoment(val post: AdminMoment) : Confirmation
 }
 
 @Composable
@@ -205,22 +230,13 @@ internal fun AdminPage(admin: RinloAdmin, topPadding: Dp, foreground: Boolean = 
     val state = admin.state
     val actions = admin.actions
     val section = state.section
-    var prompt by remember(state.administratorId, section, state.accountFilter) { mutableStateOf<AdminPrompt?>(null) }
-    var search by remember(state.administratorId, section, state.userSearch) { mutableStateOf(defaultServerIdentifierLabel(state.userSearch)) }
-    val page = when (section) {
-        AdminSection.OVERVIEW, AdminSection.SERVICES, AdminSection.APPROVALS, AdminSection.DEBUG_POLICY -> null
-        AdminSection.USERS -> state.users
-        AdminSection.REGISTRATIONS -> state.registrations
-        AdminSection.ROOMS -> state.rooms
-        AdminSection.INVITES -> state.invites
-        AdminSection.REPORTS -> state.reports
-        AdminSection.APPEALS -> state.appeals
-        AdminSection.RECALLS -> state.recalls
-        AdminSection.INCIDENTS -> state.incidents
-        AdminSection.DIAGNOSTICS -> state.diagnostics?.page
-        AdminSection.ANNOUNCEMENTS -> state.announcements
-        AdminSection.MOMENTS -> state.moments
+    val page = state.displayedPage
+    // Preserve a draft through preview/save failures that clear the page. A withdrawal still requires the exact record.
+    val promptPage = page?.page.takeUnless { section == AdminSection.ANNOUNCEMENTS }
+    var prompt by remember(state.administratorId, section, state.accountFilter, state.userSearch, state.oldestFirst, promptPage) {
+        mutableStateOf<AdminPrompt?>(null)
     }
+    var search by remember(state.administratorId, section, state.userSearch) { mutableStateOf(defaultServerIdentifierLabel(state.userSearch)) }
     if (state.administratorId == null) return
     val list = rememberLazyListState()
     // A failed refresh clears all actionable overview data. Retain only the
@@ -230,6 +246,17 @@ internal fun AdminPage(admin: RinloAdmin, topPadding: Dp, foreground: Boolean = 
     LaunchedEffect(backup) {
         if (backup != null) localBackupPending = backup.local && backup.inProgress
     }
+    val openedAt = remember(prompt) { state.confirmationRevision }
+    // Keep the announcement draft and its file picker mounted, but no records or
+    // modal content may be visible before the returning session has been checked.
+    if ((!foreground || state.checking || openedAt != state.confirmationRevision) &&
+        prompt != null && prompt !is AdminPrompt.Announcement && prompt !is AdminPrompt.Room) {
+        LaunchedEffect(prompt) { prompt = null }
+    } else if (!state.checking || prompt is AdminPrompt.Announcement) {
+        val shown = prompt
+        AdminDialogs(shown, state, actions) { if (prompt === shown) prompt = null }
+    }
+    if (state.checking) return CheckingAdminAccess(topPadding)
     if (foreground && section == AdminSection.APPROVALS && !state.busy && state.failure == null && prompt == null) {
         LaunchedEffect(state.administratorId, state.approvals) {
             delay(10_000L)
@@ -239,14 +266,18 @@ internal fun AdminPage(admin: RinloAdmin, topPadding: Dp, foreground: Boolean = 
     LaunchedEffect(section, state.accountFilter, state.userSearch, page?.page, state.failure, state.feedback) {
         if (prompt == null && state.failure == null && (page != null || state.feedback != null)) list.scrollToItem(0)
     }
-    if (foreground && !state.busy && prompt == null) state.failure?.let { failure ->
+    if (foreground && !state.busy && prompt == null && state.issuedInvite == null) state.failure?.let { failure ->
         val text = when {
             section == AdminSection.REPORTS && failure == AdminFailureKind.CONFLICT -> Res.string.admin_report_conflict
             section == AdminSection.OVERVIEW && failure == AdminFailureKind.UNAVAILABLE &&
                 (localBackupPending || backup?.local == true) -> Res.string.server_backup_local_recheck
             else -> failure.message
         }
-        OperationIssueDialog(stringResource(text), secure = true)
+        OperationIssueDialog(stringResource(text), secure = true, onDismiss = {
+            // An action can be denied while the viewer is still an administrator. Recheck the
+            // displayed rows once. A failed page read clears them, so cannot cause a retry loop.
+            if (failure == AdminFailureKind.FORBIDDEN && page != null) actions.refresh()
+        })
     }
     PageWithRefresh(
         loading = state.loading && prompt == null,
@@ -292,7 +323,13 @@ internal fun AdminPage(admin: RinloAdmin, topPadding: Dp, foreground: Boolean = 
                         AdminSection.ROOMS, AdminSection.RECALLS -> AdminMetadataTools(
                             state, actions, search, onSearchChange = { search = it },
                         )
-                        AdminSection.INCIDENTS -> AdminStatus(stringResource(Res.string.admin_incidents_retention))
+                        AdminSection.INCIDENTS -> when (state.incidents?.incidentCoverage) {
+                            AdminIncidentCoverage.ALL -> AdminStatus(stringResource(Res.string.admin_incidents_all))
+                            AdminIncidentCoverage.GATEWAY_UNAVAILABLE ->
+                                AdminStatus(stringResource(Res.string.admin_incidents_partial), error = true)
+                            AdminIncidentCoverage.LEGACY -> AdminStatus(stringResource(Res.string.admin_incidents_retention))
+                            null -> Unit
+                        }
                         AdminSection.DIAGNOSTICS -> AdminDiagnosticTools(state, actions)
                         AdminSection.SERVICES -> AdminServiceControls(state, actions.probeService)
                         AdminSection.REGISTRATIONS -> SettingsGroup {
@@ -307,6 +344,8 @@ internal fun AdminPage(admin: RinloAdmin, topPadding: Dp, foreground: Boolean = 
                         AdminSection.ANNOUNCEMENTS -> SettingsGroup {
                             SettingsRow(stringResource(Res.string.admin_new_announcement), icon = SettingsIcon.EDIT,
                                 enabled = !state.busy, onClick = { prompt = AdminPrompt.Announcement(null) })
+                            SettingsRow(stringResource(Res.string.admin_new_banner), icon = SettingsIcon.ANNOUNCEMENTS,
+                                enabled = !state.busy, onClick = { prompt = AdminPrompt.Announcement(null, banner = true) })
                         }
                         else -> Unit
                     }
@@ -401,7 +440,7 @@ internal fun AdminPage(admin: RinloAdmin, topPadding: Dp, foreground: Boolean = 
                                 invite.revokedAt != null -> Res.string.admin_invite_revoked
                                 invite.usedAt != null -> Res.string.admin_invite_used
                                 invite.reservedAt != null -> Res.string.admin_invite_reserved
-                                invite.expiresAt <= adminNowMillis() -> Res.string.admin_invite_expired
+                                inviteExpired(invite.expiresAt) -> Res.string.admin_invite_expired
                                 else -> Res.string.admin_invite_available
                             }
                             SettingsRow(invite.id, summary = stringResource(Res.string.admin_invite_expires, formatAdminTime(invite.expiresAt)),
@@ -426,22 +465,24 @@ internal fun AdminPage(admin: RinloAdmin, topPadding: Dp, foreground: Boolean = 
                     }
                     AdminSection.INCIDENTS -> items(state.incidents?.items.orEmpty(), key = AdminIncident::id) { incident ->
                         SettingsGroup {
-                            SettingsRow(stringResource(incident.source.title), summary = formatAdminTime(incident.occurredAt),
-                                value = incident.status?.let { "HTTP $it" } ?: stringResource(Res.string.admin_metric_failure),
+                            val time = formatAdminTime(incident.occurredAt)
+                            SettingsRow(stringResource(incident.source.title),
+                                summary = incident.reason?.let { stringResource(it.title) + "\n" + time } ?: time,
+                                value = if (incident.source.metric) stringResource(Res.string.admin_metric_failure)
+                                        else incident.status?.let { "HTTP $it" },
                                 showArrow = false)
                         }
                     }
                     AdminSection.ANNOUNCEMENTS -> items(state.announcements?.items.orEmpty(), key = AdminAnnouncement::id) { announcement ->
                         SettingsGroup {
                             val draft = announcement.draft
-                            val closeAt = draft.closeAfter?.let(::formatAdminTime) ?: stringResource(Res.string.admin_immediate)
                             SettingsRow(draft.title.ifBlank { stringResource(Res.string.admin_announcements) },
-                                summary = stringResource(Res.string.admin_schedule,
-                                    formatAdminTime(draft.startAt), formatAdminTime(draft.endAt), closeAt),
+                                summary = announcementSummary(draft),
                                 value = stringResource(announcement.status.label), enabled = !state.busy,
                                 onClick = { prompt = AdminPrompt.Announcement(announcement) })
                             SettingsRow(
-                                stringResource(Res.string.admin_withdraw), destructive = true, enabled = !state.busy,
+                                stringResource(if (draft.isBanner) Res.string.admin_withdraw_banner else Res.string.admin_withdraw),
+                                destructive = true, enabled = !state.busy,
                                 onClick = { prompt = AdminPrompt.Withdraw(announcement) },
                             )
                         }
@@ -483,12 +524,8 @@ internal fun AdminPage(admin: RinloAdmin, topPadding: Dp, foreground: Boolean = 
             }
         }
     }
-    if (!foreground && (prompt is AdminPrompt.Review || prompt is AdminPrompt.Appeal || prompt is AdminPrompt.Diagnostic || prompt is AdminPrompt.ChangeRole ||
-            prompt is AdminPrompt.DeleteMoment ||
-            prompt is AdminPrompt.Features || prompt is AdminPrompt.Backup || prompt is AdminPrompt.DebugPolicy)) {
-        LaunchedEffect(Unit) { prompt = null }
-    } else {
-        AdminDialogs(prompt, state, actions) { prompt = null }
+    state.issuedInvite?.let { issued ->
+        key(issued) { IssuedInviteDialog(issued, state, actions, foreground) }
     }
 }
 
@@ -630,24 +667,85 @@ private fun AdminMaintenanceCard(overview: AdminOverview, state: AdminState, req
     }
 }
 
+// Recheck a long-lived dialog after clock changes and at its exact expiry, even without a page refresh.
 @Composable
-private fun AdminDialogs(prompt: AdminPrompt?, state: AdminState, actions: RinloAdminActions, onDismiss: () -> Unit) {
-    val issued = state.issuedInvite
-    if (issued != null) RinloDialog(
-        show = true,
+private fun inviteExpired(expiresAt: Long): Boolean {
+    var expired by remember(expiresAt) { mutableStateOf(expiresAt <= adminNowMillis()) }
+    LaunchedEffect(expiresAt) {
+        while (!expired) {
+            val remaining = expiresAt - adminNowMillis()
+            if (remaining <= 0L) expired = true else delay(minOf(remaining, 30_000L))
+        }
+    }
+    return expired
+}
+
+private fun AdminInvite.available() =
+    usedAt == null && revokedAt == null && reservedAt == null && expiresAt > adminNowMillis()
+
+private fun AdminState.canCopy(issued: AdminIssuedInvite): Boolean {
+    if (issuedInvite !== issued || administratorId == null || section != AdminSection.INVITES || busy ||
+        failure == AdminFailureKind.FORBIDDEN || failure == AdminFailureKind.UNAUTHENTICATED ||
+        !issued.invite.available()) return false
+    // Other administrators can push the just-created row off this page.
+    return invites?.items?.none { it.id == issued.invite.id && it != issued.invite } ?: (failure != null)
+}
+
+@Composable
+private fun IssuedInviteDialog(issued: AdminIssuedInvite, state: AdminState, actions: RinloAdminActions, foreground: Boolean) {
+    val expired = inviteExpired(issued.invite.expiresAt)
+    if (!foreground || state.section != AdminSection.INVITES || expired || !state.busy && !state.canCopy(issued)) {
+        LaunchedEffect(issued) { actions.dismissIssuedInvite() }
+        return
+    }
+    if (state.busy) return
+    val latest by rememberUpdatedState(state)
+    var closed by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { closed = true } }
+    fun finish(copy: Boolean) {
+        if (closed) return
+        closed = true
+        if (copy && latest.canCopy(issued)) actions.copyInvite(issued.code)
+        actions.dismissIssuedInvite()
+    }
+    RinloDialog(
+        show = !closed,
         secure = true,
         scrollContent = true,
         title = stringResource(Res.string.admin_invite_created),
-        onDismiss = actions.dismissIssuedInvite,
+        onDismiss = { finish(false) },
     ) {
         AppText(issued.code, style = RinloType.section)
         AppText(stringResource(Res.string.admin_invite_expires, formatAdminTime(issued.invite.expiresAt)), style = RinloType.detail)
-        RinloDialogAction(stringResource(Res.string.admin_copy_invite), {
-            actions.copyInvite(issued.code)
-            actions.dismissIssuedInvite()
-        }, primary = true, modifier = Modifier.fillMaxWidth())
-        RinloDialogAction(stringResource(Res.string.announcement_close), actions.dismissIssuedInvite, modifier = Modifier.fillMaxWidth())
+        RinloDialogAction(stringResource(Res.string.admin_copy_invite), { finish(true) },
+            primary = true, enabled = !closed, modifier = Modifier.fillMaxWidth())
+        RinloDialogAction(stringResource(Res.string.announcement_close), { finish(false) }, modifier = Modifier.fillMaxWidth())
     }
+}
+
+private fun AdminState.canConfirm(prompt: AdminPrompt.Confirmation): Boolean {
+    val viewer = administratorId ?: return false
+    if (busy || failure == AdminFailureKind.FORBIDDEN || failure == AdminFailureKind.UNAUTHENTICATED) return false
+    fun current(user: AdminUser) = section == AdminSection.USERS && accountFilter != AdminAccountFilter.LOGIN_REVIEW &&
+        user.canManage(viewer) && users?.items?.any { it === user } == true
+    return when (prompt) {
+        is AdminPrompt.SendResetEmail -> canSendPasswordResetEmail(prompt.user)
+        is AdminPrompt.Lock -> current(prompt.user) && prompt.user.locked != null
+        is AdminPrompt.MarkTest -> current(prompt.user) && prompt.user.testAccount == !prompt.test
+        is AdminPrompt.ResetNickname -> current(prompt.user) && prompt.user.nicknameResetTarget(viewer) == prompt.replacement
+        is AdminPrompt.Deactivate -> current(prompt.user) && prompt.user.deactivationAllowed
+        is AdminPrompt.Revoke -> section == AdminSection.INVITES && prompt.invite.available() &&
+            invites?.items?.any { it === prompt.invite } == true
+        is AdminPrompt.Withdraw -> section == AdminSection.ANNOUNCEMENTS &&
+            announcements?.items?.any { it === prompt.announcement } == true
+        AdminPrompt.NewInvite -> section == AdminSection.INVITES
+        is AdminPrompt.Report -> canResolveReport(prompt.report, prompt.decision)
+        is AdminPrompt.DeleteMoment -> canDeleteMoment(prompt.post)
+    }
+}
+
+@Composable
+private fun AdminDialogs(prompt: AdminPrompt?, state: AdminState, actions: RinloAdminActions, onDismiss: () -> Unit) {
     when (prompt) {
         null -> Unit
         is AdminPrompt.Backup -> if (state.approvalMode != prompt.mode || state.approverId != prompt.approverId ||
@@ -658,16 +756,49 @@ private fun AdminDialogs(prompt: AdminPrompt?, state: AdminState, actions: Rinlo
         is AdminPrompt.Review -> AdminApprovalDialog(prompt.request, state, actions.decide, onDismiss)
         is AdminPrompt.ChangeRole -> AdminRoleDialog(prompt.user, state, actions.setAdministrator, onDismiss)
         is AdminPrompt.Features -> AdminFeaturesDialog(prompt.user, state, actions, onDismiss)
+        is AdminPrompt.Appeal -> if (state.hasCurrentAppeal(prompt.item)) {
+            AdminAppealDialog(prompt.item, prompt.decision, actions, onDismiss)
+        } else LaunchedEffect(prompt) { onDismiss() }
+        is AdminPrompt.Diagnostic -> if (state.section == AdminSection.DIAGNOSTICS && state.failure == null &&
+            !state.busy && state.diagnostics?.page?.items?.contains(prompt.item) == true) {
+            AdminDiagnosticDialog(prompt.item, actions, onDismiss)
+        } else LaunchedEffect(prompt) { onDismiss() }
+        is AdminPrompt.Room -> AdminRoomDialog(prompt.id, state, actions, onDismiss)
+        is AdminPrompt.Announcement -> AdminAnnouncementEditor(prompt.existing, prompt.banner, state, actions, onDismiss)
+        is AdminPrompt.Confirmation -> key(prompt) { AdminConfirmation(prompt, state, actions, onDismiss) }
+    }
+}
+
+@Composable
+private fun AdminConfirmation(prompt: AdminPrompt.Confirmation, state: AdminState, actions: RinloAdminActions, onDismiss: () -> Unit) {
+    if (!state.canConfirm(prompt) || (prompt is AdminPrompt.Revoke && inviteExpired(prompt.invite.expiresAt))) {
+        LaunchedEffect(prompt) { onDismiss() }
+        return
+    }
+    // The glass overlay can outlive its page during dismissal. Invalidate its callbacks before dispatching a write.
+    val latest by rememberUpdatedState(state)
+    var closed by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { closed = true } }
+    fun dismiss() {
+        if (closed) return
+        closed = true
+        onDismiss()
+    }
+    fun submit(write: () -> Unit) {
+        if (closed) return
+        dismiss()
+        if (latest.canConfirm(prompt)) write()
+    }
+    when (prompt) {
         is AdminPrompt.SendResetEmail -> AdminConfirm(
             stringResource(Res.string.admin_reset_email_action),
             stringResource(Res.string.admin_reset_email_detail, defaultServerIdentifierLabel(prompt.user.userId)),
             destructive = false,
-            enabled = state.canSendPasswordResetEmail(prompt.user),
-            onDismiss = onDismiss,
+            enabled = !closed,
+            onDismiss = ::dismiss,
             confirmLabel = stringResource(Res.string.admin_reset_email_confirm),
         ) {
-            actions.sendPasswordResetEmail(prompt.user)
-            onDismiss()
+            submit { actions.sendPasswordResetEmail(prompt.user) }
         }
         is AdminPrompt.Lock -> {
             val locked = prompt.user.locked != true
@@ -676,8 +807,8 @@ private fun AdminDialogs(prompt: AdminPrompt?, state: AdminState, actions: Rinlo
             val label = stringResource(if (locked) Res.string.admin_lock else Res.string.admin_unlock)
             AdminConfirm(
                 label, defaultServerIdentifierLabel(prompt.user.userId), locked,
-                enabled = !state.busy && state.users?.items?.contains(prompt.user) == true && validAdminRestrictionReason(reason),
-                onDismiss = onDismiss,
+                enabled = !closed && validAdminRestrictionReason(reason),
+                onDismiss = ::dismiss,
                 field = {
                     if (locked) {
                         AdminLockDuration(seconds) { seconds = it }
@@ -685,8 +816,7 @@ private fun AdminDialogs(prompt: AdminPrompt?, state: AdminState, actions: Rinlo
                     }
                 },
             ) {
-                actions.lock(prompt.user.userId, locked, reason, seconds)
-                onDismiss()
+                if (validAdminRestrictionReason(reason)) submit { actions.lock(prompt.user.userId, locked, reason, seconds) }
             }
         }
         is AdminPrompt.MarkTest -> AdminConfirm(
@@ -694,103 +824,74 @@ private fun AdminDialogs(prompt: AdminPrompt?, state: AdminState, actions: Rinlo
             stringResource(if (prompt.test) Res.string.admin_exclude_rank else Res.string.admin_include_rank,
                 defaultServerIdentifierLabel(prompt.user.userId)),
             false,
-            !state.busy,
-            onDismiss,
+            !closed,
+            ::dismiss,
         ) {
-            actions.markTest(prompt.user.userId, prompt.test)
-            onDismiss()
+            submit { actions.markTest(prompt.user.userId, prompt.test) }
         }
         is AdminPrompt.ResetNickname -> AdminConfirm(
             stringResource(Res.string.admin_reset_nickname),
             stringResource(Res.string.admin_reset_nickname_confirm, defaultServerIdentifierLabel(prompt.user.userId),
                 prompt.user.nickname.orEmpty(), prompt.replacement),
             destructive = true,
-            enabled = !state.busy && state.users?.items?.contains(prompt.user) == true,
-            onDismiss = onDismiss,
+            enabled = !closed,
+            onDismiss = ::dismiss,
         ) {
-            actions.resetNickname(prompt.user)
-            onDismiss()
+            submit { actions.resetNickname(prompt.user) }
         }
         is AdminPrompt.Deactivate -> {
             var confirmation by remember(prompt.user.userId) { mutableStateOf("") }
             var reason by remember(prompt.user.userId) { mutableStateOf("") }
             val visibleId = defaultServerIdentifierLabel(prompt.user.userId)
-            val ready = !state.busy && confirmation == visibleId && state.users?.items?.contains(prompt.user) == true &&
-                validAdminRestrictionReason(reason)
-            RinloDialog(true, onDismiss, title = stringResource(Res.string.admin_deactivate), scrollContent = true) {
+            fun ready() = !closed && confirmation == visibleId && validAdminRestrictionReason(reason)
+            RinloDialog(true, ::dismiss, secure = true, dismissOnOutside = false, title = stringResource(Res.string.admin_deactivate), scrollContent = true) {
                 AppText(stringResource(Res.string.admin_confirm_identifier, visibleId), style = RinloType.detail)
                 AppField(confirmation, { confirmation = it.take(255) }, stringResource(Res.string.admin_account_id))
                 AdminReasonField(reason) { reason = it }
                 RinloDialogAction(stringResource(Res.string.admin_deactivate), {
-                    if (ready) actions.deactivate(prompt.user.userId, prompt.user.userId, reason)
-                    onDismiss()
-                }, destructive = true, enabled = ready, modifier = Modifier.fillMaxWidth())
-                RinloDialogAction(stringResource(Res.string.nickname_cancel), onDismiss, modifier = Modifier.fillMaxWidth())
+                    if (ready()) submit { actions.deactivate(prompt.user.userId, prompt.user.userId, reason) }
+                }, destructive = true, enabled = ready(), modifier = Modifier.fillMaxWidth())
+                RinloDialogAction(stringResource(Res.string.nickname_cancel), ::dismiss, modifier = Modifier.fillMaxWidth())
             }
         }
-        is AdminPrompt.Revoke -> AdminConfirm(stringResource(Res.string.admin_revoke_invite), prompt.invite.id, true, !state.busy, onDismiss) {
-            actions.revokeInvite(prompt.invite.id)
-            onDismiss()
+        is AdminPrompt.Revoke -> AdminConfirm(stringResource(Res.string.admin_revoke_invite), prompt.invite.id, true, !closed, ::dismiss) {
+            submit { actions.revokeInvite(prompt.invite.id) }
         }
         is AdminPrompt.Withdraw -> AdminConfirm(
-            stringResource(Res.string.admin_withdraw),
+            stringResource(if (prompt.announcement.draft.isBanner) Res.string.admin_withdraw_banner else Res.string.admin_withdraw),
             prompt.announcement.draft.title.ifBlank { stringResource(Res.string.admin_announcements) },
             true,
-            !state.busy,
-            onDismiss,
+            !closed,
+            ::dismiss,
         ) {
-            actions.withdrawAnnouncement(prompt.announcement.id, prompt.announcement.revision)
-            onDismiss()
+            submit { actions.withdrawAnnouncement(prompt.announcement.id, prompt.announcement.revision) }
         }
         AdminPrompt.NewInvite -> {
             var hours by remember { mutableStateOf("24") }
-            val duration = hours.toIntOrNull()?.takeIf { it in 1..168 }
-            RinloDialog(true, onDismiss, title = stringResource(Res.string.admin_new_invite), scrollContent = true) {
+            fun duration() = hours.toIntOrNull()?.takeIf { it in 1..168 }
+            RinloDialog(true, ::dismiss, secure = true, dismissOnOutside = false, title = stringResource(Res.string.admin_new_invite), scrollContent = true) {
                 AppField(hours, { if (it.length <= 3 && it.all { digit -> digit in '0'..'9' }) hours = it },
                     stringResource(Res.string.admin_invite_hours), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 RinloDialogAction(stringResource(Res.string.admin_new_invite), {
-                    duration?.let(actions.createInvite)
-                    onDismiss()
-                }, primary = true, enabled = !state.busy && duration != null, modifier = Modifier.fillMaxWidth())
-                RinloDialogAction(stringResource(Res.string.nickname_cancel), onDismiss, modifier = Modifier.fillMaxWidth())
+                    duration()?.let { submit { actions.createInvite(it) } }
+                }, primary = true, enabled = !closed && duration() != null, modifier = Modifier.fillMaxWidth())
+                RinloDialogAction(stringResource(Res.string.nickname_cancel), ::dismiss, modifier = Modifier.fillMaxWidth())
             }
         }
-        is AdminPrompt.Appeal -> if (state.hasCurrentAppeal(prompt.item)) {
-            AdminAppealDialog(prompt.item, prompt.decision, actions, onDismiss)
-        } else LaunchedEffect(prompt) { onDismiss() }
-        is AdminPrompt.Diagnostic -> if (state.section == AdminSection.DIAGNOSTICS && state.failure == null &&
-            !state.busy && state.diagnostics?.page?.items?.contains(prompt.item) == true) {
-            AdminDiagnosticDialog(prompt.item, actions, onDismiss)
-        } else LaunchedEffect(prompt) { onDismiss() }
         is AdminPrompt.Report -> AdminConfirm(
             stringResource(prompt.decision.actionLabel),
             stringResource(Res.string.admin_report_confirm, prompt.report.id, defaultServerIdentifierLabel(prompt.report.userId)),
-            false, state.canResolveReport(prompt.report, prompt.decision), onDismiss,
-        ) {
-            actions.resolveReport(prompt.report, prompt.decision)
-            onDismiss()
-        }
-        is AdminPrompt.Room -> AdminRoomDialog(prompt.id, state, actions, onDismiss)
-        is AdminPrompt.Announcement -> AdminAnnouncementEditor(prompt.existing, state, actions, onDismiss)
-        is AdminPrompt.DeleteMoment -> if (state.canDeleteMoment(prompt.post)) {
-            var submitted by remember(prompt) { mutableStateOf(false) }
-            AdminConfirm(
-                stringResource(Res.string.moments_admin_remove_post),
-                stringResource(Res.string.admin_confirm_moment, prompt.post.postId,
-                    defaultServerIdentifierLabel(prompt.post.authorId)),
-                destructive = true,
-                enabled = !submitted,
-                onDismiss = onDismiss,
-                confirmLabel = stringResource(Res.string.moments_confirm_delete),
-                field = { AppText(stringResource(Res.string.moments_admin_delete_effect), style = RinloType.body) },
-            ) {
-                if (!submitted) {
-                    submitted = true
-                    actions.deleteMoment(prompt.post, prompt.post.postId)
-                    onDismiss()
-                }
-            }
-        } else LaunchedEffect(prompt) { onDismiss() }
+            destructive = false, enabled = !closed, onDismiss = ::dismiss,
+        ) { submit { actions.resolveReport(prompt.report, prompt.decision) } }
+        is AdminPrompt.DeleteMoment -> AdminConfirm(
+            stringResource(Res.string.moments_admin_remove_post),
+            stringResource(Res.string.admin_confirm_moment, prompt.post.postId, defaultServerIdentifierLabel(prompt.post.authorId)),
+            destructive = true,
+            enabled = !closed,
+            onDismiss = ::dismiss,
+            confirmLabel = stringResource(Res.string.moments_confirm_delete),
+            field = { AppText(stringResource(Res.string.moments_admin_delete_effect), style = RinloType.body) },
+        ) { submit { actions.deleteMoment(prompt.post, prompt.post.postId) } }
     }
 }
 
@@ -1021,8 +1122,10 @@ private fun AdminLockDuration(seconds: Int?, onSelect: (Int?) -> Unit) {
         86400 to stringResource(Res.string.lock_duration_day),
         604800 to stringResource(Res.string.lock_duration_days, 7),
         2592000 to stringResource(Res.string.lock_duration_days, 30),
-        31536000 to stringResource(Res.string.lock_duration_days, 365),
-    )
+        AdminYearSeconds to stringResource(Res.string.lock_duration_days, 365),
+    ) + listOf(2, 3, 5, MaxAdminYears).map { years ->
+        years * AdminYearSeconds to stringResource(Res.string.lock_duration_years, years, years * 365)
+    }
     SettingsRow(stringResource(Res.string.lock_duration_title), SettingsIcon.RECALLS,
         value = if (expanded) null else choices.firstOrNull { it.first == seconds }?.second,
         showArrow = false, trailing = { PresenceChevron(expanded) }, onClick = { expanded = !expanded })
@@ -1049,7 +1152,7 @@ private fun AdminConfirm(
     label: String, target: String, destructive: Boolean, enabled: Boolean, onDismiss: () -> Unit,
     confirmLabel: String = label, field: @Composable () -> Unit = {}, onConfirm: () -> Unit,
 ) {
-    RinloDialog(true, onDismiss, title = label, scrollContent = true, translucentGlass = true) {
+    RinloDialog(true, onDismiss, title = label, scrollContent = true, translucentGlass = true, secure = true, dismissOnOutside = false) {
         AppText(target, style = RinloType.detail)
         field()
         RinloDialogAction(confirmLabel, onConfirm, primary = !destructive, destructive = destructive,
@@ -1106,39 +1209,260 @@ private fun AdminDateField(
 }
 
 @Composable
-private fun AdminAnnouncementEditor(existing: AdminAnnouncement?, state: AdminState, actions: RinloAdminActions, onDismiss: () -> Unit) {
+internal expect fun rememberAnnouncementFilePicker(onResult: (AdminAnnouncementFile?) -> Unit): () -> Unit
+
+private class AdminBodyCheck(val bytes: Int, val valid: Boolean, val invalidHtml: Boolean)
+
+@Composable
+private fun rememberBodyCheck(text: String, html: Boolean): AdminBodyCheck? {
+    var check by remember(text, html) { mutableStateOf<AdminBodyCheck?>(null) }
+    LaunchedEffect(text, html) {
+        if (text.length > AnnouncementEditChunk) delay(150)
+        check = withContext(Dispatchers.Default) {
+            val valid = validAnnouncementBody(text)
+            val invalidHtml = html && valid && !validAnnouncementHtml(text)
+            AdminBodyCheck(text.encodeToByteArray().size, valid && !invalidHtml, invalidHtml)
+        }
+    }
+    return check
+}
+
+/** Bound the text exposed to the IME and accessibility. Publishing always uses the complete draft. */
+@Composable
+private fun AdminAnnouncementBodyField(
+    text: String, html: Boolean, enabled: Boolean, check: AdminBodyCheck?, onChange: (String) -> Unit,
+) {
+    var offset by remember { mutableStateOf(0) }
+    var length by remember { mutableStateOf(AnnouncementEditChunk) }
+    val start = announcementTextBoundary(text, offset.coerceAtMost(text.length))
+    val end = announcementTextBoundary(text, (start + length).coerceAtMost(text.length))
+    val part = remember(text, start, end) { text.substring(start, end) }
+    AppField(part, { next ->
+        if (next.length - part.length + text.length <= MaxAnnouncementBytes + 1) {
+            length = if (next.isEmpty()) AnnouncementEditChunk else next.length.coerceAtMost(AnnouncementEditChunk * 2)
+            onChange(text.replaceRange(start, end, next))
+        }
+    }, stringResource(if (html) Res.string.announcement_html else Res.string.admin_markdown), maxLines = 8,
+        enabled = enabled, invalid = check?.valid == false && text.isNotEmpty(),
+        helper = when {
+            check == null -> null
+            check.invalidHtml -> stringResource(Res.string.announcement_html_invalid)
+            else -> stringResource(Res.string.admin_markdown_size, check.bytes, MaxAnnouncementBytes)
+        })
+    if (start > 0 || end < text.length) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppButton(stringResource(Res.string.admin_previous_page), {
+                offset = (start - AnnouncementEditChunk).coerceAtLeast(0)
+                length = start - announcementTextBoundary(text, offset)
+            }, Modifier.weight(1f), primary = false, enabled = enabled && start > 0)
+            AppButton(stringResource(Res.string.admin_next_page), {
+                offset = end
+                length = AnnouncementEditChunk
+            }, Modifier.weight(1f), primary = false, enabled = enabled && end < text.length)
+        }
+    }
+}
+
+@Composable
+private fun AdminAnnouncementPagePreview(draft: AdminAnnouncementDraft) {
+    var showing by remember(draft) { mutableStateOf(true) }
+    AppButton(stringResource(Res.string.admin_page_replay), { showing = true }, Modifier.fillMaxWidth(), primary = false)
+    if (!showing) return
+    val sample = remember(draft) {
+        ManagedAnnouncement("0", 1, draft.title, draft.markdown, draft.startAt, draft.endAt, draft.closeAfter,
+            html = draft.markdown.takeIf { draft.isHtml }, newYear2027 = draft.newYear2027,
+            newYearSeconds = draft.newYearSeconds, newYearText = draft.newYearText, displayMode = draft.displayMode,
+            pageSeconds = draft.pageSeconds, pageOpacity = draft.pageOpacity)
+    }
+    // Back always exits the preview. Only the in-page action observes the configured wait.
+    PageDialogWindow(onDismissRequest = { showing = false }) {
+        var remaining by remember(sample) { mutableStateOf(sample.pageSeconds) }
+        val focused = LocalWindowInfo.current.isWindowFocused
+        LaunchedEffect(sample, focused) {
+            if (!focused) return@LaunchedEffect
+            while (remaining > 0) {
+                delay(1_000)
+                remaining--
+            }
+            showing = false
+        }
+        val wait = (sample.closeAfter ?: sample.startAt) - sample.startAt
+        AnnouncementDisplayPage(sample, (sample.pageSeconds - remaining) * 1_000L >= wait, remaining) {
+            showing = false
+        }
+    }
+}
+
+private val bannerActions = linkedMapOf(
+    "none" to Res.string.admin_banner_none,
+    "activity" to Res.string.admin_banner_activity,
+    "url" to Res.string.admin_banner_url,
+)
+
+@Composable
+private fun announcementSummary(draft: AdminAnnouncementDraft): String {
+    val audience = audienceLabel(draft.recipients)
+    val start = formatAdminTime(draft.startAt)
+    val end = formatAdminTime(draft.endAt)
+    if (draft.isBanner) {
+        val action = stringResource(bannerActions.getValue(draft.bannerAction))
+        return stringResource(Res.string.admin_banner_summary, action, audience, start, end)
+    }
+    val close = draft.closeAfter?.let(::formatAdminTime) ?: stringResource(Res.string.admin_immediate)
+    val page = if (draft.displayMode == "page") stringResource(Res.string.admin_page_summary,
+        draft.pageSeconds, "${draft.pageOpacity}%") + "\n" else ""
+    return page + audience + "\n" + stringResource(Res.string.admin_schedule, start, end, close)
+}
+
+@Composable
+private fun AdminBannerPreview(draft: AdminAnnouncementDraft) {
+    if (draft.bannerAction == "activity") {
+        val sample = remember(draft) {
+            ManagedAnnouncement("0", 1, draft.title, draft.markdown, draft.startAt, draft.endAt, null,
+                html = draft.markdown.takeIf { draft.isHtml }, displayMode = "banner", bannerAction = "activity",
+                bannerSubtitle = draft.bannerSubtitle)
+        }
+        InboxBannerStrip(listOf(sample))
+        return
+    }
+    var opened by remember(draft) { mutableStateOf(false) }
+    InboxBannerCard(draft.title, draft.bannerSubtitle, draft.bannerAction, Modifier.fillMaxWidth()) {
+        if (draft.bannerAction != "none") opened = true
+    }
+    // Show the destination without sending preview requests to an external site.
+    if (draft.bannerAction == "url") AppText(draft.bannerUrl, style = RinloType.detail)
+    if (opened) RinloDialog(true, { opened = false }, title = draft.title, scrollContent = true,
+        secure = true, translucentGlass = true) {
+        AppText(draft.bannerUrl, style = RinloType.body)
+        RinloDialogAction(stringResource(Res.string.announcement_close), { opened = false },
+            primary = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun AdminAnnouncementEditor(
+    existing: AdminAnnouncement?, initialBanner: Boolean, state: AdminState, actions: RinloAdminActions, onDismiss: () -> Unit,
+) {
     val clock = state.announcements?.serverClock
     fun now() = clock?.now() ?: adminNowMillis()
     fun digits(time: Long) = formatAdminTime(time).filter(Char::isDigit)
     val initial = existing?.draft
+    var targeted by remember(existing?.id) { mutableStateOf(initial?.recipients != null || existing == null) }
+    var selected by remember(existing?.id) { mutableStateOf(initial?.recipients.orEmpty()) }
+    var picking by remember(existing?.id) { mutableStateOf(false) }
+    val recipients = if (targeted) selected else null
     var title by remember(existing?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var markdown by remember(existing?.id) { mutableStateOf(initial?.markdown.orEmpty()) }
+    var markdown by remember(existing?.id) { mutableStateOf(initial?.takeIf { it.hasArticle }?.markdown.orEmpty()) }
+    var html by remember(existing?.id) { mutableStateOf(initial?.isHtml == true) }
+    var banner by remember(existing?.id) { mutableStateOf(initialBanner) }
+    var subtitle by remember(existing?.id) { mutableStateOf(initial?.bannerSubtitle.orEmpty()) }
+    var action by remember(existing?.id) { mutableStateOf(initial?.bannerAction ?: "none") }
+    var url by remember(existing?.id) { mutableStateOf(initial?.bannerUrl.orEmpty()) }
+    var fullPage by remember(existing?.id) { mutableStateOf(initial?.displayMode == "page") }
+    val page = !banner && fullPage
+    val article = !banner || action == "activity"
+    var pageSeconds by remember(existing?.id) { mutableStateOf((initial?.pageSeconds ?: 15).toString()) }
+    var pageOpacity by remember(existing?.id) { mutableStateOf(initial?.pageOpacity ?: 100) }
+    var waitSeconds by remember(existing?.id) {
+        mutableStateOf(initial?.takeIf { page }?.let { item ->
+            item.closeAfter?.let { ((it - item.startAt + 999) / 1_000).toString() }
+        }.orEmpty())
+    }
+    var effectSeconds by remember(existing?.id) { mutableStateOf((initial?.newYearSeconds ?: 20).toString()) }
+    var celebrate by remember(existing?.id) { mutableStateOf(initial?.newYear2027 == true) }
+    var effectText by remember(existing?.id) { mutableStateOf(initial?.newYearText ?: DefaultFireworkText) }
+    var remind by remember(existing?.id) { mutableStateOf(initial?.notifyAt != null) }
+    var reminder by remember(existing?.id) {
+        mutableStateOf(initial?.let { item -> item.notifyAt?.takeUnless { it == item.startAt }?.let(::digits) }.orEmpty())
+    }
     var start by remember(existing?.id) { mutableStateOf(initial?.let { digits(it.startAt) }.orEmpty()) }
     var end by remember(existing?.id) { mutableStateOf(digits(initial?.endAt ?: (now() + 86_400_000L))) }
-    var close by remember(existing?.id) { mutableStateOf(initial?.closeAfter?.let(::digits).orEmpty()) }
+    var close by remember(existing?.id) { mutableStateOf(initial?.takeUnless { page }?.closeAfter?.let(::digits).orEmpty()) }
     var saving by remember(existing?.id) { mutableStateOf(false) }
-    var previewRequested by remember(title, markdown, start, end, close) { mutableStateOf(false) }
-    var submitIssue by remember(title, markdown, start, end, close) { mutableStateOf<AdminDraftIssue?>(null) }
+    var previewRequested by remember(title, markdown, start, end, close, html, celebrate, effectSeconds, effectText, remind, reminder,
+        recipients, page, pageSeconds, pageOpacity, waitSeconds, banner, subtitle, action, url) { mutableStateOf(false) }
+    var submitIssue by remember(title, markdown, start, end, close, html, celebrate, effectSeconds, effectText, remind, reminder,
+        recipients, page, pageSeconds, pageOpacity, waitSeconds, banner, subtitle, action, url) {
+        mutableStateOf<AdminDraftIssue?>(null)
+    }
 
-    fun readDraft(at: Long) = AdminAnnouncementDraft(
-        title.trim(), markdown,
-        startAt = if (start.isEmpty()) at else parseAdminDigits(start) ?: -1L,
-        endAt = parseAdminDigits(end) ?: -1L,
-        closeAfter = if (close.isEmpty()) null else parseAdminDigits(close) ?: -1L,
-    )
+    var pendingFile by remember(existing?.id) { mutableStateOf<AdminAnnouncementFile?>(null) }
+    var importRevision by remember(existing?.id) { mutableStateOf(0) }
+    var importFailure by remember(existing?.id) { mutableStateOf<StringResource?>(null) }
+    fun importFile(file: AdminAnnouncementFile) {
+        html = file.isHtml
+        markdown = file.text
+        importRevision++
+        previewRequested = false
+        pendingFile = null
+    }
+    val chooseFile = rememberAnnouncementFilePicker { file ->
+        // The system picker can deliver its result before the role probe completes.
+        // Import locally only. Losing the owner or role disposes this editor.
+        if (!state.busy || state.checking && !state.mutating) when {
+            file == null -> importFailure = Res.string.admin_import_invalid
+            markdown.isNotBlank() && (file.text != markdown || file.isHtml != html) -> pendingFile = file
+            else -> importFile(file)
+        }
+    }
+    if (state.checking) return
 
+    fun readDraft(at: Long): AdminAnnouncementDraft {
+        val from = if (start.isEmpty()) at else parseAdminDigits(start) ?: -1L
+        val heading = when {
+            !banner -> title.trim()
+            !validBannerTitle(title) -> title
+            else -> title.trim { it.isWhitespace() || it == '\uFEFF' }
+        }
+        val fireworks = !banner && celebrate
+        return AdminAnnouncementDraft(
+            heading, if (article) markdown else heading, startAt = from,
+            endAt = parseAdminDigits(end) ?: -1L,
+            closeAfter = when {
+                banner -> null
+                !page -> if (close.isEmpty()) null else parseAdminDigits(close) ?: -1L
+                waitSeconds.isEmpty() || waitSeconds.toIntOrNull() == 0 -> null
+                else -> waitSeconds.toIntOrNull()?.let { from + it * 1_000L } ?: -1L
+            },
+            isHtml = article && html, newYear2027 = fireworks, recipients = recipients,
+            newYearSeconds = if (fireworks) effectSeconds.toIntOrNull() ?: 0 else 20,
+            newYearText = when {
+                !fireworks -> DefaultFireworkText
+                !validFireworkText(effectText) -> effectText
+                else -> effectText.fireworkCaption()
+            },
+            notifyAt = when {
+                banner || !remind -> null
+                reminder.isNotEmpty() -> parseAdminDigits(reminder) ?: -1L
+                else -> from
+            },
+            displayMode = if (banner) "banner" else if (page) "page" else "dialog",
+            pageSeconds = if (page) pageSeconds.toIntOrNull() ?: 0 else 15,
+            pageOpacity = if (page) pageOpacity else 100,
+            bannerSubtitle = when {
+                !banner -> ""
+                !validBannerSubtitle(subtitle) -> subtitle
+                else -> subtitle.trim { it.isWhitespace() || it == '\uFEFF' }
+            },
+            bannerAction = if (banner) action else "none",
+            bannerUrl = if (banner && action == "url") url else "",
+        )
+    }
+
+    val body = if (article) rememberBodyCheck(markdown, html) else null
     fun currentDraft(): AdminAnnouncementDraft? {
+        if (article && body?.valid != true) return null
         val at = now()
         val draft = readDraft(at)
-        submitIssue = draft.issue(at)
+        submitIssue = draft.settingsIssue(at)
         return draft.takeIf { submitIssue == null }
     }
 
     val at = now()
     val draft = readDraft(at)
-    val issue = submitIssue ?: draft.issue(at)
+    val issue = submitIssue ?: draft.settingsIssue(at) ?: AdminDraftIssue.MARKDOWN.takeIf { article && body?.valid != true }
     val preview = state.announcementPreview?.takeIf { result ->
-        val expected = if (start.isEmpty()) draft.copy(startAt = result.draft.startAt) else draft
+        val expected = if (start.isEmpty()) readDraft(result.draft.startAt) else draft
         previewRequested && !state.busy && issue == null && state.failure == null && result.draft == expected
     }
     LaunchedEffect(state.feedback, state.busy, saving) {
@@ -1147,30 +1471,168 @@ private fun AdminAnnouncementEditor(existing: AdminAnnouncement?, state: AdminSt
             if (state.feedback?.kind == AdminFeedbackKind.ANNOUNCEMENT_SAVED) onDismiss()
         }
     }
+    if (picking) {
+        AnnouncementRecipientPicker(selected, actions, onCancel = { picking = false }) {
+            selected = it
+            targeted = true
+            picking = false
+        }
+        return
+    }
+    pendingFile?.let { file ->
+        RinloDialog(true, { pendingFile = null }, title = stringResource(Res.string.admin_import_replace),
+            summary = stringResource(Res.string.admin_import_replace_hint), translucentGlass = true) {
+            RinloDialogAction(stringResource(Res.string.admin_import_apply), { importFile(file) },
+                enabled = !state.busy, primary = true, modifier = Modifier.fillMaxWidth())
+            RinloDialogAction(stringResource(Res.string.nickname_cancel), { pendingFile = null },
+                modifier = Modifier.fillMaxWidth())
+        }
+        return
+    }
+    importFailure?.let { error ->
+        RinloDialog(true, { importFailure = null }, title = stringResource(Res.string.admin_import_file),
+            summary = stringResource(error), translucentGlass = true) {
+            RinloDialogAction(stringResource(Res.string.announcement_close), { importFailure = null },
+                primary = true, modifier = Modifier.fillMaxWidth())
+        }
+        return
+    }
     RinloDialog(
         true, { if (!state.mutating) onDismiss() },
-        title = stringResource(if (existing == null) Res.string.admin_new_announcement else Res.string.admin_edit_announcement),
+        title = stringResource(when {
+            banner && existing == null -> Res.string.admin_new_banner
+            banner -> Res.string.admin_edit_banner
+            existing == null -> Res.string.admin_new_announcement
+            else -> Res.string.admin_edit_announcement
+        }),
         scrollContent = true,
+        translucentGlass = true,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AppField(title, { if (it.length <= 512) title = it }, stringResource(Res.string.admin_announcement_title), enabled = !state.busy,
+            AppText(stringResource(Res.string.admin_audience), style = RinloType.section)
+            Column(Modifier.selectableGroup()) {
+                AdminCleanupChoice(stringResource(Res.string.admin_targeted), targeted, enabled = !state.busy) {
+                    targeted = true
+                }
+                AdminCleanupChoice(stringResource(Res.string.admin_broadcast), !targeted, enabled = !state.busy) {
+                    targeted = false
+                }
+            }
+            if (targeted) {
+                val choose = if (selected.isEmpty()) stringResource(Res.string.admin_pick_recipients)
+                    else stringResource(Res.string.admin_change_recipients, selected.size)
+                AppButton(choose, { picking = true }, Modifier.fillMaxWidth(),
+                    primary = false, enabled = !state.busy)
+            }
+            AppSwitchItem(stringResource(Res.string.admin_banner_mode), stringResource(Res.string.admin_banner_hint),
+                banner, !state.busy) { banner = it }
+            val titleLabel = stringResource(Res.string.admin_announcement_title)
+            AppField(title, { if (it.length <= 512) title = it }, titleLabel, enabled = !state.busy,
+                fieldModifier = Modifier.semantics { contentDescription = titleLabel },
                 invalid = issue == AdminDraftIssue.TITLE,
-                helper = if (issue == AdminDraftIssue.TITLE) stringResource(Res.string.admin_invalid_title) else null)
-            AppField(markdown, { if (it.length <= 12_000) markdown = it }, stringResource(Res.string.admin_markdown), maxLines = 8,
-                enabled = !state.busy, invalid = issue == AdminDraftIssue.MARKDOWN && markdown.isNotEmpty(),
-                helper = stringResource(Res.string.admin_markdown_size, markdown.encodeToByteArray().size))
+                helper = when {
+                    banner -> stringResource(Res.string.admin_banner_title_hint)
+                    issue == AdminDraftIssue.TITLE -> stringResource(Res.string.admin_invalid_title)
+                    else -> null
+                })
+            if (banner) {
+                val subtitleLabel = stringResource(Res.string.admin_banner_subtitle)
+                AppField(subtitle, { if (it.length <= 512) subtitle = it }, subtitleLabel,
+                    fieldModifier = Modifier.semantics { contentDescription = subtitleLabel },
+                    enabled = !state.busy, invalid = issue == AdminDraftIssue.BANNER_SUBTITLE,
+                    helper = stringResource(Res.string.admin_banner_subtitle_hint))
+                AppText(stringResource(Res.string.admin_banner_action), style = RinloType.section)
+                Column(Modifier.selectableGroup()) {
+                    for ((value, label) in bannerActions) {
+                        AdminCleanupChoice(stringResource(label), action == value, enabled = !state.busy) { action = value }
+                    }
+                }
+                if (action == "url") {
+                    val linkLabel = stringResource(Res.string.admin_banner_link)
+                    AppField(url, { if (it.length <= 4096) url = it }, linkLabel, enabled = !state.busy,
+                        fieldModifier = Modifier.semantics { contentDescription = linkLabel },
+                        invalid = issue == AdminDraftIssue.BANNER_URL, helper = stringResource(Res.string.admin_banner_link_hint),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                }
+            } else AppSwitchItem(stringResource(Res.string.admin_page_mode), stringResource(Res.string.admin_page_hint),
+                page, !state.busy) { fullPage = it }
+            if (page) {
+                AppField(pageSeconds, { value ->
+                    if (value.length <= 3 && value.all { it in '0'..'9' }) pageSeconds = value
+                }, stringResource(Res.string.admin_page_duration), enabled = !state.busy,
+                    invalid = pageSeconds.toIntOrNull() !in 1..300,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                AppField(waitSeconds, { value ->
+                    if (value.length <= 3 && value.all { it in '0'..'9' }) waitSeconds = value
+                }, stringResource(Res.string.admin_page_wait), enabled = !state.busy,
+                    helper = stringResource(if (issue == AdminDraftIssue.CLOSE) Res.string.admin_page_wait_invalid
+                        else Res.string.admin_page_wait_hint), invalid = issue == AdminDraftIssue.CLOSE,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                val opacityLabel = stringResource(Res.string.admin_page_opacity, "$pageOpacity%")
+                AppText(opacityLabel, style = RinloType.detail)
+                AppAppearanceSlider(pageOpacity, 10..100, { if (!state.busy) pageOpacity = it },
+                    Modifier.fillMaxWidth().semantics { contentDescription = opacityLabel })
+            }
+            if (article) {
+                AppButton(stringResource(Res.string.admin_import_file), chooseFile, Modifier.fillMaxWidth(),
+                    primary = false, enabled = !state.busy)
+                AppSwitchItem("HTML", stringResource(Res.string.announcement_html_hint), html, !state.busy) { html = it }
+                key(importRevision) {
+                    AdminAnnouncementBodyField(markdown, html, !state.busy, body) { markdown = it }
+                }
+            }
             AppText(stringResource(Res.string.admin_time_format), color = LocalRinloColors.current.muted, style = RinloType.caption)
             AdminDateField(start, Res.string.admin_starts, !state.busy,
                 Res.string.admin_invalid_start.takeIf { issue == AdminDraftIssue.START }, Res.string.admin_start_now) { start = it }
             AdminDateField(end, Res.string.admin_ends, !state.busy,
                 Res.string.admin_invalid_end.takeIf { issue == AdminDraftIssue.END }) { end = it }
-            AdminDateField(close, Res.string.admin_close_after, !state.busy,
+            if (!banner && !page) AdminDateField(close, Res.string.admin_close_after, !state.busy,
                 Res.string.admin_invalid_close.takeIf { issue == AdminDraftIssue.CLOSE }, Res.string.admin_close_now) { close = it }
+            if (!banner) AppSwitchItem(stringResource(Res.string.announcement_remind), stringResource(Res.string.announcement_remind_hint),
+                remind, !state.busy) { remind = it }
+            if (!banner && remind) AdminDateField(reminder, Res.string.announcement_remind_time, !state.busy,
+                Res.string.announcement_remind_invalid.takeIf { issue == AdminDraftIssue.NOTIFY },
+                Res.string.announcement_remind_start) { reminder = it }
+            if (!banner) AppSwitchItem(stringResource(Res.string.announcement_new_year), stringResource(Res.string.announcement_effect_hint),
+                celebrate, !state.busy) { celebrate = it }
+            if (!banner && celebrate) {
+                AppField(effectText, { effectText = it }, stringResource(Res.string.announcement_effect_text),
+                    enabled = !state.busy, invalid = !validFireworkText(effectText),
+                    helper = stringResource(Res.string.announcement_effect_text_hint))
+                AppField(effectSeconds, { value ->
+                    if (value.length <= 3 && value.all { it in '0'..'9' }) effectSeconds = value
+                }, stringResource(Res.string.announcement_effect_duration), enabled = !state.busy,
+                    invalid = effectSeconds.toIntOrNull() !in 1..300,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            }
             state.failure?.let { AdminStatus(stringResource(it.message), error = true) }
             if (preview != null) {
                 AppText(stringResource(preview.status.label), style = RinloType.section)
-                if (preview.draft.title.isNotEmpty()) AppText(preview.draft.title, style = RinloType.section)
-                AnnouncementMarkdown(preview.draft.markdown)
+                AppText(audienceLabel(preview.draft.recipients), color = LocalRinloColors.current.primary)
+                preview.draft.recipients?.let { ids ->
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 144.dp)) {
+                        items(ids.toList(), key = { it }) { id ->
+                            AppText(defaultServerIdentifierLabel(id), style = RinloType.detail)
+                        }
+                    }
+                }
+                if (preview.draft.isBanner) {
+                    AdminBannerPreview(preview.draft)
+                } else if (preview.draft.displayMode == "page") {
+                    AdminAnnouncementPagePreview(preview.draft)
+                } else if (preview.draft.newYear2027) {
+                    var playing by remember(preview.draft) { mutableStateOf(false) }
+                    AppButton(stringResource(Res.string.announcement_effect_play), { playing = true },
+                        Modifier.fillMaxWidth(), primary = false)
+                    if (playing) PageDialogWindow(onDismissRequest = { playing = false }) {
+                        CelebrationPreview(preview.draft.newYearSeconds, preview.draft.newYearText) { playing = false }
+                    }
+                }
+                // The full-screen preview owns its reader. Avoid parsing large files twice.
+                if (preview.draft.displayMode == "dialog") {
+                    if (preview.draft.title.isNotEmpty()) AppText(preview.draft.title, style = RinloType.section)
+                    AnnouncementContent(preview.draft.markdown, preview.draft.markdown.takeIf { preview.draft.isHtml })
+                }
             }
             if (state.busy) AppProgress(Modifier.fillMaxWidth())
             RinloDialogAction(stringResource(Res.string.admin_preview), {
@@ -1179,12 +1641,13 @@ private fun AdminAnnouncementEditor(existing: AdminAnnouncement?, state: AdminSt
                     actions.previewAnnouncement(it)
                 }
             }, enabled = issue == null && !state.busy, modifier = Modifier.fillMaxWidth())
-            RinloDialogAction(stringResource(Res.string.admin_publish), {
+            if (preview != null) RinloDialogAction(stringResource(if (banner) Res.string.admin_save_banner else Res.string.admin_publish), {
                 currentDraft()?.let {
+                    if (banner && readDraft(preview.draft.startAt) != preview.draft) return@let
                     saving = true
-                    actions.saveAnnouncement(it, existing?.id, existing?.revision)
+                    actions.saveAnnouncement(if (banner) preview.draft else it, existing?.id, existing?.revision)
                 }
-            }, enabled = issue == null && !state.busy, primary = true, modifier = Modifier.fillMaxWidth())
+            }, enabled = !state.busy, primary = true, modifier = Modifier.fillMaxWidth())
             RinloDialogAction(stringResource(Res.string.nickname_cancel), onDismiss,
                 enabled = !state.mutating, modifier = Modifier.fillMaxWidth())
         }
@@ -1205,6 +1668,26 @@ private val AdminIncidentSource.title: StringResource
         AdminIncidentSource.MEMORY -> Res.string.admin_memory
         AdminIncidentSource.MOMENTS_MEDIA -> Res.string.admin_moments_media
         AdminIncidentSource.WEB_PUSH -> Res.string.admin_web_push
+        AdminIncidentSource.WEB_LOGIN -> Res.string.admin_incident_web_login
+        AdminIncidentSource.MEMBER_LOGIN -> Res.string.admin_incident_member_login
+        AdminIncidentSource.FCM -> Res.string.admin_incident_fcm
+    }
+
+private val AdminIncidentReason.title: StringResource
+    get() = when (this) {
+        AdminIncidentReason.CREDENTIALS -> Res.string.admin_incident_credentials
+        AdminIncidentReason.DENIED -> Res.string.admin_incident_denied
+        AdminIncidentReason.ROLE -> Res.string.admin_incident_role
+        AdminIncidentReason.ORIGIN -> Res.string.admin_incident_origin
+        AdminIncidentReason.FACTOR -> Res.string.admin_incident_factor
+        AdminIncidentReason.TRUSTED -> Res.string.admin_incident_trusted
+        AdminIncidentReason.RESTRICTED -> Res.string.admin_incident_restricted
+        AdminIncidentReason.LIMITED -> Res.string.admin_incident_limited
+        AdminIncidentReason.SERVICE -> Res.string.admin_incident_service
+        AdminIncidentReason.REQUEST -> Res.string.admin_incident_request
+        AdminIncidentReason.UNREGISTERED -> Res.string.admin_incident_unregistered
+        AdminIncidentReason.RETRY -> Res.string.admin_incident_retry
+        AdminIncidentReason.CONFIGURATION -> Res.string.admin_incident_configuration
     }
 
 internal val AdminFailureKind.message: StringResource

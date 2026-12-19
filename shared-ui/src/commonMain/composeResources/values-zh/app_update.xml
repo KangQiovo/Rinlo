@@ -1,4 +1,11 @@
 <resources>
+    <string name="update_save_interrupted">安装包未保存</string>
+    <string name="update_retry_save">重新下载（仅保存）</string>
+    <string name="update_source_busy">请在当前任务结束后切换下载源。</string>
+    <string name="update_source_empty">暂无可用下载源，请稍后重新检查更新。</string>
+    <string name="update_install_handoff">校验通过后，系统会请你确认安装。首次安装可能需要先允许 Rinlo 安装应用。</string>
+    <string name="update_install_again">若已关闭系统安装器，可点「安装更新」重新打开。</string>
+    <string name="update_stale">暂时无法确认最新版本，当前显示的是缓存记录。</string>
     <string name="app_update_title">应用更新</string>
     <string name="app_update_check">检查更新</string>
     <string name="app_update_checking">正在检查更新</string>

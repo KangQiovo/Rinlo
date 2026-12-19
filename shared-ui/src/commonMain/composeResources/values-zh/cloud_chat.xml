@@ -16,7 +16,7 @@
     <string name="cs_delete">删除手动备份</string>
     <string name="cs_delete_detail">只删除这个副本，自动备份和聊天记录会保留。此操作无法撤销。</string>
     <string name="cs_config">个人设置</string>
-    <string name="cs_options">外观、语言、聊天、隐私、通知与更新偏好</string>
+    <string name="cs_options">外观、语言、聊天、联系人排序、视频通话小窗位置、隐私、通知与更新偏好</string>
     <string name="cs_export">保存设置到云端</string>
     <string name="cs_export_detail">替换此账号的云端设置。服务器可读取这些偏好，不含聊天、凭据或系统权限。</string>
     <string name="cs_import">恢复此设置</string>

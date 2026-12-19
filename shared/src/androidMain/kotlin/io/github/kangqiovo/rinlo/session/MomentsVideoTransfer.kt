@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.io.readByteArray
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -31,6 +32,8 @@ import kotlinx.serialization.json.jsonObject
 private const val MediaPath = "/_rinlo/client/v1/moments/media"
 private val mp4 = ContentType.parse("video/mp4")
 private const val PartSize = 8 * 1024 * 1024
+private val movieId = Regex("[a-f0-9]{32}")
+private val retryablePartStatuses = setOf(408, 429, 500, 502, 503, 504)
 const val MOMENTS_VIDEO_RANGE_LIMIT = 2 * 1024 * 1024
 
 /** Hold just one replayable part. A lost acknowledgement must never re-open a changing picker URI. */
@@ -41,9 +44,12 @@ internal suspend fun MatrixClientServerApiBaseClient.uploadMomentVideoParts(
 ): MomentsResponse {
     val upload = UUID.randomUUID().toString().replace("-", "")
     val control = currentCoroutineContext()[MomentUploadControl]
+    currentCoroutineContext().ensureActive()
+    control?.checkpoint()
     var highest = 0L
     onProgress(0, size)
-    return openSource().use { input ->
+    control?.checkpoint()
+    val result = openSource().use { input ->
         sendMovieParts(input, size) { offset, bytes, length ->
             val content = object : OutgoingContent.WriteChannelContent() {
                 override val contentType = mp4
@@ -57,44 +63,82 @@ internal suspend fun MatrixClientServerApiBaseClient.uploadMomentVideoParts(
                         channel.writeFully(bytes, startIndex = written, endIndex = written + n)
                         written += n
                         val progress = offset + written
-                        if (progress > highest && (progress - highest >= 256 * 1024 || written == length)) {
+                        // Reserve 100% for the server's final receipt, even when the last
+                        // write succeeded but its response was lost.
+                        if (progress < size && progress > highest &&
+                            (progress - highest >= 256 * 1024 || written == length)) {
+                            control?.checkpoint()
                             highest = progress
                             onProgress(progress, size)
                         }
                     }
                 }
             }
-            retryMomentPart {
-                control?.checkpoint()
-                baseClient.preparePost(MediaPath) {
-                    attributes.put(AuthRequired.attributeKey, AuthRequired.YES)
-                    retry { maxRetries = 0 }
-                    timeout { requestTimeoutMillis = 180_000L }
-                    headers.append("X-Rinlo-Upload-Id", upload)
-                    headers.append(HttpHeaders.ContentRange, "bytes $offset-${offset + length - 1}/$size")
-                    accept(ContentType.Application.Json)
-                    setBody(content)
-                }.executeMoments({ status, code -> MomentsResponse(status, byteArrayOf(), code) }) { response ->
-                    val body = response.bodyAsChannel().readRemaining(65_537L).readByteArray()
-                    check(body.size <= 65_536)
-                    MomentsResponse(response.status.value, body)
-                }
+            baseClient.preparePost(MediaPath) {
+                attributes.put(AuthRequired.attributeKey, AuthRequired.YES)
+                retry { maxRetries = 0 }
+                timeout { requestTimeoutMillis = 180_000L }
+                headers.append("X-Rinlo-Upload-Id", upload)
+                headers.append(HttpHeaders.ContentRange, "bytes $offset-${offset + length - 1}/$size")
+                accept(ContentType.Application.Json)
+                setBody(content)
+            }.executeMoments({ status, code -> MomentsResponse(status, byteArrayOf(), code) }) { response ->
+                val body = response.bodyAsChannel().readRemaining(65_537L).readByteArray()
+                check(body.size <= 65_536)
+                MomentsResponse(response.status.value, body)
             }
         }
     }
+    currentCoroutineContext().ensureActive()
+    control?.checkpoint()
+    if (result.status in 200..299) onProgress(size, size)
+    return result
 }
 
-private suspend fun retryMomentPart(send: suspend () -> MomentsResponse): MomentsResponse {
-    for (attempt in 0..1) {
+/** A truncated success body is a lost acknowledgement. An explicit wrong offset or
+ * different video is a protocol error and must never advance or restart the upload. */
+private fun MomentsResponse.validatePartReceipt(end: Long, total: Long) {
+    val receipt = try {
+        Json.parseToJsonElement(bytes.decodeToString()).jsonObject
+    } catch (_: SerializationException) {
+        throw IOException("Incomplete video acknowledgement")
+    }
+    if (receipt.isEmpty()) throw IOException("Missing video acknowledgement")
+    if (end < total) {
+        check(receipt.size == 1 && receipt["nextOffset"] == JsonPrimitive(end))
+        return
+    }
+    val id = receipt["id"] as? JsonPrimitive
+    check("nextOffset" !in receipt && id != null && id.isString && movieId.matches(id.content))
+    check(receipt["kind"] == JsonPrimitive("video") && receipt["contentType"] == JsonPrimitive("video/mp4"))
+    check(receipt["size"] == JsonPrimitive(total))
+    for (key in listOf("width", "height")) {
+        val value = receipt[key] as? JsonPrimitive
+        check(value != null && !value.isString && (value.content.toIntOrNull() ?: 0) > 0)
+    }
+}
+
+private suspend fun retryMomentPart(end: Long, total: Long, send: suspend () -> MomentsResponse): MomentsResponse {
+    val context = currentCoroutineContext()
+    val control = context[MomentUploadControl]
+    var retries = 0
+    while (true) {
+        context.ensureActive()
+        control?.checkpoint()
         try {
             val response = send()
-            if (response.status !in setOf(408, 429, 502, 503, 504)) return response
-        } catch (_: IOException) {
-            currentCoroutineContext().ensureActive()
+            context.ensureActive()
+            control?.checkpoint()
+            if (response.status in 200..299) response.validatePartReceipt(end, total)
+            if (retries == 2 || response.status !in retryablePartStatuses) return response
+        } catch (failure: IOException) {
+            context.ensureActive()
+            control?.checkpoint()
+            if (retries == 2) throw failure
         }
-        delay(1_000L shl attempt)
+        delay(1_000L shl retries)
+        retries++
     }
-    return send()
 }
 
 internal suspend fun sendMovieParts(
@@ -115,11 +159,8 @@ internal suspend fun sendMovieParts(
                 check(input.readNBytes(bytes, 0, length) == length)
                 if (end == size) check(input.read() == -1)
             }
-            currentCoroutineContext()[MomentUploadControl]?.checkpoint()
-            val response = send(offset, bytes, length)
+            val response = retryMomentPart(end, size) { send(offset, bytes, length) }
             if (response.status !in 200..299 || end == size) return response
-            val receipt = Json.parseToJsonElement(response.bytes.decodeToString()).jsonObject
-            check(receipt["nextOffset"] == JsonPrimitive(end))
             offset = end
         }
     } finally {
@@ -131,7 +172,7 @@ internal suspend fun sendMovieParts(
 internal suspend fun MatrixClientServerApiBaseClient.momentVideoRange(
     id: String, total: Long, offset: Long, size: Int,
 ): ByteArray {
-    require(id.matches(Regex("[a-f0-9]{32}")))
+    require(id.matches(movieId))
     val range = momentRange(offset, size, total)
     return baseClient.prepareGet("$MediaPath/$id") {
         attributes.put(AuthRequired.attributeKey, AuthRequired.YES)

@@ -77,13 +77,14 @@ internal class RinloPushEnrollment(context: Context, private val notices: RinloS
          * The permanent token-owner digest still forces retirement on an account switch. */
         fun tokenRotated(app: Context): WakeAccount? = LoginSessionOwner.updateWakeBinding {
             val local = BackgroundDelivery.selected(app)?.account ?: return@updateWakeBinding null
+            if (!DeliveryModePreference(app, local).mode.permitsFcm) return@updateWakeBinding null
             val provider = RinloWakeBindings(app)
             val bound = provider.read()?.account
             if (bound != null && bound.copy(generation = local.generation) != local) return@updateWakeBinding null
             val requested = PushRenewal(app, local.generation).request()
             if (bound != null && !provider.clear(bound.generation)) return@updateWakeBinding null
-            BackgroundDelivery.route.compareAndSet(DeliveryRoute.FCM,
-                if (requested) DeliveryRoute.CHECKING else DeliveryRoute.PERIODIC)
+            if (requested) BackgroundDelivery.route.compareAndSet(DeliveryRoute.FCM, DeliveryRoute.CHECKING)
+            else BackgroundDelivery.schedule.fallback(local.generation, DeliveryRoute.FCM)
             if (requested) local else null
         }
     }
@@ -95,6 +96,14 @@ internal class RinloPushEnrollment(context: Context, private val notices: RinloS
         val identity = owner.identity ?: return@withContext DeliveryCheck.UNCONFIRMED
         try {
             val desired = PushSelection.from(notices.read())
+            val mode = DeliveryModePreference(app, owner.namespace, identity).mode
+            if (!mode.permitsFcm || (mode == null && BackgroundDelivery.connected.value)) {
+                return@withContext when {
+                    !configured -> DeliveryCheck.NOT_CONFIGURED
+                    !RinloFirebaseTransport.available(app) -> DeliveryCheck.NO_SERVICES
+                    else -> DeliveryCheck.AVAILABLE
+                }
+            }
             if (!desired.any) return@withContext DeliveryCheck.DISABLED
             var confirmed: RinloWakeBinding? = null
             // Always reconcile the local route too. In particular a disabled
@@ -129,13 +138,27 @@ internal class RinloPushEnrollment(context: Context, private val notices: RinloS
     ) {
         val identity = owner.identity ?: return
         val caller = currentCoroutineContext().job
+        val preference = DeliveryModePreference(app, owner.namespace, identity)
+        val originalMode = withContext(Dispatchers.IO) { preference.mode }
         val isCurrent = {
-            owner.ifReadyForPush(identity) {} && PushSelection.from(notices.read()) == desired
+            owner.ifReadyForPush(identity) {} && PushSelection.from(notices.read()) == desired &&
+                preference.mode == originalMode
         }
         runUpdate(if (onConfirmed != null) 45_000L else 35_000L) {
             if (!isCurrent()) return@runUpdate
             try {
                 BackgroundDelivery.register(app, owner, desired)
+                if (!originalMode.permitsFcm) {
+                    owner.ifReadyForPush(identity) {
+                        if (isCurrent()) clearProvider(owner)
+                    }
+                    if (configured && preference.needsRetirement && isCurrent() &&
+                        removeRemote(owner, identity, isCurrent)
+                    ) owner.ifReadyForPush(identity) {
+                        if (isCurrent()) preference.retired()
+                    }
+                    return@runUpdate
+                }
                 if (!configured) return@runUpdate
                 if (!desired.any) {
                     clearLocal(owner)
@@ -162,8 +185,11 @@ internal class RinloPushEnrollment(context: Context, private val notices: RinloS
                 // Finish this attempt before releasing the installation mutex.
                 // A stale check cannot downgrade a later owner's successful enrollment.
                 owner.ifReadyForPush(identity) {
-                    if (!deferFallback && caller.isActive && desired.any && PushSelection.from(notices.read()) == desired) {
-                        BackgroundDelivery.route.compareAndSet(DeliveryRoute.CHECKING, DeliveryRoute.PERIODIC)
+                    if (!deferFallback && caller.isActive && desired.any && isCurrent()) {
+                        val account = BackgroundDelivery.selected(app)?.account
+                        if (account?.identity == identity && account.namespace == owner.namespace) {
+                            BackgroundDelivery.schedule.fallback(account.generation)
+                        }
                     }
                 }
             }
@@ -180,6 +206,7 @@ internal class RinloPushEnrollment(context: Context, private val notices: RinloS
         if (!desired.any) return
         val current = {
             authority.runIfCurrent {} && PushSelection.from(notices.read()) == desired &&
+                DeliveryModePreference(app, account).mode.permitsFcm &&
                 bindings.read()?.account?.let {
                     it.namespace == account.namespace && it.identity == account.identity
                 } != false
@@ -203,7 +230,9 @@ internal class RinloPushEnrollment(context: Context, private val notices: RinloS
         if (!commit { if (current() && selected()) started = renewal.begin() }) return
         val pendingRenewal = started ?: return
         val isCurrent = { current() && selected() && renewal.pending == pendingRenewal }
-        val previous = session.pushBinding(identity)
+        val previous = PendingPushRevocation(app.noBackupFilesDir, identity).beforeBind(
+            isCurrent, { session.pushBinding(identity) }, { session.revokePush(identity, it) },
+        )
         if (!isCurrent()) return
         // Validate this SDK owner and the current opt-in before rotating a token.
         if (!preparePushOwner(
@@ -247,25 +276,43 @@ internal class RinloPushEnrollment(context: Context, private val notices: RinloS
     }
 
     suspend fun beforeExplicitSignOut(owner: LoginSessionOwner) {
-        clearLocal(owner)
-        if (!configured) return
         val identity = owner.identity ?: return
-        // The owner is already retiring. Complete serialized remote cleanup before its native logout.
+        // The retiring SDK lease already rejects wakes. Keep the local generation and its
+        // user choices until logout commits. A failed attempt must not reconstruct consent
+        // from a snapshot: the user may have stopped the service in the meantime.
+        LoginSessionOwner.updateWakeBinding {
+            clearProvider(owner)
+            val local = BackgroundDelivery.selected(app)?.account
+            if (local?.identity == identity && local.namespace == owner.namespace) {
+                // A bind may still be in flight when the bounded remote revoke times out.
+                // Its receipt must not become publishable if this SDK lease returns to Ready.
+                if (configured) PushRenewal(app, local.generation).request()
+                BackgroundDelivery.route.compareAndSet(DeliveryRoute.FCM, DeliveryRoute.CHECKING)
+            }
+        }
+        if (!configured) return
+        // Remote cleanup needs the still-authenticated device.
         runUpdate(5_000L) { removeRemote(owner, identity, isCurrent = { true }) }
     }
 
     fun clearLocal(owner: LoginSessionOwner) {
         // Keep tokenOwner separate. A failed remote revoke must still force rotation on switch.
         BackgroundDelivery.clear(app, owner)
+        clearProvider(owner)
+    }
+
+    private fun clearProvider(owner: LoginSessionOwner) {
         bindings.read()?.account?.takeIf { it.namespace == owner.namespace && it.identity == owner.identity }
             ?.let { bindings.clear(it.generation) }
     }
 
-    private suspend fun removeRemote(owner: LoginSessionOwner, identity: SessionIdentity, isCurrent: () -> Boolean) {
-        val receipt = owner.session.pushBinding(identity) ?: return
-        if (!isCurrent() || !changePusher(owner, identity, receipt, language = null)) return
+    private suspend fun removeRemote(owner: LoginSessionOwner, identity: SessionIdentity, isCurrent: () -> Boolean): Boolean {
+        val receipt = owner.session.pushBinding(identity) ?: return isCurrent()
+        if (!isCurrent() || !changePusher(owner, identity, receipt, language = null)) return false
         // The gateway authorizes removal with the still-present generation, so revoke after the pusher.
-        revokeConfirmed(receipt.generation, isCurrent, { owner.session.pushBinding(identity) }) { generation ->
+        return PendingPushRevocation(app.noBackupFilesDir, identity).retire(
+            receipt.generation, isCurrent, { owner.session.pushBinding(identity) },
+        ) { generation ->
             owner.session.revokePush(identity, generation)
         }
     }

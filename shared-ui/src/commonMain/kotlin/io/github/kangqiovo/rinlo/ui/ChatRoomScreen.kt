@@ -224,7 +224,7 @@ internal fun ChatRoomScreen(
     room: DirectRoom,
     timeline: DirectTimeline,
     busy: Boolean,
-    draft: String,
+    readDraft: () -> String,
     onDraftChange: (String) -> Unit,
     onSend: suspend (replyTo: String?, originalQuality: Boolean) -> Boolean,
     onAccept: () -> Unit,
@@ -298,6 +298,11 @@ internal fun ChatRoomScreen(
     restoreHistory: (() -> Unit)? = null,
     historySearch: ChatSearchNavigation? = null,
     historySearchOpen: Boolean = false,
+    archivedHit: InboxSelection? = null,
+    onDismissArchivedHit: () -> Unit = {},
+    beforeJoin: GroupHistoryAccess? = null,
+    beforeJoinVisit: GroupHistoryVisit? = null,
+    openBeforeJoin: (GroupHistoryVisit?) -> Unit = {},
     onDismissHistorySearch: () -> Unit = {},
     onSearchHistory: ((query: ChatHistoryQuery, after: String?) -> Flow<ChatHistorySearchPage>)? = null,
     historyFiltersAvailable: Boolean = false,
@@ -312,8 +317,12 @@ internal fun ChatRoomScreen(
     val colors = LocalRinloColors.current
     if (room.membership == DirectMembership.ARCHIVED) {
         key(visualOwner, room.id, room.archivedThrough) {
+            val hit = archivedHit?.takeIf { it.hit.roomId == room.id && !it.hit.message.eventId.isNullOrBlank() }
+            if (hit != null) {
+                ChatSearchBack(activeForeground && (LocalChatDialogCount.current?.intValue ?: 0) == 0, onDismissArchivedHit)
+            }
             ArchivedDirectRoom(room, timeline, modifier, onMoveHistory, restoreHistory, activeForeground && !busy,
-                visualOwner, onOpenSenderProfile)
+                visualOwner, onOpenSenderProfile, hit, onDismissArchivedHit)
         }
         return
     }
@@ -402,6 +411,8 @@ internal fun ChatRoomScreen(
     val list = remember(viewport) { LazyListState() }
     val searchHit = historySearch?.target
     val locating = searchHit?.phase == SearchTarget.Phase.LOCATING
+    val interruptedQuote = searchHit?.phase == SearchTarget.Phase.INTERRUPTED
+    val trackingSearch = searchHit != null && !interruptedQuote
     val imageActions = rememberCoroutineScope()
     val historyActions = rememberCoroutineScope()
     // Reverse layout places the live edge at item zero. Wait for layout before offering a page.
@@ -470,6 +481,9 @@ internal fun ChatRoomScreen(
     val byMessageId = remember(messages) { messages.associateBy(DirectMessage::id) }
     fun isRedacted(eventId: String): Boolean = lastRedactedEventId == eventId ||
         byEvent[eventId]?.status == DirectMessageStatus.REDACTED
+    // The visible page can change while a reply is being drafted. Keep only the selected ID.
+    // The SDK resolves it again and can reject an unavailable target without sending unquoted.
+    fun selectedReplyId() = quoteEventId?.takeUnless(::isRedacted)
     val fileOpener = chatFileOpener(
         owner = room.id, inRecord = false,
         details = { id -> byEvent[id]?.file?.takeUnless { isRedacted(id) } },
@@ -546,7 +560,7 @@ internal fun ChatRoomScreen(
         )
         PositionSearchTarget(historySearch, searchHit, timeline, rows, list, lastRedactedEventId)
     }
-    val canRead = activeForeground && !historySearchOpen && searchHit == null && timeline.atLatest && recording == null &&
+    val canRead = activeForeground && !historySearchOpen && !trackingSearch && timeline.atLatest && recording == null &&
         previewImage == null && !selectingMessages
     LaunchedEffect(room.id, canRead, rows, receiptThreshold, dialogs, window, historyReconnect) {
         if (!canRead) return@LaunchedEffect
@@ -573,7 +587,7 @@ internal fun ChatRoomScreen(
     }
     val viewportPage by rememberUpdatedState(timeline)
     val newestKey by rememberUpdatedState(rows.firstOrNull()?.key)
-    LaunchedEffect(room.id, activeForeground, searchHit, historySearchOpen) {
+    LaunchedEffect(room.id, activeForeground, trackingSearch, historySearchOpen) {
         if (!activeForeground) return@LaunchedEffect
         snapshotFlow {
             // Item zero of a historical page isn't the live edge. A short final page may
@@ -581,7 +595,7 @@ internal fun ChatRoomScreen(
             // longer page preserves the old first key further up the conversation.
             val page = viewportPage
             when {
-                searchHit != null || historySearchOpen || list.firstVisibleItemIndex != 0 ||
+                trackingSearch || historySearchOpen || list.firstVisibleItemIndex != 0 ||
                     list.firstVisibleItemScrollOffset != 0 -> false
                 page.loadingHistory -> null
                 page.canLoadNewer -> false
@@ -604,14 +618,14 @@ internal fun ChatRoomScreen(
         onDispose { if (position.restored) viewport.capture(list, position.jump) }
     }
     SideEffect {
-        val jump = timeline.latestJump > position.jump && timeline.atLatest && !historySearchOpen && searchHit == null
+        val jump = timeline.latestJump > position.jump && timeline.atLatest && !historySearchOpen && !trackingSearch
         if (!position.restored && !jump && !locating) {
             position.restored = viewport.restore(list, rows, timeline.latestJump)
         } else if (jump) {
             position.restored = true
             list.requestScrollToItem(0)
         } else if (position.rows !== rows && !locating && !list.isScrollInProgress) {
-            val follow = !historySearchOpen && searchHit == null && timeline.atLatest &&
+            val follow = !historySearchOpen && !trackingSearch && timeline.atLatest &&
                 list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
             if (!follow) list.retainReadingPosition(rows)
             else if (position.rows.firstOrNull()?.key != rows.firstOrNull()?.key) list.requestScrollToItem(0)
@@ -631,6 +645,7 @@ internal fun ChatRoomScreen(
     LaunchedEffect(room.id, chatVoice?.transcript, activeForeground) {
         val text = chatVoice?.transcript?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         if (!activeForeground || selectingMessages) return@LaunchedEffect
+        val draft = readDraft()
         onDraftChange(if (draft.isBlank()) text else draft + " " + text)
         restoreKeyboard = true
         onCloseVoice()
@@ -649,20 +664,33 @@ internal fun ChatRoomScreen(
     val retryNewer = loadAtBottom && pageFailed
     val paging = rememberHistoryPaging(room.id, list, page, navigationAllowed && !busy, onMoveHistory) {
         if (activeForeground && !historySearchOpen) {
-            if (locating) historySearch?.exit()
-            if (pageFailed) onTimelineViewport(searchHit == null && !timeline.canLoadNewer &&
+            if (locating || interruptedQuote) historySearch?.exit()
+            if (pageFailed) onTimelineViewport(!trackingSearch && !timeline.canLoadNewer &&
                 list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0)
         }
     }
     val showNavigation = navigationAllowed && !timeline.loadingHistory
-    val showingSearch = historySearchOpen && historySearch != null && onSearchHistory != null
+    val copySource = beforeJoinVisit?.source
+    var copyRetry by remember(copySource) { mutableStateOf(0) }
+    val copies = if (beforeJoin != null && room.group != null && activeForeground) {
+        key(visualOwner, room.id, copySource, copyRetry) {
+            remember { copySource?.open() ?: beforeJoin.observe(room.id) }
+                .collectAsState(initial = io.github.kangqiovo.rinlo.chat.GroupHistoryState(loading = true)).value
+        }
+    } else null
+    val showingSearch = beforeJoinVisit != null || historySearchOpen && historySearch != null && onSearchHistory != null
     if (showingSearch) ChatSearchBack(activeForeground && (dialogs?.intValue ?: 0) == 0) {
         focus.clearFocus(force = true)
         keyboard?.hide()
-        onDismissHistorySearch()
+        if (beforeJoinVisit != null) openBeforeJoin(null) else onDismissHistorySearch()
     }
     ChatHistoryPages(modifier, showingSearch, results = {
-        if (onSearchHistory != null && historySearch != null) key(visualOwner, room.id, historySearch) {
+        if (beforeJoinVisit != null && copies != null && beforeJoin != null) {
+            BeforeJoinHistory(copies, beforeJoinVisit, {
+                if (copySource == null) beforeJoin.request(room.id) else copyRetry++
+            },
+                { senderName(it) }, loadImage, onOpenFile, onOpenForwardedRecord)
+        } else if (onSearchHistory != null && historySearch != null) key(visualOwner, room.id, historySearch) {
             val documents = room.group != null &&
                 historySearch.initial.filter == io.github.kangqiovo.rinlo.chat.ChatHistoryFilter.FILE
             ChatHistorySearchPageContent(
@@ -686,7 +714,9 @@ internal fun ChatRoomScreen(
                     focus.clearFocus(force = true)
                     keyboard?.hide()
                     onDismissHistorySearch()
-                    historySearch.select(result, query, timeline, onMoveHistory)
+                    if (result.eventId?.startsWith("history:") == true && beforeJoin != null) {
+                        openBeforeJoin(GroupHistoryVisit(result.eventId, query))
+                    } else historySearch.select(result, query, timeline, onMoveHistory)
                     if (documents) pendingDocument = historySearch.target
                 }
             }
@@ -694,7 +724,27 @@ internal fun ChatRoomScreen(
     }) {
         groupBanner?.invoke()
         if (searchHit != null && historySearch != null && !historySearchOpen && recording == null) {
-            ChatSearchStatus(searchHit)
+            val retry: (() -> Unit)? = if (interruptedQuote && openQuote != null && !busy) {
+                {
+                    focus.clearFocus(force = true)
+                    keyboard?.hide()
+                    historySearch.retryQuote(searchHit, onMoveHistory, automatic = false)
+                }
+            } else null
+            if (retry != null && searchHit.resumeOnReconnect) {
+                val interruptedAt = remember(searchHit) { historyReconnect }
+                LaunchedEffect(searchHit, historyReconnect) {
+                    // A late reconnect belongs only to this visible, undisturbed reply.
+                    val sourceId = searchHit.lookup?.replySourceId ?: return@LaunchedEffect
+                    if (historyReconnect != interruptedAt && byEvent[sourceId]?.replyTo == searchHit.eventId &&
+                        !composerFocused && !list.isScrollInProgress && !isRedacted(searchHit.eventId) &&
+                        !isRedacted(sourceId)
+                    ) historySearch.retryQuote(searchHit, onMoveHistory, automatic = true)
+                }
+            }
+            ChatSearchStatus(searchHit, retry) {
+                if (historySearch.target === searchHit) historySearch.exit()
+            }
         }
         ChatFloatingLayout(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -766,7 +816,9 @@ internal fun ChatRoomScreen(
                         !pageFailed && timeline.atLatest
                     ) {
                         Box(Modifier.fillMaxSize().padding(bottom = clearance), contentAlignment = Alignment.Center) {
-                            AppText(stringResource(Res.string.chat_first_message), style = RinloType.body, color = colors.muted)
+                            if (copies != null && (copies.messages.isNotEmpty() || copies.failed || copies.loading)) {
+                                AppButton(stringResource(Res.string.before_join_title), { openBeforeJoin(GroupHistoryVisit()) }, primary = false)
+                            } else AppText(stringResource(Res.string.chat_first_message), style = RinloType.body, color = colors.muted)
                         }
                     } else BoxWithConstraints(Modifier.fillMaxSize()) {
                         val bubbleLimit = ((maxWidth - if (selectingMessages) 108.dp else 76.dp) * 0.82f).coerceIn(1.dp, 540.dp)
@@ -910,6 +962,12 @@ internal fun ChatRoomScreen(
                                     LockedHistoryNotice(unavailable, restoreHistory)
                                 }
                             }
+                            if (copies != null && !timeline.canLoadOlder && (copies.messages.isNotEmpty() || copies.failed)) {
+                                item("before-join") {
+                                    AppButton(stringResource(Res.string.before_join_title),
+                                        { openBeforeJoin(GroupHistoryVisit()) }, Modifier.fillMaxWidth(), primary = false)
+                                }
+                            }
                         }
                     }
                     // A footer here would resize the reverse list and push its oldest edge
@@ -940,19 +998,20 @@ internal fun ChatRoomScreen(
                         // Let the AI panel scroll internally and leave room for the attachment below it.
                         Box(Modifier.heightIn(max = maxOf(280.dp, available))) { composerAccessory() }
                     }
-                    quoteEventId?.takeUnless(::isRedacted)?.let(byEvent::get)?.let { selected ->
-                        Row(
-                            Modifier.fillMaxWidth().background(colors.panel, RoundedCornerShape(20.dp))
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.weight(1f)) { QuotedMessage(selected, bubbleSender(selected)) }
-                            AppButton(stringResource(Res.string.nickname_cancel), onClick = { quoteEventId = null },
-                                primary = false, compact = true)
+                    selectedReplyId()?.let { replyId ->
+                        val selected = byEvent[replyId]
+                        ComposerPanel(Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.weight(1f)) { QuotedMessage(selected, bubbleSender(selected)) }
+                                ComposerAction(stringResource(Res.string.nickname_cancel), { quoteEventId = null })
+                            }
                         }
                     }
                     if (imageDraft != null || fileDraft != null) {
-                        AppCard(Modifier.fillMaxWidth()) {
+                        ComposerPanel(Modifier.fillMaxWidth()) {
                             Column {
                                 if (imageDraft != null && loadDraftImage != null && onClearDraftImage != null) {
                                     ChatDraftPhoto(imageDraft.id, loadDraftImage, onClearDraftImage, enabled = !busy)
@@ -980,7 +1039,7 @@ internal fun ChatRoomScreen(
             },
             composer = {
                 if (!selectingMessages && mutedByGroup && chatVoice == null) {
-                    AppCard(Modifier.fillMaxWidth()) {
+                    ComposerPanel(Modifier.fillMaxWidth()) {
                         AppText(stringResource(if (mutedIndividually) Res.string.group_extra_personally_silenced
                             else Res.string.group_extra_silenced),
                             modifier = Modifier.padding(16.dp), style = RinloType.detail, color = colors.muted)
@@ -988,12 +1047,16 @@ internal fun ChatRoomScreen(
                 } else if (!selectingMessages) {
                     val submissionEnabled = activeForeground && !busy && chatVoice == null && !mutedByGroup && fileDraft?.unconfirmed != true
                     val hasAttachment = imageDraft != null || fileDraft != null
+                    // Keep keystrokes inside the editor slot. The tools only need changes
+                    // between empty, whitespace and sendable content.
+                    val hasInput by remember(readDraft) { derivedStateOf { readDraft().isNotEmpty() } }
+                    val hasText by remember(readDraft) { derivedStateOf { readDraft().isNotBlank() } }
                     // Keyboard, accessibility and the button must share reply, media and AI attribution.
                     val submit: () -> Unit = {
                         if (submissionEnabled) {
                             onComposerToolsChange(false)
                             onTypingActivity(false)
-                            val replyId = quoteEventId?.takeUnless(::isRedacted)?.takeIf(byEvent::containsKey)
+                            val replyId = selectedReplyId()
                             imageActions.launch {
                                 if (onSend(replyId, originalQuality && hasQualityChoice) && quoteEventId == replyId) quoteEventId = null
                             }
@@ -1004,7 +1067,7 @@ internal fun ChatRoomScreen(
                         expanded = composerToolsExpanded,
                         showTray = !keyboardVisible || (imeSettled && !composerFocused),
                         enabled = !busy,
-                        canSend = submissionEnabled && (hasAttachment || draft.isNotBlank()),
+                        canSend = submissionEnabled && (hasAttachment || hasText),
                         onExpandedChange = { expanded ->
                             if (expanded) {
                                 focus.clearFocus(force = true)
@@ -1021,13 +1084,13 @@ internal fun ChatRoomScreen(
                         onOpenCalls = onOpenCalls,
                         onChooseFile = onChooseFile,
                         emojiInput = emojiInput,
-                        emojiAsText = hasAttachment || draft.isNotEmpty(),
+                        emojiAsText = hasAttachment || hasInput,
                         loadNotoEmoji = loadNotoEmoji,
                         onSendNotoEmoji = onSendNotoEmoji?.let { send ->
                             { code, animated ->
                                 if (submissionEnabled && !sendingEmoji) {
                                     sendingEmoji = true
-                                    val replyId = quoteEventId?.takeUnless(::isRedacted)?.takeIf(byEvent::containsKey)
+                                    val replyId = selectedReplyId()
                                     onTypingActivity(false)
                                     imageActions.launch {
                                         try {
@@ -1074,7 +1137,7 @@ internal fun ChatRoomScreen(
                             emojiInput = emojiInput,
                             session = visualOwner,
                             roomId = room.id,
-                            value = draft,
+                            value = readDraft(),
                             submissionEnabled = submissionEnabled,
                             hasAttachment = hasAttachment,
                             onSubmit = submit,
@@ -1325,6 +1388,8 @@ private fun LockedHistoryNotice(count: Int, restore: (() -> Unit)?) {
     }
 }
 
+private enum class ArchivePosition { SEEKING, FOUND, MISSING }
+
 @Composable
 private fun ArchivedDirectRoom(
     room: DirectRoom,
@@ -1335,6 +1400,8 @@ private fun ArchivedDirectRoom(
     pagingEnabled: Boolean,
     viewerId: String,
     onOpenContactProfile: ((String) -> Unit)?,
+    selection: InboxSelection?,
+    dismissSelection: () -> Unit,
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val colors = LocalRinloColors.current
     val saved = timeline.takeIf { room.archivedThrough != null && room.archivedThrough == it.archivedThrough }
@@ -1343,18 +1410,45 @@ private fun ArchivedDirectRoom(
     val peer = accountDisplayName(room.label, room.peerId)
     val bubbleLimit = ((maxWidth - 32.dp) * 0.82f).coerceIn(1.dp, 540.dp)
     val list = rememberLazyListState()
-    val paging = rememberHistoryPaging(room.id, list, saved, pagingEnabled, onMoveHistory)
+    val target = selection?.hit?.message?.eventId
+    val index = if (selection == null || target == null) -1 else messages.indexOfFirst {
+        it.eventId == target && selection.query.matches(it)
+    }
+    val headers = 1 + (if (saved?.canLoadOlder == true) 1 else 0) + (if (unavailable > 0) 1 else 0)
+    val edge = saved?.archivedOldest ?: saved?.messages?.firstOrNull()?.id
+    val visited = remember(selection) { mutableSetOf<String?>() }
+    var position by remember(selection) { mutableStateOf(ArchivePosition.SEEKING) }
+    val seeking = selection != null && position == ArchivePosition.SEEKING
+    val paging = rememberHistoryPaging(room.id, list, saved, pagingEnabled && !seeking, onMoveHistory) {
+        if (seeking) dismissSelection()
+    }
+    // The hit is a hint, never an anchor or a source of message text. Only walk the
+    // existing saved pages, once per advancing edge, including entirely hidden pages.
+    LaunchedEffect(selection, pagingEnabled, edge, index, saved?.canLoadOlder, timeline.loadingHistory,
+        timeline.historyLoadFailed, saved?.archivedThrough) {
+        if (!seeking || !pagingEnabled || timeline.loadingHistory) return@LaunchedEffect
+        when {
+            index >= 0 -> {
+                list.scrollToItem(headers + index)
+                position = ArchivePosition.FOUND
+            }
+            timeline.historyLoadFailed -> position = ArchivePosition.MISSING
+            saved == null -> return@LaunchedEffect
+            !saved.canLoadOlder || saved.messages.any { it.eventId == target } || !visited.add(edge) ->
+                position = ArchivePosition.MISSING
+            else -> onMoveHistory(DirectHistoryAction.OLDER)
+        }
+    }
     // LazyColumn keeps the first visible key in place. At the top of an archive that
     // key can be the fixed notice instead of a message, so anchor to the first bubble.
     val firstId = messages.firstOrNull()?.id
     var previousFirst by remember(room.id, room.archivedThrough) { mutableStateOf(firstId) }
     SideEffect {
-        if (previousFirst != null && previousFirst != firstId) {
+        if (!seeking && previousFirst != null && previousFirst != firstId) {
             val visible = list.layoutInfo.visibleItemsInfo
             val anchor = visible.firstOrNull { (it.key as? String)?.startsWith("archive:") == true }
             if (anchor != null && anchor != visible.firstOrNull()) {
                 val index = messages.indexOfFirst { "archive:${it.id}" == anchor.key }
-                val headers = 1 + (if (saved?.canLoadOlder == true) 1 else 0) + (if (unavailable > 0) 1 else 0)
                 if (index > 0) list.requestScrollToItem(headers + index, -anchor.offset)
             }
         }
@@ -1371,7 +1465,7 @@ private fun ArchivedDirectRoom(
             AppText(stringResource(Res.string.chat_archived_detail), style = RinloType.detail, color = colors.muted)
         }
         if (saved?.canLoadOlder == true) item("archive-older") {
-            if (saved.loadingHistory) AppProgress(Modifier.fillMaxWidth().heightIn(min = 48.dp))
+            if (saved.loadingHistory || seeking) AppProgress(Modifier.fillMaxWidth().heightIn(min = 48.dp))
             else OlderMessagesArrow(onMoveHistory, saved.historyLoadFailed)
         }
         if (messages.isEmpty() && unavailable == 0 && saved != null) item("archive-empty") {
@@ -1388,13 +1482,20 @@ private fun ArchivedDirectRoom(
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     AppText(redactedMessageLabel(message, peer), style = RinloType.caption, color = colors.muted)
                 }
-            } else ArchivedDirectBubble(message, peer, bubbleLimit, onOpenContactProfile)
+            } else ArchivedDirectBubble(message, peer, bubbleLimit, onOpenContactProfile,
+                selection?.query?.text?.takeIf { message.eventId == target && index >= 0 })
         }
         if (saved?.canLoadNewer == true) item("archive-newer") {
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                if (saved.loadingHistory) AppProgress(Modifier.size(48.dp))
+                if (saved.loadingHistory || seeking) AppProgress(Modifier.size(48.dp))
                 else NewerMessagesArrow(onMoveHistory)
             }
+        }
+    }
+    if (selection != null && position != ArchivePosition.FOUND) {
+        AppSurface(Modifier.align(Alignment.BottomCenter).padding(16.dp), shape = PanelShape, color = colors.panel) {
+            AppText(stringResource(if (seeking) Res.string.history_search_locating else Res.string.history_search_missing),
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = RinloType.detail, color = colors.muted)
         }
     }
 }
@@ -1416,7 +1517,10 @@ private fun MessageSenderLabel(sender: String, timestamp: Long, role: GroupRole?
 }
 
 @Composable
-private fun ArchivedDirectBubble(message: DirectMessage, peer: String, bubbleLimit: Dp, onOpenContactProfile: ((String) -> Unit)?) {
+private fun ArchivedDirectBubble(
+    message: DirectMessage, peer: String, bubbleLimit: Dp, onOpenContactProfile: ((String) -> Unit)?,
+    selection: String?,
+) {
     val colors = LocalRinloColors.current
     val momentsMedia = message.momentsMediaLink()
     val text = when {
@@ -1444,9 +1548,13 @@ private fun ArchivedDirectBubble(message: DirectMessage, peer: String, bubbleLim
             val card = message.contactCard
             if (card != null) ContactCardBubble(card, onOpenContactProfile, own = message.own)
             else if (message.file?.isRinloVoiceClip == true) ChatVoiceBubble(message.own)
-            else AppText(linkedChatText(text, onAccent = message.own),
-                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+            else FoldableChatText(text, selection.orEmpty(), message.own, bubblePadding = true,
                 style = LocalRinloAppearance.current.chat.textSize.message)
+        }
+        if (selection != null && (text != message.text || message.contactCard != null || message.file != null)) {
+            val excerpt = historySearchExcerpt(message, selection)
+            if (excerpt.isNotEmpty()) AppText(highlightedHistoryText(excerpt, selection),
+                modifier = Modifier.widthIn(max = bubbleLimit), style = RinloType.detail)
         }
         if (message.aiGenerated) AiReplyDisclosure(Modifier.widthIn(max = bubbleLimit), own = message.own)
     }
@@ -1685,12 +1793,9 @@ private fun MessageBubble(
                             onLongClickLabel = messageActionsLabel, onLongClick = onMessageActions,
                         ).padding(horizontal = 13.dp, vertical = 10.dp),
                     )
-                    else -> {
-                        val content = linkedChatText(message.text, searchQuery.orEmpty(), onAccent = message.own)
-                        AppText(content, style = LocalRinloAppearance.current.chat.textSize.message,
-                            modifier = Modifier.messageTextActions(content, messageActionsLabel, onMessageActions)
-                                .padding(horizontal = 13.dp, vertical = 10.dp))
-                    }
+                    else -> FoldableChatText(message.text, searchQuery.orEmpty(), message.own,
+                        style = LocalRinloAppearance.current.chat.textSize.message,
+                        onActions = onMessageActions, bubblePadding = true)
                 }
                 if (searchQuery != null && file != null && !file.isEmojiMessage && (file.visualMedia || file.isRinloVoiceClip) &&
                     file.name != message.text && file.name.contains(searchQuery, ignoreCase = true)
@@ -1700,14 +1805,11 @@ private fun MessageBubble(
                         style = RinloType.detail)
                 }
                 if ((message.image || file != null) && message.text.isNotBlank()) {
-                    val caption = linkedChatText(message.text, searchQuery.orEmpty(), onAccent = message.own)
                     val text: @Composable () -> Unit = {
-                        AppText(
-                            caption, style = LocalRinloAppearance.current.chat.textSize.message,
-                            modifier = (if (borderless) Modifier else Modifier.fillMaxWidth())
-                                .messageTextActions(caption, messageActionsLabel, onMessageActions)
-                                .padding(horizontal = 13.dp, vertical = 10.dp),
-                        )
+                        FoldableChatText(message.text, searchQuery.orEmpty(), message.own,
+                            modifier = if (borderless) Modifier else Modifier.fillMaxWidth(),
+                            style = LocalRinloAppearance.current.chat.textSize.message,
+                            onActions = onMessageActions, bubblePadding = true)
                     }
                     if (borderless) ChatBubbleBackground(message.own, Modifier.padding(top = 4.dp), text)
                     else text()

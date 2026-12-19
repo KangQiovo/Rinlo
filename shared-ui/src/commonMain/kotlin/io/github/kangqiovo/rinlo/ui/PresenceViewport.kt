@@ -1,5 +1,6 @@
 package io.github.kangqiovo.rinlo.ui
 
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -22,25 +23,41 @@ internal fun ReportPresenceViewport(
     bottomPadding: Dp,
 ) {
     if (actions == null || !active) return
-    val source = remember(actions.ownerKey, listState) { Any() }
-    val latestUsers by rememberUpdatedState(usersByRow)
-    val latestReport by rememberUpdatedState(actions.onVisibleUsers)
+    ReportVisibleRows(actions.ownerKey, listState, topPadding, bottomPadding, actions.onVisibleUsers) { key, _ ->
+        usersByRow[key]
+    }
+}
+
+@Composable
+internal fun ReportVisibleRows(
+    ownerKey: String,
+    listState: LazyListState,
+    topPadding: Dp,
+    bottomPadding: Dp,
+    report: (Any, Set<String>) -> Unit,
+    settledOnly: Boolean = false,
+    target: (String, LazyListItemInfo) -> String?,
+) {
+    val source = remember(ownerKey, listState) { Any() }
+    val latestTarget by rememberUpdatedState(target)
+    val latestReport by rememberUpdatedState(report)
     val density = LocalDensity.current
     val topInset by rememberUpdatedState(with(density) { topPadding.roundToPx() })
     val bottomInset by rememberUpdatedState(with(density) { bottomPadding.roundToPx() })
     val minimumVisible by rememberUpdatedState(with(density) { 24.dp.roundToPx() })
     DisposableEffect(source) {
-        onDispose { actions.onVisibleUsers(source, emptySet()) }
+        onDispose { report(source, emptySet()) }
     }
     LaunchedEffect(source) {
-        snapshotFlow {
+        snapshotFlow<Set<String>> {
+            if (settledOnly && listState.isScrollInProgress) return@snapshotFlow emptySet()
             val viewport = listState.layoutInfo
             val start = viewport.viewportStartOffset + topInset
             val end = viewport.viewportEndOffset - bottomInset
             viewport.visibleItemsInfo.mapNotNullTo(mutableSetOf()) { row ->
                 val visiblePixels = minOf(row.offset + row.size, end) - maxOf(row.offset, start)
                 val key = row.key as? String ?: return@mapNotNullTo null
-                if (row.size > 0 && visiblePixels >= minOf(minimumVisible, row.size)) latestUsers[key] else null
+                if (row.size > 0 && visiblePixels >= minOf(minimumVisible, row.size)) latestTarget(key, row) else null
             }
         }.collect { latestReport(source, it) }
     }

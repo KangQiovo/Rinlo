@@ -46,26 +46,27 @@ internal fun historySearchExcerpt(message: DirectMessage, query: String): String
     val needle = query.trim()
     if (needle.isEmpty()) return ""
     val file = message.file?.name?.takeIf { it.isNotBlank() && it != message.text }
-    val excerpt = StringBuilder()
-    for (source in listOfNotNull(file, message.text)) {
-        val hit = source.indexOf(needle, ignoreCase = true)
-        if (hit < 0) continue
+    return listOfNotNull(file, message.text).mapNotNull { searchExcerpt(it, needle) }.joinToString("\n")
+}
+
+internal fun searchExcerpt(source: String, needle: String): String? {
+    val hit = source.indexOf(needle, ignoreCase = true)
+    if (hit < 0) return null
+    return buildString {
         val hitEnd = hit + needle.length
         var start = (hit - 28).coerceAtLeast(0)
         var end = (hitEnd + 48).coerceAtMost(source.length)
         // Never leave half a surrogate pair or a dangling joiner at a cut.
         while (start > 0 && source.insideGlyph(start)) start--
         while (end < source.length && source.insideGlyph(end)) end++
-        if (excerpt.isNotEmpty()) excerpt.append('\n')
-        if (start > 0) excerpt.append('…')
+        if (start > 0) append('…')
         // Keep every UTF-16 position, including around repeated spaces and line breaks.
         for (index in start until end) {
             val c = source[index]
-            excerpt.append(if ((index < hit || index >= hitEnd) && c.isWhitespace()) ' ' else c)
+            append(if ((index < hit || index >= hitEnd) && c.isWhitespace()) ' ' else c)
         }
-        if (end < source.length) excerpt.append('…')
+        if (end < source.length) append('…')
     }
-    return excerpt.toString()
 }
 
 internal fun String.insideGlyph(index: Int): Boolean {
