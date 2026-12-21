@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/rinlo.png" alt="Rinlo" width="108" height="108">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/rinlo-dark.png">
+    <img src="docs/rinlo.png" alt="Rinlo" width="108" height="108">
+  </picture>
 </p>
 <h1 align="center">Rinlo</h1>
 <p align="center"><strong>更簡潔的聊天App</strong></p>
